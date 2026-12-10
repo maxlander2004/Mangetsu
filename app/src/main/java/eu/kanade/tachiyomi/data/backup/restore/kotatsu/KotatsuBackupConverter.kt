@@ -28,6 +28,15 @@ class KotatsuBackupConverter(
 ) {
 
     fun convert(archive: InputStream): Backup {
+        return try {
+            convertInternal(archive)
+        } catch (e: Exception) {
+            Logger.e(e) { "Unable to convert Kotatsu backup" }
+            Backup(emptyList())
+        }
+    }
+
+    private fun convertInternal(archive: InputStream): Backup {
         val sections = readSections(archive)
         val categories = decodeSection<KotatsuCategory>(sections, "categories").sortedBy { it.sortKey }
         val favourites = decodeSection<KotatsuFavourite>(sections, "favourites")
@@ -55,6 +64,8 @@ class KotatsuBackupConverter(
             val chapters = index[manga.id]?.chapters.orEmpty()
             val historyEntry = history[manga.id]
             val lastRead = chapters.firstOrNull { it.id == historyEntry?.chapterId }
+            val lastReadIndex = if (lastRead != null) chapters.indexOf(lastRead) else -1
+            val lastReadNumber = lastRead?.number ?: 0f
             val lastReadDate = lastRead?.uploadDate ?: 0L
 
             mangas.add(
@@ -70,12 +81,17 @@ class KotatsuBackupConverter(
                     chapters = chapters.mapIndexed { order, chapter ->
                         val url = chapter.url.ifBlank { chapter.id.toString() }
                         val isLastRead = chapter.id == historyEntry?.chapterId
+                        // Preserve read state: chapters up to and including the last read one
+                        // are marked read; the rest stay unread.
+                        val read = isLastRead ||
+                            (lastReadNumber > 0f && chapter.number > 0f && chapter.number <= lastReadNumber) ||
+                            (lastReadNumber <= 0f && lastReadIndex >= 0 && order <= lastReadIndex) ||
+                            (lastReadIndex < 0 && lastReadDate > 0 && chapter.uploadDate > 0 && chapter.uploadDate < lastReadDate)
                         BackupChapter(
                             url = url,
                             name = chapter.name.ifBlank { url },
                             scanlator = chapter.scanlator?.takeIf { it.isNotBlank() },
-                            // Everything before the last read chapter was read as well.
-                            read = isLastRead || (lastReadDate > 0 && chapter.uploadDate > 0 && chapter.uploadDate < lastReadDate),
+                            read = read,
                             lastPageRead = if (isLastRead) historyEntry?.page ?: 0 else 0,
                             dateUpload = chapter.uploadDate * 1000L,
                             chapterNumber = chapter.number,

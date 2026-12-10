@@ -170,8 +170,8 @@ class ExtensionInstallerJob(val context: Context, workerParams: WorkerParameters
         }
 
         fun startJob(context: Context, info: List<ExtensionManager.ExtensionInfo>, showUpdatedExtension: Int = -1) {
-            // chunked to satisfy input limits
-            val requests = info.chunked(32).map {
+            // Chunk small enough to stay under WorkManager's 10 KB Data limit.
+            val requests = info.chunked(8).map {
                 OneTimeWorkRequestBuilder<ExtensionInstallerJob>()
                     .addTag(TAG)
                     .setInputData(

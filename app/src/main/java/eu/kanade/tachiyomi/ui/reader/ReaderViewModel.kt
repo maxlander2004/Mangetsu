@@ -816,7 +816,7 @@ class ReaderViewModel(
      * Saves the image of this [page] in the given [directory] and returns the file location.
      */
     private fun saveImage(page: ReaderPage, directory: UniFile, manga: Manga): UniFile {
-        val stream = page.stream!!
+        val stream = page.stream ?: throw Exception("No stream")
         val type = ImageUtil.findImageType(stream) ?: throw Exception("Not an image")
         val context = Injekt.get<Application>()
 
@@ -827,7 +827,7 @@ class ReaderViewModel(
             "${manga.title} - ${chapter.preferredChapterName(context, manga, preferences)}".take(225),
         ) + (if (downloadPreferences.downloadWithId().get()) " (${chapter.id})" else "") + " - ${page.number}.${type.extension}"
 
-        val destFile = directory.createFile(filename)!!
+        val destFile = directory.createFile(filename) ?: throw Exception("Cannot create file")
         stream().use { input ->
             destFile.openOutputStream().use { output ->
                 input.copyTo(output)
@@ -945,11 +945,15 @@ class ReaderViewModel(
         val manga = manga ?: return
         val context = Injekt.get<Application>()
 
-        val destDir = UniFile.fromFile(context.cacheDir)!!.createDirectory("shared_image")!!
+        val destDir = UniFile.fromFile(context.cacheDir)?.createDirectory("shared_image") ?: return
 
         viewModelScope.launchNonCancellableIO {
-            val file = saveImage(page, destDir, manga)
-            eventChannel.send(Event.ShareImage(file, page))
+            try {
+                val file = saveImage(page, destDir, manga)
+                eventChannel.send(Event.ShareImage(file, page))
+            } catch (e: Exception) {
+                // Avoid crashing when saving/sharing fails.
+            }
         }
     }
 

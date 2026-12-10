@@ -53,6 +53,9 @@ class AutofitRecyclerView @JvmOverloads constructor(context: Context, attrs: Att
 
     init {
         layoutManager = manager
+        // Disable item animations to avoid RecyclerView inconsistency crashes
+        // (IndexOutOfBoundsException) on large libraries during search/back.
+        itemAnimator = null
     }
 
     var managerSpanCount: Int
