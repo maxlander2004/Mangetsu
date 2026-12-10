@@ -154,11 +154,6 @@ dependencies {
     implementation(projects.presentation.core)
     implementation(projects.source.api)
 
-    // Kotatsu parsers (built-in manga sources). See docs/KotatsuRedoIntegration.md.
-    implementation("com.github.Kotatsu-Redo:kotatsu-parsers-redo:8a38d7bc") {
-        exclude(group = "org.json", module = "json")
-    }
-
     // Compose
     implementation(platform(compose.bom))
     implementation(compose.bundles.compose)
