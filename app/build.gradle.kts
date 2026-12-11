@@ -155,6 +155,9 @@ dependencies {
     implementation(projects.presentation.core)
     implementation(projects.source.api)
 
+    // Kotatsu parsers (embedded via composite build kotatsu-parsers-redo).
+    implementation("org.koitharu:kotatsu-parsers")
+
     // Compose
     implementation(platform(compose.bom))
     implementation(compose.bundles.compose)

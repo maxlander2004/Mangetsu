@@ -52,6 +52,13 @@ class SourceManager(
                             //registerStubSource(it)
                         }
                     }
+                    // Embed Kotatsu parsers as built-in sources.
+                    runCatching {
+                        val kotatsuContext = eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext(context)
+                        eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
+                            .createSources()
+                            .forEach { mutableMap[it.id] = it }
+                    }
                     sourcesMapFlow.value = mutableMap
                 }
         }

@@ -1,0 +1,170 @@
+package eu.kanade.tachiyomi.source.kotatsu
+
+import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.SManga
+import org.koitharu.kotatsu.parsers.MangaParser
+import org.koitharu.kotatsu.parsers.model.Manga
+import org.koitharu.kotatsu.parsers.model.MangaChapter
+import org.koitharu.kotatsu.parsers.model.MangaListFilter
+import org.koitharu.kotatsu.parsers.model.MangaPage
+import org.koitharu.kotatsu.parsers.model.MangaState
+import org.koitharu.kotatsu.parsers.model.MangaTag
+import org.koitharu.kotatsu.parsers.model.SortOrder
+
+/**
+ * Wraps a Kotatsu [MangaParser] as a Mihon/Yokai [CatalogueSource].
+ *
+ * This is a first-pass adapter. It maps the Kotatsu data model onto the
+ * Mihon source model so the parser's manga can be browsed, searched and read
+ * like any other source. It assumes the kotatsu-parsers library is on the
+ * classpath (see the composite-build / dependency wiring).
+ */
+class KotatsuCatalogueSource(
+    private val parser: MangaParser,
+    override val id: Long = generateId(parser.source.title, parser.source.locale),
+) : CatalogueSource {
+
+    override val name: String
+        get() = parser.source.title
+
+    override val lang: String
+        get() = parser.source.locale
+
+    override val supportsLatest: Boolean
+        get() = true
+
+    override fun getFilterList(): FilterList = FilterList()
+
+    override suspend fun getPopularManga(page: Int): MangasPage {
+        val offset = (page - 1) * PAGE_SIZE
+        val list = parser.getList(offset, SortOrder.POPULARITY, MangaListFilter.EMPTY)
+        return MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+    }
+
+    override suspend fun getLatestUpdates(page: Int): MangasPage {
+        val offset = (page - 1) * PAGE_SIZE
+        val list = parser.getList(offset, SortOrder.NEWEST, MangaListFilter.EMPTY)
+        return MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+    }
+
+    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
+        val offset = (page - 1) * PAGE_SIZE
+        val filter = MangaListFilter(query = query.takeIf { it.isNotBlank() })
+        val order = if (query.isBlank()) SortOrder.POPULARITY else SortOrder.RELEVANCE
+        val list = parser.getList(offset, order, filter)
+        return MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+    }
+
+    override suspend fun getMangaDetails(manga: SManga): SManga {
+        val parsed = parser.getDetails(toManga(manga))
+        return toSManga(parsed).apply { initialized = true }
+    }
+
+    override suspend fun getChapterList(manga: SManga): List<SChapter> {
+        val parsed = parser.getDetails(toManga(manga))
+        return parsed.chapters.orEmpty().map(::toSChapter)
+    }
+
+    override suspend fun getPageList(chapter: SChapter): List<Page> {
+        val kotatsuChapter = toMangaChapter(chapter)
+        val pages = parser.getPages(kotatsuChapter)
+        return pages.mapIndexed { index, page ->
+            Page(
+                index = index,
+                url = page.url,
+                imageUrl = parser.getPageUrl(page),
+            )
+        }
+    }
+
+    override suspend fun getMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean,
+    ): eu.kanade.tachiyomi.source.model.SMangaUpdate {
+        val updatedManga = if (fetchDetails) getMangaDetails(manga) else manga
+        val updatedChapters = if (fetchChapters) getChapterList(manga) else chapters
+        return eu.kanade.tachiyomi.source.model.SMangaUpdate(updatedManga, updatedChapters)
+    }
+
+    // ---------- mapping ----------
+
+    private fun toSManga(manga: Manga): SManga = SManga.create().apply {
+        url = manga.url
+        title = manga.title
+        author = manga.authors.joinToString(", ").takeIf { it.isNotBlank() }
+        description = manga.description
+        genre = manga.tags.map(MangaTag::title).joinToString(", ").takeIf { it.isNotBlank() }
+        thumbnail_url = manga.coverUrl ?: manga.largeCoverUrl
+        status = when (manga.state) {
+            MangaState.ONGOING -> SManga.ONGOING
+            MangaState.FINISHED -> SManga.COMPLETED
+            MangaState.ABANDONED -> SManga.CANCELLED
+            MangaState.PAUSED -> SManga.ON_HIATUS
+            MangaState.UPCOMING -> SManga.PUBLISHING_FINISHED
+            MangaState.RESTRICTED -> SManga.UNKNOWN
+            null -> SManga.UNKNOWN
+        }
+        initialized = manga.chapters != null
+    }
+
+    private fun toManga(manga: SManga): Manga {
+        // Reconstruct a minimal Manga for parser calls. The parser identifies
+        // manga by url + source, so title/id are filled with placeholders.
+        return Manga(
+            id = 0L,
+            title = manga.title,
+            altTitles = emptySet(),
+            url = manga.url,
+            publicUrl = manga.url,
+            rating = 0f,
+            contentRating = null,
+            coverUrl = manga.thumbnail_url,
+            tags = emptySet(),
+            state = null,
+            authors = setOfNotNull(manga.author),
+            largeCoverUrl = manga.thumbnail_url,
+            description = manga.description,
+            chapters = null,
+            source = parser.source,
+        )
+    }
+
+    private fun toSChapter(chapter: MangaChapter): SChapter = SChapter.create().apply {
+        url = chapter.url
+        name = chapter.title ?: chapter.name
+        date_upload = chapter.uploadDate
+        chapter_number = chapter.number
+        scanlator = chapter.scanlator
+        // volume is not part of SChapter; keep in name if present
+    }
+
+    private fun toMangaChapter(chapter: SChapter): MangaChapter {
+        return MangaChapter(
+            id = 0L,
+            title = chapter.name,
+            number = chapter.chapter_number,
+            volume = 0,
+            url = chapter.url,
+            scanlator = chapter.scanlator,
+            uploadDate = chapter.date_upload,
+            branch = null,
+            source = parser.source,
+        )
+    }
+
+    companion object {
+        private const val PAGE_SIZE = 30
+
+        private fun generateId(name: String, lang: String): Long {
+            val key = "${name.lowercase()}/$lang/1"
+            val bytes = java.security.MessageDigest.getInstance("MD5").digest(key.toByteArray())
+            return (0..7).map { bytes[it].toLong() and 0xff shl 8 * (7 - it) }.reduce(Long::or) and Long.MAX_VALUE
+        }
+    }
+}

@@ -1,0 +1,3 @@
+[submodule "kotatsu-parsers-redo"]
+	path = kotatsu-parsers-redo
+	url = https://github.com/Kotatsu-Redo/kotatsu-parsers-redo.git
