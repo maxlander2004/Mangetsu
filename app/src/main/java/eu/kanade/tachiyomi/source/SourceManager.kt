@@ -52,11 +52,14 @@ class SourceManager(
                             //registerStubSource(it)
                         }
                     }
-                    // Embed Kotatsu parsers as built-in sources.
+                    // Embed Kotatsu parsers as built-in sources. Disabled sources are
+                    // skipped so the user's enable/disable choice is honoured.
                     runCatching {
+                        val disabled = disabledKotatsuSourceIds()
                         val kotatsuContext = eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext(context)
                         eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
                             .createSources()
+                            .filterNot { it.id in disabled }
                             .forEach { mutableMap[it.id] = it }
                     }
                     sourcesMapFlow.value = mutableMap
@@ -95,6 +98,25 @@ class SourceManager(
     fun getOnlineSources() = sourcesMapFlow.value.values.filterIsInstance<HttpSource>()
 
     fun getCatalogueSources() = sourcesMapFlow.value.values.filterIsInstance<CatalogueSource>()
+
+    private fun disabledKotatsuSourceIds(): Set<Long> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(DISABLED_KEY, "").orEmpty()
+        return raw.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+    }
+
+    fun setKotatsuSourceEnabled(sourceId: Long, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val current = disabledKotatsuSourceIds().toMutableSet()
+        if (enabled) current.remove(sourceId) else current.add(sourceId)
+        prefs.edit().putString(DISABLED_KEY, current.joinToString(",")).apply()
+        // The change takes effect on the next source-map rebuild (extension change or app restart).
+    }
+
+    companion object {
+        private const val PREFS = "mangetsu_kotatsu"
+        private const val DISABLED_KEY = "disabled_source_ids"
+    }
 
     @Suppress("OverridingDeprecatedMember")
     inner class StubSource(override val id: Long) : Source {

@@ -34,9 +34,32 @@ class KotatsuMangaLoaderContext(
     override val parsers: ParsersBundle
         get() = ParsersBundleImpl
 
-    override suspend fun evaluateJs(script: String): String? = null
+    override suspend fun evaluateJs(script: String): String? = evaluateJs("", script, 30000L)
 
-    override suspend fun evaluateJs(baseUrl: String, script: String, timeout: Long): String? = null
+    override suspend fun evaluateJs(baseUrl: String, script: String, timeout: Long): String? {
+        // Best-effort JavaScript evaluation using a WebView on the main thread.
+        // Returns null on any failure so callers fall back to their default behaviour.
+        return try {
+            val latch = java.util.concurrent.CountDownLatch(1)
+            val holder = arrayOf<String?>(null)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                try {
+                    val webView = android.webkit.WebView(appContext)
+                    webView.settings.javaScriptEnabled = true
+                    webView.evaluateJavascript(script) { result ->
+                        holder[0] = result
+                        latch.countDown()
+                    }
+                } catch (e: Exception) {
+                    latch.countDown()
+                }
+            }
+            latch.await(timeout, java.util.concurrent.TimeUnit.MILLISECONDS)
+            holder[0]
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     override fun getConfig(source: MangaSource): MangaSourceConfig = object : MangaSourceConfig {
         override fun <T> get(key: ConfigKey<T>): T = key.defaultValue
