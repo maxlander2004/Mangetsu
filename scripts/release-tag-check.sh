@@ -25,7 +25,7 @@ if [ -z "$version" ]; then
   exit 2
 fi
 
-expected="debug-$version"
+expected="v$version"
 
 if [ "$tag" != "$expected" ]; then
   echo "tag '$tag' does not match the version in ${gradle_file##*/} (expected '$expected')" >&2

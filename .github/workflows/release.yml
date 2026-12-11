@@ -1,13 +1,13 @@
-name: Publish Mangetsu debug release
+name: Publish Mangetsu release
 
 on:
   push:
     tags:
-      - 'debug-*'
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to publish, e.g. debug-1.10.4'
+        description: 'Tag to publish, e.g. v1.10.8'
         required: true
 
 permissions:
@@ -54,15 +54,15 @@ jobs:
       - name: Check the tag matches the app version
         run: bash scripts/release-tag-check.sh "$TAG" app/build.gradle.kts
 
-      - name: Assemble debug splits
-        run: ./gradlew :app:assembleStandardDebug --no-daemon
+      - name: Assemble release splits
+        run: ./gradlew :app:assembleStandardRelease --no-daemon
 
       - name: Name the APKs for the release
         run: |
           version="$(sed -n 's/^val _versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
           mkdir -p dist
-          for apk in app/build/outputs/apk/standard/debug/*.apk; do
-            arch="$(basename "$apk" | sed -E 's/^app-standard-(.*)-debug\.apk$/\1/')"
+          for apk in app/build/outputs/apk/standard/release/*.apk; do
+            arch="$(basename "$apk" | sed -E 's/^app-standard-(.*)-release\.apk$/\1/')"
             cp "$apk" "dist/Mangetsu-${arch}-v${version}.apk"
           done
           ls -l dist
@@ -74,9 +74,9 @@ jobs:
           version="$(sed -n 's/^val _versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
           body="$(mktemp)"
           {
-            echo "## Mangetsu debug APK"
+            echo "## Mangetsu ${version}"
             echo
-            echo "Debug build of Mangetsu (${version}) for manual installs."
+            echo "Release build of Mangetsu (${version}) for manual installs."
             echo
             echo "APKs (5 arch variants):"
             echo
@@ -85,12 +85,12 @@ jobs:
               echo "* [${name}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})"
             done
             echo
-            echo "Package: eu.kanade.tachiyomi (Mangetsu branding; not a new package)."
+            echo "Package: eu.kanade.tachiyomi.yokai (Mangetsu)."
           } > "$body"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
             gh release create "$TAG" dist/*.apk \
-              --title "Mangetsu debug APK (${version})" \
+              --title "Mangetsu ${version}" \
               --notes-file "$body"
           fi
