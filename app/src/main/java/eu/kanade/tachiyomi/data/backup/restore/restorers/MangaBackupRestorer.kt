@@ -95,6 +95,44 @@ class MangaBackupRestorer(
                     }
                 }
             }
+
+            // Reattach restored history to the fetched source chapters (by chapter
+            // number when the original URL no longer exists), so Recents does not
+            // keep stale/raw placeholder rows after sync.
+            runCatching {
+                val chapterNumbersByUrl = history.associate { historyEntry ->
+                    historyEntry.url to chapters.firstOrNull { it.url == historyEntry.url }?.chapter_number
+                }
+                val historyToUpsert = mutableListOf<History>()
+                for ((url, lastRead, readDuration) in history) {
+                    val chapter = getChapter.awaitByUrl(url, false)
+                        ?: chapterNumbersByUrl[url]?.takeIf { it > 0f }?.let { number ->
+                            getChapter.awaitAll(manga, true).firstOrNull { it.chapter_number == number }
+                        }
+                    if (chapter != null) {
+                        val dbHistory = handler.awaitOneOrNull {
+                            historyQueries.getByChapterUrl(chapter.url, History::mapper)
+                        }
+                        if (dbHistory != null) {
+                            dbHistory.apply {
+                                last_read = max(lastRead, dbHistory.last_read)
+                                time_read = max(readDuration, dbHistory.time_read)
+                            }
+                            historyToUpsert.add(dbHistory)
+                        } else {
+                            historyToUpsert.add(
+                                History.create(chapter).apply {
+                                    last_read = lastRead
+                                    time_read = readDuration
+                                },
+                            )
+                        }
+                    }
+                }
+                if (historyToUpsert.isNotEmpty()) {
+                    upsertHistory.awaitBulk(historyToUpsert)
+                }
+            }
         } catch (e: Exception) {
             onError(manga, e)
         }
