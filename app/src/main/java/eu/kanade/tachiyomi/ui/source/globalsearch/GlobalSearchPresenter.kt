@@ -54,7 +54,8 @@ open class GlobalSearchPresenter(
     /**
      * Enabled sources.
      */
-    val sources by lazy { getSourcesToQuery() }
+    val sources: List<CatalogueSource>
+        get() = getSourcesToQuery()
 
     private var fetchSourcesJob: Job? = null
 

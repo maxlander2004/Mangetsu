@@ -2,11 +2,9 @@ package eu.kanade.tachiyomi.ui.source
 
 import android.os.Bundle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext
 import eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory
@@ -24,20 +22,46 @@ class KotatsuExtensionsController(bundle: Bundle? = null) :
     BaseComposeController(bundle) {
 
     private val sourceManager: SourceManager = Injekt.get()
-    private val prefs = KotatsuSourcePreferences(requireContext())
 
     private val _sources = MutableStateFlow<List<ExtensionSourceUiModel>>(emptyList())
     private val sourcesFlow: StateFlow<List<ExtensionSourceUiModel>> = _sources
 
-    init {
-        loadSources()
+    @Composable
+    override fun ScreenContent() {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val sources by sourcesFlow.collectAsState()
+        LaunchedEffect(Unit) {
+            loadSources(context)
+        }
+        KotatsuExtensionsScreen(
+            sourcesFlow = sourcesFlow,
+            onToggleSource = { key, enabled ->
+                _sources.value = sources.map { if (it.key == key) it.copy(isEnabled = enabled) else it }
+                val prefs = KotatsuSourcePreferences(context)
+                prefs.toggleSource(key, enabled)
+                sourceManager.rebuildKotatsuSources()
+            },
+            onEnableAll = {
+                _sources.value = sources.map { it.copy(isEnabled = true) }
+                val prefs = KotatsuSourcePreferences(context)
+                prefs.enableAll(sources.map { it.key }.toSet())
+                sourceManager.enableAllKotatsuSources()
+            },
+            onDisableAll = {
+                _sources.value = sources.map { it.copy(isEnabled = false) }
+                val prefs = KotatsuSourcePreferences(context)
+                prefs.disableAll()
+                sourceManager.disableAllKotatsuSources()
+            },
+            onNavigateBack = { router.handleBack() },
+        )
     }
 
-    private fun loadSources() {
+    private fun loadSources(context: android.content.Context) {
         runCatching {
-            val context = requireContext()
             val kotatsuContext = KotatsuMangaLoaderContext(context)
             val all = KotatsuSourceFactory(kotatsuContext).createSources()
+            val prefs = KotatsuSourcePreferences(context)
             prefs.initialize(all.map { it.name.trim().uppercase().replace(Regex("\\s+"), "_") }.toSet())
             _sources.value = all.map { source ->
                 val base = (source as? HttpSource)?.baseUrl
@@ -52,30 +76,4 @@ class KotatsuExtensionsController(bundle: Bundle? = null) :
             }
         }
     }
-
-    @Composable
-    override fun ScreenContent() {
-        val sources by sourcesFlow.collectAsState()
-        KotatsuExtensionsScreen(
-            sourcesFlow = sourcesFlow,
-            onToggleSource = { key, enabled ->
-                _sources.value = sources.map { if (it.key == key) it.copy(isEnabled = enabled) else it }
-                prefs.toggleSource(key, enabled)
-                sourceManager.rebuildKotatsuSources()
-            },
-            onEnableAll = {
-                _sources.value = sources.map { it.copy(isEnabled = true) }
-                prefs.enableAll(sources.map { it.key }.toSet())
-                sourceManager.enableAllKotatsuSources()
-            },
-            onDisableAll = {
-                _sources.value = sources.map { it.copy(isEnabled = false) }
-                prefs.disableAll()
-                sourceManager.disableAllKotatsuSources()
-            },
-            onNavigateBack = { router.handleBack() },
-        )
-    }
-
-    private fun requireContext() = activity ?: throw IllegalStateException("No activity")
 }
