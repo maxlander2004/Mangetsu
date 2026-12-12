@@ -7,9 +7,12 @@ import eu.kanade.tachiyomi.R
 import yokai.i18n.MR
 import yokai.util.lang.getString
 import dev.icerock.moko.resources.compose.stringResource
+import coil3.dispose
+import coil3.load
 import eu.kanade.tachiyomi.databinding.SourceItemBinding
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.icon
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
 import eu.kanade.tachiyomi.source.includeLangInName
 import eu.kanade.tachiyomi.ui.base.holder.BaseFlexibleViewHolder
 import eu.kanade.tachiyomi.util.system.getResourceColor
@@ -61,13 +64,24 @@ class SourceHolder(view: View, val adapter: SourceAdapter) :
             )
         }
 
-        // Set circle letter image.
-        itemView.post {
-            val icon = source.icon()
-            when {
-                icon != null -> binding.sourceImage.setImageDrawable(icon)
-                item.source.id == LocalSource.ID -> binding.sourceImage.setImageResource(R.mipmap.ic_local_source)
+        // Set source icon.
+        binding.sourceImage.dispose()
+        val icon = source.icon()
+        when {
+            icon != null -> binding.sourceImage.setImageDrawable(icon)
+            source is KotatsuCatalogueSource -> {
+                val base = source.baseUrl.trimEnd('/')
+                val faviconUrl = if (base.isBlank()) null else "$base/favicon.ico"
+                if (faviconUrl != null) {
+                    binding.sourceImage.load(faviconUrl) {
+                        error(R.drawable.ic_language_24dp)
+                    }
+                } else {
+                    binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
+                }
             }
+            item.source.id == LocalSource.ID -> binding.sourceImage.setImageResource(R.mipmap.ic_local_source)
+            else -> binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
         }
 
         binding.sourceLatest.isVisible = source.supportsLatest
