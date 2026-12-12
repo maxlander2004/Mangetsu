@@ -81,6 +81,15 @@ android {
         }
     }
 
+    signingConfigs {
+        create("releaseShared") {
+            storeFile = file("keystore/mangetsu.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "mangetsu"
+            keyAlias = System.getenv("KEY_ALIAS") ?: "mangetsu"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "mangetsu"
+        }
+    }
+
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".debugYokai"
@@ -88,7 +97,7 @@ android {
         }
         getByName("release") {
             applicationIdSuffix = ".yokai"
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("releaseShared")
             isShrinkResources = true
             isMinifyEnabled = true
             proguardFiles("proguard-android-optimize.txt", "proguard-rules.pro")
@@ -105,7 +114,7 @@ android {
             buildConfigField("boolean", "BETA", "true")
             buildConfigField("boolean", "NIGHTLY", "true")
 
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("releaseShared")
             matchingFallbacks.add("release")
             versionNameSuffix = "-r${commitCount}"
             applicationIdSuffix = ".nightlyYokai"

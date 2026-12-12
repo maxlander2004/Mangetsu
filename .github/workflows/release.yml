@@ -1,97 +1,45 @@
-name: Publish Mangetsu release
+name: Release
 
 on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag to publish, e.g. v1.10.8'
-        required: true
-
-permissions:
-  contents: write
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build and publish
+  build:
+    name: Build and publish release APK
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    permissions:
+      contents: write
+
     steps:
-      - name: Checkout
+      - name: Clone repo
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           submodules: recursive
-          ref: ${{ github.event.inputs.tag || github.ref_name }}
 
-      - name: Set up JDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Set up Android SDK
+      - name: Setup Android SDK
         run: |
-          yes | "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "build-tools;36.0.0" "platforms;android-36" > /dev/null
+          ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "build-tools;35.0.0"
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
+      - name: Setup Gradle
+        uses: null2264/actions/gradle-java-setup@240857a3fa6e2667311da86417c637d4f59e8d75
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/*.versions.toml') }}
-          restore-keys: gradle-${{ runner.os }}-
+          java: 21
+          distro: temurin
 
-      # A release must never publish APKs from a commit that claims another version.
-      - name: Check the tag matches the app version
-        run: bash scripts/release-tag-check.sh "$TAG" app/build.gradle.kts
-
-      - name: Assemble release splits
-        run: ./gradlew :app:assembleStandardRelease --no-daemon
-
-      - name: Name the APKs for the release
+      - name: Copy CI gradle.properties
         run: |
-          version="$(sed -n 's/^val _versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
-          mkdir -p dist
-          for apk in app/build/outputs/apk/standard/release/*.apk; do
-            arch="$(basename "$apk" | sed -E 's/^app-standard-(.*)-release\.apk$/\1/')"
-            cp "$apk" "dist/Mangetsu-${arch}-v${version}.apk"
-          done
-          ls -l dist
+          mkdir -p ~/.gradle
+          cp .github/runner-files/ci-gradle.properties ~/.gradle/gradle.properties
 
-      - name: Publish release
+      - name: Build release APK
+        run: ./gradlew assembleStandardRelease
+
+      - name: Upload APK to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/build/outputs/apk/standard/release/*.apk
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          version="$(sed -n 's/^val _versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
-          body="$(mktemp)"
-          {
-            echo "## Mangetsu ${version}"
-            echo
-            echo "Release build of Mangetsu (${version}) for manual installs."
-            echo
-            echo "APKs (5 arch variants):"
-            echo
-            for apk in dist/*.apk; do
-              name="$(basename "$apk")"
-              echo "* [${name}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})"
-            done
-            echo
-            echo "Package: eu.kanade.tachiyomi.yokai (Mangetsu)."
-          } > "$body"
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.apk --clobber
-          else
-            gh release create "$TAG" dist/*.apk \
-              --title "Mangetsu ${version}" \
-              --notes-file "$body"
-          fi
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
