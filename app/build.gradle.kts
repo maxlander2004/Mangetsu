@@ -155,8 +155,8 @@ dependencies {
     implementation(projects.presentation.core)
     implementation(projects.source.api)
 
-    // Kotatsu parsers (embedded via composite build kotatsu-parsers-redo).
-    implementation("org.koitharu:kotatsu-parsers")
+    // Kotatsu parsers, built from the pinned commit by JitPack.
+    implementation("com.github.Kotatsu-Redo:kotatsu-parsers-redo:8a38d7bc")
 
     // Compose
     implementation(platform(compose.bom))

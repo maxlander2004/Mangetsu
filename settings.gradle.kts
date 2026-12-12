@@ -32,8 +32,6 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 rootProject.name = "Yokai"
 include(":app")
-// Kotatsu parsers, embedded as a composite build (see app/build.gradle.kts).
-includeBuild("kotatsu-parsers-redo")
 include(":core:archive")
 include(":core:main")
 include(":data")

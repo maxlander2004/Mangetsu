@@ -62,7 +62,7 @@ class KotatsuMangaLoaderContext(
     }
 
     override fun getConfig(source: MangaSource): MangaSourceConfig = object : MangaSourceConfig {
-        override fun <T> get(key: ConfigKey<T>): T = key.defaultValue
+        override operator fun <T> get(key: ConfigKey<T>): T = key.defaultValue
     }
 
     override fun getDefaultUserAgent(): String = network.defaultUserAgent
