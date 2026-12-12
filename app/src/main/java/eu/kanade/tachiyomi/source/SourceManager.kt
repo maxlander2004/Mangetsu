@@ -28,6 +28,8 @@ class SourceManager(
     private val extensionManager: ExtensionManager,
 ) {
 
+    private val kotatsuPrefs = eu.kanade.tachiyomi.source.kotatsu.KotatsuSourcePreferences(context)
+
     private val scope = CoroutineScope(Job() + Dispatchers.IO)
 
     private val sourcesMapFlow = MutableStateFlow(ConcurrentHashMap<Long, Source>())
@@ -52,14 +54,15 @@ class SourceManager(
                             //registerStubSource(it)
                         }
                     }
-                    // Embed Kotatsu parsers as built-in sources. Disabled sources are
-                    // skipped so the user's enable/disable choice is honoured.
+                    // Embed Kotatsu parsers as built-in sources. Only enabled sources are
+                    // kept so the user's enable/disable choice is honoured.
                     runCatching {
-                        val disabled = disabledKotatsuSourceIds()
                         val kotatsuContext = eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext(context)
-                        eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
+                        val allSources = eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
                             .createSources()
-                            .filterNot { it.id in disabled }
+                        kotatsuPrefs.initialize(allSources.map { normaliseKotatsuKey(it.name) }.toSet())
+                        allSources
+                            .filter { kotatsuPrefs.isEnabled(normaliseKotatsuKey(it.name)) }
                             .forEach { mutableMap[it.id] = it }
                     }
                     sourcesMapFlow.value = mutableMap
@@ -99,19 +102,53 @@ class SourceManager(
 
     fun getCatalogueSources() = sourcesMapFlow.value.values.filterIsInstance<CatalogueSource>()
 
-    private fun disabledKotatsuSourceIds(): Set<Long> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(DISABLED_KEY, "").orEmpty()
-        return raw.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+    fun setKotatsuSourceEnabled(sourceId: Long, enabled: Boolean) {
+        // Resolve the source's name from the full (unfiltered) list so toggling works
+        // even when the source is currently disabled.
+        val name = runCatching {
+            val kotatsuContext = eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext(context)
+            eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
+                .createSources().firstOrNull { it.id == sourceId }?.name
+        }.getOrNull()
+        if (name != null) {
+            kotatsuPrefs.toggleSource(normaliseKotatsuKey(name), enabled)
+            rebuildKotatsuSources()
+        }
     }
 
-    fun setKotatsuSourceEnabled(sourceId: Long, enabled: Boolean) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val current = disabledKotatsuSourceIds().toMutableSet()
-        if (enabled) current.remove(sourceId) else current.add(sourceId)
-        prefs.edit().putString(DISABLED_KEY, current.joinToString(",")).apply()
-        // The change takes effect on the next source-map rebuild (extension change or app restart).
+    fun enableAllKotatsuSources() {
+        runCatching {
+            val kotatsuContext = eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext(context)
+            val keys = eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
+                .createSources().map { normaliseKotatsuKey(it.name) }.toSet()
+            kotatsuPrefs.enableAll(keys)
+        }
+        rebuildKotatsuSources()
     }
+
+    fun disableAllKotatsuSources() {
+        kotatsuPrefs.disableAll()
+        rebuildKotatsuSources()
+    }
+
+    fun rebuildKotatsuSources() {
+        scope.launch {
+            val mutableMap = ConcurrentHashMap<Long, Source>(sourcesMapFlow.value)
+            // Remove existing Kotatsu sources first.
+            val kotatsuContext = eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext(context)
+            val kotatsuIds = eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
+                .createSources().map { it.id }.toSet()
+            kotatsuIds.forEach { mutableMap.remove(it) }
+            eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
+                .createSources()
+                .filter { kotatsuPrefs.isEnabled(normaliseKotatsuKey(it.name)) }
+                .forEach { mutableMap[it.id] = it }
+            sourcesMapFlow.value = mutableMap
+        }
+    }
+
+    private fun normaliseKotatsuKey(name: String): String =
+        name.trim().uppercase().replace(Regex("\\s+"), "_")
 
     companion object {
         private const val PREFS = "mangetsu_kotatsu"
