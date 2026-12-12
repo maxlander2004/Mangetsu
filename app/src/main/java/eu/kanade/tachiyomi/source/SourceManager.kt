@@ -132,19 +132,17 @@ class SourceManager(
     }
 
     fun rebuildKotatsuSources() {
-        scope.launch {
-            val mutableMap = ConcurrentHashMap<Long, Source>(sourcesMapFlow.value)
-            // Remove existing Kotatsu sources first.
-            val kotatsuContext = eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext(context)
-            val kotatsuIds = eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
-                .createSources().map { it.id }.toSet()
-            kotatsuIds.forEach { mutableMap.remove(it) }
-            eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
-                .createSources()
-                .filter { kotatsuPrefs.isEnabled(normaliseKotatsuKey(it.name)) }
-                .forEach { mutableMap[it.id] = it }
-            sourcesMapFlow.value = mutableMap
-        }
+        val mutableMap = ConcurrentHashMap<Long, Source>(sourcesMapFlow.value)
+        // Remove existing Kotatsu sources first.
+        val kotatsuContext = eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext(context)
+        val kotatsuIds = eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
+            .createSources().map { it.id }.toSet()
+        kotatsuIds.forEach { mutableMap.remove(it) }
+        eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
+            .createSources()
+            .filter { kotatsuPrefs.isEnabled(normaliseKotatsuKey(it.name)) }
+            .forEach { mutableMap[it.id] = it }
+        sourcesMapFlow.value = mutableMap
     }
 
     private fun normaliseKotatsuKey(name: String): String =
