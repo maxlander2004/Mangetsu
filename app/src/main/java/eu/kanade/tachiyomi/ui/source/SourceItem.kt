@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.source
 
+import android.util.Log
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
 import eu.davidea.flexibleadapter.FlexibleAdapter
@@ -54,7 +55,9 @@ class SourceItem(val source: CatalogueSource, header: LangItem? = null, val isPi
         position: Int,
         payloads: MutableList<Any>,
     ) {
-        holder.bind(this)
+        // A single broken source must not crash the source list during layout.
+        runCatching { holder.bind(this) }
+            .onFailure { Log.e("SourceItem", "Failed to bind source ${source.id}", it) }
     }
 
     override fun equals(other: Any?): Boolean {

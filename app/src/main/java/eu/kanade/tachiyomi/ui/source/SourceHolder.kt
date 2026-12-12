@@ -64,23 +64,29 @@ class SourceHolder(view: View, val adapter: SourceAdapter) :
             )
         }
 
-        // Set source icon.
+        // Set source icon after layout. Loading Coil requests during bind can throw if the
+        // row is recycled mid-layout, so run it later and never let one bad icon crash the list.
         binding.sourceImage.dispose()
-        val icon = source.icon()
-        when {
-            icon != null -> binding.sourceImage.setImageDrawable(icon)
-            item.source.id == LocalSource.ID -> binding.sourceImage.setImageResource(R.mipmap.ic_local_source)
-            else -> {
-                // One icon pipeline for all sources: try the site favicon, fall back to
-                // the generic language icon if it cannot be loaded.
-                val base = ((source as? HttpSource)?.baseUrl ?: "").trimEnd('/')
-                val faviconUrl = if (base.isBlank()) null else "$base/favicon.ico"
-                if (faviconUrl != null) {
-                    binding.sourceImage.load(faviconUrl) {
-                        error(R.drawable.ic_language_24dp)
+        binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
+        itemView.post {
+            runCatching {
+                val icon = source.icon()
+                when {
+                    icon != null -> binding.sourceImage.setImageDrawable(icon)
+                    item.source.id == LocalSource.ID -> binding.sourceImage.setImageResource(R.mipmap.ic_local_source)
+                    else -> {
+                        // One icon pipeline for all sources: try the site favicon, fall back to
+                        // the generic language icon if it cannot be loaded.
+                        val base = ((source as? HttpSource)?.baseUrl ?: "").trimEnd('/')
+                        val faviconUrl = if (base.isBlank()) null else "$base/favicon.ico"
+                        if (faviconUrl != null) {
+                            binding.sourceImage.load(faviconUrl) {
+                                error(R.drawable.ic_language_24dp)
+                            }
+                        } else {
+                            binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
+                        }
                     }
-                } else {
-                    binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
                 }
             }
         }
