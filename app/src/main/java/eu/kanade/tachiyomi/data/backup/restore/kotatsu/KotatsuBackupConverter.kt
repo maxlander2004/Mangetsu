@@ -24,7 +24,8 @@ import uy.kohesive.injekt.api.get
  * [Backup.unmatchedEntries] so the restore dialog can list them before anything is written.
  */
 class KotatsuBackupConverter(
-    private val resolver: KotatsuSourceResolver,
+    private val sourceManager: SourceManager,
+    private val extensionManager: ExtensionManager? = null,
 ) {
 
     fun convert(archive: InputStream): Backup {
@@ -59,6 +60,17 @@ class KotatsuBackupConverter(
         val unmatched = mutableListOf<String>()
         val sources = linkedMapOf<Long, BackupSource>()
         val mangas = mutableListOf<BackupManga>()
+
+        // Enable any Kotatsu parser referenced by this backup before resolving, so a
+        // parser the user had disabled is available again for the imported manga.
+        mangaById.values.map { it.source }.distinct().forEach { sourceName ->
+            sourceManager.ensureKotatsuSourceEnabled(sourceName)
+        }
+        val resolver = KotatsuSourceResolver(
+            installedSources = sourceManager.getCatalogueSources(),
+            availableExtensions = runCatching { extensionManager?.availableExtensionsFlow?.value }
+                .getOrNull().orEmpty(),
+        )
 
         mangaById.values.forEach { manga ->
             val candidate = resolver.resolve(manga)
@@ -204,13 +216,10 @@ class KotatsuBackupConverter(
 
         fun create(): KotatsuBackupConverter {
             val sourceManager = Injekt.get<SourceManager>()
-            val extensionManager = Injekt.get<ExtensionManager>()
+            val extensionManager = runCatching { Injekt.get<ExtensionManager>() }.getOrNull()
             return KotatsuBackupConverter(
-                KotatsuSourceResolver(
-                    installedSources = sourceManager.getCatalogueSources(),
-                    availableExtensions = runCatching { extensionManager.availableExtensionsFlow.value }
-                        .getOrDefault(emptyList()),
-                ),
+                sourceManager = sourceManager,
+                extensionManager = extensionManager,
             )
         }
     }

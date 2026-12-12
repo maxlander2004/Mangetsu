@@ -126,6 +126,25 @@ class SourceManager(
         rebuildKotatsuSources()
     }
 
+    /**
+     * Enables a Kotatsu parser when its (possibly disabled) name matches [sourceName], so a
+     * restored manga can keep using its original source instead of being dropped.
+     */
+    fun ensureKotatsuSourceEnabled(sourceName: String): Boolean {
+        if (sourceName.isBlank()) return false
+        return runCatching {
+            val kotatsuContext = eu.kanade.tachiyomi.source.kotatsu.KotatsuMangaLoaderContext(context)
+            val match = eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceFactory(kotatsuContext)
+                .createSources().firstOrNull {
+                    normaliseKotatsuKey(it.name) == normaliseKotatsuKey(sourceName) ||
+                        it.name.equals(sourceName, ignoreCase = true)
+                } ?: return false
+            kotatsuPrefs.toggleSource(normaliseKotatsuKey(match.name), true)
+            rebuildKotatsuSources()
+            true
+        }.getOrDefault(false)
+    }
+
     fun disableAllKotatsuSources() {
         kotatsuPrefs.disableAll()
         rebuildKotatsuSources()

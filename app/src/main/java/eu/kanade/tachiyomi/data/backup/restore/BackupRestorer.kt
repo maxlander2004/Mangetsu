@@ -64,6 +64,12 @@ class BackupRestorer(
 
         sourceMapping = backup.backupSources.associate { it.sourceId to it.name }
 
+        // Enable any Kotatsu parser referenced by this backup, even if the user had
+        // disabled it, so restored manga keep their original source.
+        sourceMapping.values.distinct().forEach { name ->
+            sourceManager.ensureKotatsuSourceEnabled(name)
+        }
+
         // Bridge Yokai/Tachiyomi source ids to Kotatsu parser sources when the original
         // source is not available locally, so imported manga can be read through Kotatsu.
         val extensionManager = runCatching { Injekt.get<ExtensionManager>() }.getOrNull()
@@ -74,15 +80,22 @@ class BackupRestorer(
         backup.backupManga.forEach { manga ->
             if (sourceManager.get(manga.source) == null) {
                 val name = sourceMapping[manga.source].orEmpty()
-                val candidate = resolver.resolve(
-                    KotatsuManga(
-                        title = manga.title,
-                        url = manga.url,
-                        source = name,
-                    ),
-                )
-                if (candidate != null) {
-                    manga.source = candidate.id
+                // Prefer an installed source with the same name (current source URL).
+                val installed = sourceManager.getCatalogueSources()
+                    .firstOrNull { it.name.equals(name, ignoreCase = true) }
+                if (installed != null) {
+                    manga.source = installed.id
+                } else {
+                    val candidate = resolver.resolve(
+                        KotatsuManga(
+                            title = manga.title,
+                            url = manga.url,
+                            source = name,
+                        ),
+                    )
+                    if (candidate != null) {
+                        manga.source = candidate.id
+                    }
                 }
             }
         }

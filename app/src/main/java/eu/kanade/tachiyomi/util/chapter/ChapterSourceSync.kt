@@ -141,6 +141,12 @@ suspend fun syncChaptersWithSource(
         .map { it.chapter_number }
         .toSet()
 
+    val maxReadChapterNumber = dbChapters
+        .asSequence()
+        .filter { it.read && it.isRecognizedNumber }
+        .map { it.chapter_number }
+        .maxOrNull()
+
     toDelete.forEach {
         if (it.read) deletedReadChapterNumbers.add(it.chapter_number)
         if (it.bookmark) deletedBookmarkedChapterNumbers.add(it.chapter_number)
@@ -165,6 +171,14 @@ suspend fun syncChaptersWithSource(
             if (dbChapter.bookmark) chapter.bookmark = true
             if (chapter.last_page_read == 0) chapter.last_page_read = dbChapter.last_page_read
             matchedDbChapterIds.add(dbChapter.id!!)
+        } else if (
+            maxReadChapterNumber != null &&
+            chapter.isRecognizedNumber &&
+            chapter.chapter_number > 0f &&
+            chapter.chapter_number <= maxReadChapterNumber
+        ) {
+            // Fallback: keep chapters up to the last read one marked as read.
+            chapter.read = true
         }
     }
 
@@ -183,6 +197,13 @@ suspend fun syncChaptersWithSource(
 
         if (chapter.chapter_number in readChapterNumbers && markDuplicateAsRead) {
             changedOrDuplicateReadUrls.add(chapter.url)
+            chapter.read = true
+        }
+
+        if (!chapter.read && maxReadChapterNumber != null &&
+            chapter.isRecognizedNumber && chapter.chapter_number > 0f &&
+            chapter.chapter_number <= maxReadChapterNumber
+        ) {
             chapter.read = true
         }
 
