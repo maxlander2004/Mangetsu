@@ -147,6 +147,27 @@ suspend fun syncChaptersWithSource(
         deletedChapterNumbers.add(it.chapter_number)
     }
 
+    // Transfer read/bookmark progress from restored (unmatched) chapters onto newly
+    // fetched source chapters that share the same chapter number or name, so a
+    // Kotatsu restore does not lose its read state after the full list is fetched.
+    val matchedDbChapterIds = mutableSetOf<Long>()
+    for (chapter in toAdd) {
+        val dbChapter = dbChapters.firstOrNull { db ->
+            db.id !in matchedDbChapterIds &&
+                db.read &&
+                (
+                    (chapter.chapter_number >= 0f && db.chapter_number == chapter.chapter_number) ||
+                        (chapter.name.isNotBlank() && db.name == chapter.name)
+                )
+        }
+        if (dbChapter != null) {
+            chapter.read = true
+            if (dbChapter.bookmark) chapter.bookmark = true
+            if (chapter.last_page_read == 0) chapter.last_page_read = dbChapter.last_page_read
+            matchedDbChapterIds.add(dbChapter.id!!)
+        }
+    }
+
     val now = Date().time
 
     val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead().get()

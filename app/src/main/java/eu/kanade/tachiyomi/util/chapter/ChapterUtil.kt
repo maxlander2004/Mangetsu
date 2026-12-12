@@ -179,11 +179,22 @@ class ChapterUtil {
         }
 
         fun Chapter.preferredChapterName(context: Context, manga: Manga, preferences: PreferencesHelper): String {
-            return if (manga.hideChapterTitle(preferences) && isRecognizedNumber) {
+            // Fall back to a readable label for restored chapters that never received a
+            // real title from the source (blank or raw numeric id).
+            val resolvedName = if (name.isBlank() || (name.all { it.isDigit() } && name.length > 10)) {
+                if (chapter_number > 0f) {
+                    context.getString(MR.strings.chapter_, decimalFormat.format(chapter_number.toDouble()))
+                } else {
+                    "Restored progress (ID: ${id ?: url})"
+                }
+            } else {
+                name
+            }
+            return if (manga.hideChapterTitle(preferences) && isRecognizedNumber && resolvedName == name) {
                 val number = decimalFormat.format(chapter_number.toDouble())
                 context.getString(MR.strings.chapter_, number)
             } else {
-                name
+                resolvedName
             }
         }
 

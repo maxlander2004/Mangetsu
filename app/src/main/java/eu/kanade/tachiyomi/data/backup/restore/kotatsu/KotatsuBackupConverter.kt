@@ -123,13 +123,14 @@ class KotatsuBackupConverter(
                         val isLastRead = chapter.id == lastReadChapterId
                         val isBookmarked = chapter.id in bookmarkedChapterIds
                         val bookmarkPage = bookmarksForManga.firstOrNull { it.chapterId == chapter.id }?.page ?: 0
-                        val read = isLastRead ||
+                        val                             read = isLastRead ||
                             (lastReadNumber > 0f && chapter.number > 0f && chapter.number <= lastReadNumber) ||
-                            (lastReadNumber <= 0f && lastReadIndex >= 0 && order <= lastReadIndex) ||
-                            (lastReadIndex < 0 && lastReadDate > 0 && chapter.uploadDate > 0 && chapter.uploadDate < lastReadDate)
+                            (lastReadNumber <= 0f && lastReadIndex >= 0 && order <= lastReadIndex)
                         BackupChapter(
                             url = url,
-                            name = chapter.name.ifBlank { url },
+                            name = chapter.name.ifBlank {
+                                if (chapter.number > 0f) "Chapter ${chapter.number}" else "Restored progress (ID: ${chapter.id})"
+                            },
                             scanlator = chapter.scanlator?.takeIf { it.isNotBlank() },
                             read = read,
                             bookmark = isBookmarked,

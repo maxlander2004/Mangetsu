@@ -8,6 +8,9 @@ import eu.kanade.tachiyomi.data.database.models.History
 import eu.kanade.tachiyomi.data.database.models.MangaCategory
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.library.CustomMangaManager
+import eu.kanade.tachiyomi.source.SourceManager
+import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.util.chapter.syncChaptersWithSource
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.model.SChapter
@@ -35,6 +38,7 @@ import yokai.domain.track.interactor.InsertTrack
 
 class MangaBackupRestorer(
     private val customMangaManager: CustomMangaManager = Injekt.get(),
+    private val sourceManager: SourceManager = Injekt.get(),
     private val handler: DatabaseHandler = Injekt.get(),
     private val getCategories: GetCategories = Injekt.get(),
     private val setMangaCategories: SetMangaCategories = Injekt.get(),
@@ -78,6 +82,18 @@ class MangaBackupRestorer(
                 updateManga.await(manga.toMangaUpdate())
                 // Fetch rest of manga information
                 restoreExistingManga(manga, chapters, categories, history, tracks, backupCategories, filteredScanlators, customManga)
+            }
+
+            // Pull the full chapter list from the source so a restored manga is not
+            // left with only the single/placeholder entry from the backup.
+            runCatching {
+                val source = sourceManager.get(manga.source)
+                if (source != null) {
+                    val fetched = source.getChapterList(manga)
+                    if (fetched.isNotEmpty()) {
+                        syncChaptersWithSource(fetched, manga, source)
+                    }
+                }
             }
         } catch (e: Exception) {
             onError(manga, e)
