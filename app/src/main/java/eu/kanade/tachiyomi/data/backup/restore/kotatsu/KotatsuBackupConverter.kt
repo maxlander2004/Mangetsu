@@ -88,14 +88,10 @@ class KotatsuBackupConverter(
 
             val chaptersFromIndex = index[manga.id]?.chapters?.toMutableList() ?: mutableListOf()
 
-            // Ensure chapters referenced by history/bookmarks exist even when the manga is
-            // not in the favourites index, so progress and bookmarks can be stored.
-            val referencedChapterIds = buildSet {
-                historyEntry?.chapterId?.takeIf { it != 0L }?.let { add(it) }
-                bookmarksForManga.mapTo(this) { it.chapterId }
-            }
-            referencedChapterIds.forEach { chapterId ->
-                if (chaptersFromIndex.none { it.id == chapterId }) {
+            // Only keep placeholder chapters for bookmarked entries, never for the
+            // read anchor (read state is carried separately and resolved by position).
+            bookmarksForManga.map { it.chapterId }.distinct().forEach { chapterId ->
+                if (chapterId != 0L && chaptersFromIndex.none { it.id == chapterId }) {
                     chaptersFromIndex.add(
                         KotatsuChapter(
                             id = chapterId,
@@ -109,16 +105,29 @@ class KotatsuBackupConverter(
 
             val bookmarkedChapterIds = bookmarksForManga.map { it.chapterId }.toSet()
             val lastReadChapterId = historyEntry?.chapterId ?: 0L
-            val lastReadNumber = chaptersFromIndex.firstOrNull { it.id == lastReadChapterId }?.number ?: 0f
+            val lastReadChapter = chaptersFromIndex.firstOrNull { it.id == lastReadChapterId }
+            val lastReadNumber = lastReadChapter?.number ?: 0f
             val lastReadIndex = chaptersFromIndex.indexOfFirst { it.id == lastReadChapterId }
-            val lastReadDate = chaptersFromIndex.firstOrNull { it.id == lastReadChapterId }?.uploadDate ?: 0L
+            val lastReadDate = lastReadChapter?.uploadDate ?: 0L
             val lastReadPercent = historyEntry?.percent ?: 0f
             val lastReadFoundInIndex = lastReadIndex >= 0 && chaptersFromIndex.getOrNull(lastReadIndex)?.id == lastReadChapterId
-
             val lastPage = historyEntry?.page ?: 0
 
-            mangas.add(
-                BackupManga(
+            // Determine chapter direction robustly. Kotatsu index is usually oldest-first,
+            // but verify with upload dates, then numbers when > 0. Yokai uses 0 = newest.
+            val oldestFirst = run {
+                val dates = chaptersFromIndex.map { it.uploadDate }
+                if (dates.count { it > 0L } >= 2) {
+                    val first = dates.firstOrNull { it > 0L } ?: 0L
+                    val last = dates.lastOrNull { it > 0L } ?: 0L
+                    first <= last
+                } else {
+                    val nums = chaptersFromIndex.map { it.number }.filter { it > 0f }
+                    if (nums.size >= 2) (nums.first() <= nums.last()) else true
+                }
+            }
+
+            val backupMangaEntry = BackupManga(
                     source = candidate.id,
                     url = manga.url.ifBlank { manga.publicUrl.ifBlank { manga.title } },
                     title = manga.title.ifBlank { manga.url },
@@ -137,15 +146,23 @@ class KotatsuBackupConverter(
                         val isLastRead = chapter.id == lastReadChapterId
                         val isBookmarked = chapter.id in bookmarkedChapterIds
                         val bookmarkPage = bookmarksForManga.firstOrNull { it.chapterId == chapter.id }?.page ?: 0
+                        // Position-based read state: mark every chapter strictly older than
+                        // the last-read chapter as read, regardless of chapter numbers.
+                        val isOlderThanAnchor = if (lastReadFoundInIndex) {
+                            if (oldestFirst) order < lastReadIndex else order > lastReadIndex
+                        } else {
+                            false
+                        }
                         val read = when {
-                            // A chapter that was only partially read stays in-progress.
                             isLastRead -> lastReadPercent >= 0.99f
-                            // Earlier chapters in the same list are fully read.
-                            lastReadNumber > 0f && chapter.number > 0f && chapter.number < lastReadNumber -> true
-                            // Fall back to index order only when the history chapter really
-                            // exists in the restored index, so we do not mark every chapter.
-                            lastReadNumber <= 0f && lastReadFoundInIndex && order < lastReadIndex -> true
+                            isOlderThanAnchor -> true
                             else -> false
+                        }
+                        // Yokai convention: sourceOrder 0 = newest.
+                        val yokaiSourceOrder = if (oldestFirst) {
+                            (chaptersFromIndex.size - 1 - order)
+                        } else {
+                            order
                         }
                         BackupChapter(
                             url = url,
@@ -158,7 +175,7 @@ class KotatsuBackupConverter(
                             lastPageRead = if (isLastRead) lastPage else if (isBookmarked) bookmarkPage else 0,
                             dateUpload = chapter.uploadDate * 1000L,
                             chapterNumber = chapter.number,
-                            sourceOrder = order,
+                            sourceOrder = yokaiSourceOrder,
                         )
                     },
                     categories = rows.mapNotNull { categoryOrders[it.categoryId] }.distinct().sorted(),
@@ -175,8 +192,21 @@ class KotatsuBackupConverter(
                     } else {
                         emptyList()
                     },
-                ),
-            )
+                ).apply {
+                    // Carry the last-read anchor for a post-sync pass.
+                    kotatsuLastReadAnchorUrl = lastReadChapter?.url?.takeIf { it.isNotBlank() }
+                        ?: lastReadChapterId.takeIf { it != 0L }?.toString()
+                    kotatsuLastReadAnchorName = lastReadChapter?.name?.takeIf { it.isNotBlank() }
+                    kotatsuLastReadAnchorNumber = lastReadNumber
+                    kotatsuLastReadAnchorPositionFromOldest = if (lastReadFoundInIndex) {
+                        if (oldestFirst) lastReadIndex else (chaptersFromIndex.size - 1 - lastReadIndex)
+                    } else {
+                        -1
+                    }
+                    kotatsuLastReadPage = lastPage
+                    kotatsuLastReadPercent = lastReadPercent
+                }
+            mangas.add(backupMangaEntry)
         }
 
         return Backup(

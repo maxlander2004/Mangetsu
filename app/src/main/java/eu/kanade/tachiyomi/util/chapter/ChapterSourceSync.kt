@@ -162,8 +162,10 @@ suspend fun syncChaptersWithSource(
             db.id !in matchedDbChapterIds &&
                 db.read &&
                 (
-                    (chapter.chapter_number >= 0f && db.chapter_number == chapter.chapter_number) ||
-                        (chapter.name.isNotBlank() && db.name == chapter.name)
+                    (chapter.chapter_number > 0f && db.chapter_number == chapter.chapter_number) ||
+                        (chapter.name.isNotBlank() && db.name == chapter.name) ||
+                        (chapter.name.isNotBlank() && db.name.isNotBlank() &&
+                            normalizeName(chapter.name) == normalizeName(db.name))
                 )
         }
         if (dbChapter != null) {
@@ -265,6 +267,9 @@ suspend fun syncChaptersWithSource(
         toDelete.filterNot { it.url in changedOrDuplicateReadUrls },
     )
 }
+
+private fun normalizeName(name: String): String =
+    name.lowercase().replace(Regex("[^a-z0-9]"), "")
 
 // checks if the chapter in db needs updated
 private fun shouldUpdateDbChapter(dbChapter: Chapter, sourceChapter: Chapter): Boolean {

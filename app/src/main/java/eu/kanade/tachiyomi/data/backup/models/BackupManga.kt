@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.model.encodeMemoBytes
 import eu.kanade.tachiyomi.source.model.safeMemo
 import eu.kanade.tachiyomi.util.chapter.ChapterUtil
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.protobuf.ProtoNumber
 import yokai.domain.library.custom.model.CustomMangaInfo
 
@@ -55,11 +56,21 @@ data class BackupManga(
 
     // J2K specific values
     @ProtoNumber(800) var customTitle: String? = null,
+
     @ProtoNumber(801) var customArtist: String? = null,
     @ProtoNumber(802) var customAuthor: String? = null,
     // skipping 803 due to using duplicate value in previous builds
     @ProtoNumber(804) var customDescription: String? = null,
     @ProtoNumber(805) var customGenre: List<String>? = null,
+
+    // Kotatsu restore anchor (transient; not serialized). Carries the last-read
+    // position so read state can be re-applied after the live chapter list is fetched.
+    @Transient var kotatsuLastReadAnchorUrl: String? = null,
+    @Transient var kotatsuLastReadAnchorName: String? = null,
+    @Transient var kotatsuLastReadAnchorNumber: Float = 0f,
+    @Transient var kotatsuLastReadAnchorPositionFromOldest: Int = -1,
+    @Transient var kotatsuLastReadPage: Int = 0,
+    @Transient var kotatsuLastReadPercent: Float = 0f,
 ) {
     fun getMangaImpl(): MangaImpl {
         return MangaImpl(

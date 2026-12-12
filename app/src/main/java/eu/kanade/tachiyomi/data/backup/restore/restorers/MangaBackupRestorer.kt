@@ -96,6 +96,52 @@ class MangaBackupRestorer(
                 }
             }
 
+            // Post-sync pass: re-apply Kotatsu read progress using the last-read anchor.
+            runCatching {
+                val anchor = backupManga
+                val hasAnchor = anchor.kotatsuLastReadAnchorUrl != null ||
+                    anchor.kotatsuLastReadAnchorName != null ||
+                    anchor.kotatsuLastReadAnchorNumber > 0f ||
+                    anchor.kotatsuLastReadAnchorPositionFromOldest >= 0
+                if (hasAnchor) {
+                    val dbChapters = getChapter.awaitAll(manga, true)
+                    if (dbChapters.isNotEmpty()) {
+                        var anchorChapter: Chapter? = null
+                        anchor.kotatsuLastReadAnchorUrl?.let { u ->
+                            anchorChapter = dbChapters.firstOrNull { it.url == u }
+                        }
+                        if (anchorChapter == null) {
+                            val target = normalizeChapterName(anchor.kotatsuLastReadAnchorName, manga.title)
+                            if (target != null) {
+                                anchorChapter = dbChapters.firstOrNull { normalizeChapterName(it.name, manga.title) == target }
+                            }
+                        }
+                        if (anchorChapter == null && anchor.kotatsuLastReadAnchorNumber > 0f) {
+                            anchorChapter = dbChapters.firstOrNull { it.chapter_number == anchor.kotatsuLastReadAnchorNumber }
+                        }
+                        if (anchorChapter == null && anchor.kotatsuLastReadAnchorPositionFromOldest >= 0) {
+                            val oldestFirst = dbChapters.sortedByDescending { it.source_order }
+                            anchorChapter = oldestFirst.getOrNull(anchor.kotatsuLastReadAnchorPositionFromOldest)
+                        }
+                        if (anchorChapter != null) {
+                            val anchorOrder = anchorChapter.source_order
+                            val updates = dbChapters
+                                .filter { it.source_order >= anchorOrder }
+                                .map { ch ->
+                                    yokai.domain.chapter.models.ChapterUpdate(
+                                        id = ch.id!!,
+                                        read = true,
+                                        lastPageRead = if (ch.id == anchorChapter.id && anchor.kotatsuLastReadPage > 0) anchor.kotatsuLastReadPage.toLong() else null,
+                                    )
+                                }
+                            if (updates.isNotEmpty()) {
+                                updateChapter.awaitAll(updates)
+                            }
+                        }
+                    }
+                }
+            }
+
             // Reattach restored history to the fetched source chapters (by chapter
             // number when the original URL no longer exists), so Recents does not
             // keep stale/raw placeholder rows after sync.
@@ -329,6 +375,14 @@ class MangaBackupRestorer(
         if (trackToUpdate.isNotEmpty()) {
             insertTrack.awaitBulk(trackToUpdate)
         }
+    }
+
+    private fun normalizeChapterName(name: String?, mangaTitle: String): String? {
+        if (name.isNullOrBlank()) return null
+        var result = name.lowercase()
+        if (mangaTitle.isNotBlank()) result = result.replace(mangaTitle.lowercase(), "")
+        result = result.replace(Regex("[^a-z0-9]"), "")
+        return result.takeIf { it.isNotBlank() }
     }
 
     private suspend fun restoreFilteredScanlatorsForManga(manga: Manga, filteredScanlators: List<String>) {
