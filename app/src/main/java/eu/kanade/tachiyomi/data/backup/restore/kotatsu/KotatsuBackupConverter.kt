@@ -5,8 +5,8 @@ import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupHistory
-import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.model.SManga
@@ -41,18 +41,26 @@ class KotatsuBackupConverter(
         val categories = decodeSection<KotatsuCategory>(sections, "categories").sortedBy { it.sortKey }
         val favourites = decodeSection<KotatsuFavourite>(sections, "favourites")
         val index = decodeSection<KotatsuIndexEntry>(sections, "index").associateBy { it.mangaId }
-        val history = decodeSection<KotatsuHistory>(sections, "history").associateBy { it.mangaId }
+        val historyEntries = decodeSection<KotatsuHistory>(sections, "history")
+        val bookmarkEntries = decodeSection<KotatsuBookmarkEntry>(sections, "bookmarks")
 
-        // A manga is stored once per category it is in, so the favourites are merged by manga id.
-        // Restore matches a manga's categories by a category's order, hence the list position.
+        // Collect every manga referenced by any section so history-only or bookmark-only
+        // titles are not dropped.
+        val mangaById = linkedMapOf<Long, KotatsuManga>()
+        favourites.forEach { it.manga?.let { manga -> mangaById[manga.id] = manga } }
+        historyEntries.forEach { it.manga?.let { manga -> mangaById[manga.id] = manga } }
+        bookmarkEntries.forEach { it.manga?.let { manga -> mangaById[manga.id] = manga } }
+
+        val historyByManga = historyEntries.groupBy { it.mangaId }
+        val bookmarksByManga = bookmarkEntries.groupBy { it.manga?.id ?: 0L }
+
         val categoryOrders = categories.mapIndexed { position, category -> category.categoryId to position }.toMap()
 
         val unmatched = mutableListOf<String>()
         val sources = linkedMapOf<Long, BackupSource>()
         val mangas = mutableListOf<BackupManga>()
 
-        favourites.groupBy { it.mangaId }.values.forEach { rows ->
-            val manga = rows.firstNotNullOfOrNull { it.manga } ?: return@forEach
+        mangaById.values.forEach { manga ->
             val candidate = resolver.resolve(manga)
             if (candidate == null) {
                 unmatched.add("${manga.title} (${manga.source.ifBlank { "unknown source" }})")
@@ -61,12 +69,39 @@ class KotatsuBackupConverter(
 
             sources.getOrPut(candidate.id) { BackupSource(name = candidate.name, sourceId = candidate.id) }
 
-            val chapters = index[manga.id]?.chapters.orEmpty()
-            val historyEntry = history[manga.id]
-            val lastRead = chapters.firstOrNull { it.id == historyEntry?.chapterId }
-            val lastReadIndex = if (lastRead != null) chapters.indexOf(lastRead) else -1
-            val lastReadNumber = lastRead?.number ?: 0f
-            val lastReadDate = lastRead?.uploadDate ?: 0L
+            val rows = favourites.filter { it.mangaId == manga.id }
+            val historyForManga = historyByManga[manga.id].orEmpty()
+            val historyEntry = historyForManga.firstOrNull()
+            val bookmarksForManga = bookmarksByManga[manga.id].orEmpty().flatMap { it.bookmarks }
+
+            val chaptersFromIndex = index[manga.id]?.chapters?.toMutableList() ?: mutableListOf()
+
+            // Ensure chapters referenced by history/bookmarks exist even when the manga is
+            // not in the favourites index, so progress and bookmarks can be stored.
+            val referencedChapterIds = buildSet {
+                historyEntry?.chapterId?.takeIf { it != 0L }?.let { add(it) }
+                bookmarksForManga.mapTo(this) { it.chapterId }
+            }
+            referencedChapterIds.forEach { chapterId ->
+                if (chaptersFromIndex.none { it.id == chapterId }) {
+                    chaptersFromIndex.add(
+                        KotatsuChapter(
+                            id = chapterId,
+                            name = "",
+                            number = 0f,
+                            url = chapterId.toString(),
+                        ),
+                    )
+                }
+            }
+
+            val bookmarkedChapterIds = bookmarksForManga.map { it.chapterId }.toSet()
+            val lastReadChapterId = historyEntry?.chapterId ?: 0L
+            val lastReadNumber = chaptersFromIndex.firstOrNull { it.id == lastReadChapterId }?.number ?: 0f
+            val lastReadIndex = chaptersFromIndex.indexOfFirst { it.id == lastReadChapterId }
+            val lastReadDate = chaptersFromIndex.firstOrNull { it.id == lastReadChapterId }?.uploadDate ?: 0L
+
+            val lastPage = historyEntry?.page ?: 0
 
             mangas.add(
                 BackupManga(
@@ -77,12 +112,17 @@ class KotatsuBackupConverter(
                     genre = manga.tagTitles,
                     status = statusOf(manga.state),
                     thumbnailUrl = (manga.coverUrl ?: manga.largeCoverUrl)?.takeIf { it.isNotBlank() },
-                    dateAdded = (rows.first().createdAt.takeIf { it > 0 } ?: System.currentTimeMillis() / 1000L) * 1000L,
-                    chapters = chapters.mapIndexed { order, chapter ->
+                    dateAdded = (
+                        rows.firstOrNull()?.createdAt?.takeIf { it > 0 }
+                            ?: historyEntry?.createdAt?.takeIf { it > 0 }
+                            ?: bookmarksForManga.firstOrNull()?.createdAt?.takeIf { it > 0 }
+                            ?: System.currentTimeMillis() / 1000L
+                        ) * 1000L,
+                    chapters = chaptersFromIndex.mapIndexed { order, chapter ->
                         val url = chapter.url.ifBlank { chapter.id.toString() }
-                        val isLastRead = chapter.id == historyEntry?.chapterId
-                        // Preserve read state: chapters up to and including the last read one
-                        // are marked read; the rest stay unread.
+                        val isLastRead = chapter.id == lastReadChapterId
+                        val isBookmarked = chapter.id in bookmarkedChapterIds
+                        val bookmarkPage = bookmarksForManga.firstOrNull { it.chapterId == chapter.id }?.page ?: 0
                         val read = isLastRead ||
                             (lastReadNumber > 0f && chapter.number > 0f && chapter.number <= lastReadNumber) ||
                             (lastReadNumber <= 0f && lastReadIndex >= 0 && order <= lastReadIndex) ||
@@ -92,17 +132,21 @@ class KotatsuBackupConverter(
                             name = chapter.name.ifBlank { url },
                             scanlator = chapter.scanlator?.takeIf { it.isNotBlank() },
                             read = read,
-                            lastPageRead = if (isLastRead) historyEntry?.page ?: 0 else 0,
+                            bookmark = isBookmarked,
+                            lastPageRead = if (isLastRead) lastPage else if (isBookmarked) bookmarkPage else 0,
                             dateUpload = chapter.uploadDate * 1000L,
                             chapterNumber = chapter.number,
                             sourceOrder = order,
                         )
                     },
                     categories = rows.mapNotNull { categoryOrders[it.categoryId] }.distinct().sorted(),
-                    history = if (historyEntry != null && lastRead != null) {
+                    history = if (historyEntry != null) {
+                        val lastReadChapter = chaptersFromIndex.firstOrNull { it.id == lastReadChapterId }
+                        val historyUrl = lastReadChapter?.url?.ifBlank { lastReadChapter.id.toString() }
+                            ?: lastReadChapterId.toString()
                         listOf(
                             BackupHistory(
-                                url = lastRead.url.ifBlank { lastRead.id.toString() },
+                                url = historyUrl,
                                 lastRead = historyEntry.updatedAt * 1000L,
                             ),
                         )
@@ -155,7 +199,7 @@ class KotatsuBackupConverter(
     }
 
     companion object {
-        private val SECTIONS = setOf("categories", "favourites", "history", "index")
+        private val SECTIONS = setOf("categories", "favourites", "history", "index", "bookmarks")
 
         fun create(): KotatsuBackupConverter {
             val sourceManager = Injekt.get<SourceManager>()

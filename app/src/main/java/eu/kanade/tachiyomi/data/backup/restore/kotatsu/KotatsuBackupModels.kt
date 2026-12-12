@@ -74,13 +74,37 @@ data class KotatsuFavourite(
 @Serializable
 data class KotatsuHistory(
     @SerialName("manga_id") val mangaId: Long = 0,
+    @SerialName("created_at") val createdAt: Long = 0,
     @SerialName("updated_at") val updatedAt: Long = 0,
     @SerialName("chapter_id") val chapterId: Long = 0,
     val page: Int = 0,
+    val scroll: Float = 0f,
+    val percent: Float = 0f,
+    val chapters: Int = 0,
+    val manga: KotatsuManga? = null,
 )
 
 @Serializable
 data class KotatsuIndexEntry(
     @SerialName("manga_id") val mangaId: Long = 0,
     val chapters: List<KotatsuChapter> = emptyList(),
+)
+
+@Serializable
+data class KotatsuBookmark(
+    @SerialName("manga_id") val mangaId: Long = 0,
+    @SerialName("page_id") val pageId: Long = 0,
+    @SerialName("chapter_id") val chapterId: Long = 0,
+    val page: Int = 0,
+    val scroll: Int = 0,
+    @SerialName("image_url") val imageUrl: String = "",
+    @SerialName("created_at") val createdAt: Long = 0,
+    val percent: Float = 0f,
+)
+
+@Serializable
+data class KotatsuBookmarkEntry(
+    val manga: KotatsuManga? = null,
+    val tags: List<JsonElement> = emptyList(),
+    val bookmarks: List<KotatsuBookmark> = emptyList(),
 )

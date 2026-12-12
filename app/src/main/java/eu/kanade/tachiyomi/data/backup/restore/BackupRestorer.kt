@@ -3,6 +3,12 @@ package eu.kanade.tachiyomi.data.backup.restore
 import android.content.Context
 import android.net.Uri
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
+import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuManga
+import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuSourceResolver
+import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.source.SourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesBackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaBackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceBackupRestorer
@@ -19,6 +25,7 @@ import java.util.*
 class BackupRestorer(
     val context: Context,
     val notifier: BackupNotifier,
+    private val sourceManager: SourceManager = Injekt.get(),
     private val categoriesBackupRestorer: CategoriesBackupRestorer = CategoriesBackupRestorer(),
     private val mangaBackupRestorer: MangaBackupRestorer = MangaBackupRestorer(),
     private val preferenceBackupRestorer: PreferenceBackupRestorer = PreferenceBackupRestorer(context),
@@ -56,6 +63,29 @@ class BackupRestorer(
         restoreAmount = backup.backupManga.size + 3 // +3 for categories, app prefs, source prefs
 
         sourceMapping = backup.backupSources.associate { it.sourceId to it.name }
+
+        // Bridge Yokai/Tachiyomi source ids to Kotatsu parser sources when the original
+        // source is not available locally, so imported manga can be read through Kotatsu.
+        val extensionManager = runCatching { Injekt.get<ExtensionManager>() }.getOrNull()
+        val resolver = KotatsuSourceResolver(
+            installedSources = sourceManager.getCatalogueSources(),
+            availableExtensions = runCatching { extensionManager?.availableExtensionsFlow?.value }.getOrNull().orEmpty(),
+        )
+        backup.backupManga.forEach { manga ->
+            if (sourceManager.get(manga.source) == null) {
+                val name = sourceMapping[manga.source].orEmpty()
+                val candidate = resolver.resolve(
+                    KotatsuManga(
+                        title = manga.title,
+                        url = manga.url,
+                        source = name,
+                    ),
+                )
+                if (candidate != null) {
+                    manga.source = candidate.id
+                }
+            }
+        }
 
         coroutineScope {
             // Restore categories
