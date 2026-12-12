@@ -1,4 +1,4 @@
-name: Build Mangetsu debug APK
+name: Build Mangetsu APK
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   apk:
-    name: Build debug APK
+    name: Build APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -42,12 +42,12 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/*.versions.toml') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      - name: Assemble debug
-        run: ./gradlew :app:assembleStandardDebug --no-daemon
+      - name: Assemble release
+        run: ./gradlew :app:assembleStandardRelease --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: mangetsu-debug-apk
+          name: mangetsu-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
