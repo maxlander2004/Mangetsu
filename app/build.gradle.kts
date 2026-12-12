@@ -156,7 +156,9 @@ dependencies {
     implementation(projects.source.api)
 
     // Kotatsu parsers, built from the pinned commit by JitPack.
-    implementation("com.github.Kotatsu-Redo:kotatsu-parsers-redo:8a38d7bc")
+    implementation("com.github.Kotatsu-Redo:kotatsu-parsers-redo:8a38d7bc") {
+        exclude(group = "org.json", module = "json")
+    }
 
     // Compose
     implementation(platform(compose.bom))

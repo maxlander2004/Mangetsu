@@ -108,3 +108,8 @@
 # Firebase
 -keep class com.google.firebase.installations.** { *; }
 -keep interface com.google.firebase.installations.** { *; }
+
+# org.json: keep all members so R8 does not trim methods used by Firebase and bundled libraries
+-keep class org.json.** { *; }
+-keepclassmembers class org.json.** { *; }
+-dontwarn org.json.**
