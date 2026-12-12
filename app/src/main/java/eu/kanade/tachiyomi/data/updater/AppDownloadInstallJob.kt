@@ -130,8 +130,6 @@ class AppDownloadInstallJob(private val context: Context, workerParams: WorkerPa
     private suspend fun downloadApk(url: String, notifyOnInstall: Boolean) = coroutineScope {
         // Resolve the newest release url before downloading.
         var currentUrl = latestReleaseUrl(url) ?: url
-        var rechecked = false
-        val scope = this
 
         val progressListener = object : ProgressListener {
             // Progress of the download
@@ -147,20 +145,6 @@ class AppDownloadInstallJob(private val context: Context, workerParams: WorkerPa
                     savedProgress = progress
                     lastTick = currentTime
                     notifier.onProgressChange(progress)
-                }
-                // Before 10% progress, re-check once for a newer release.
-                if (!rechecked && progress < 10 && contentLength > 0) {
-                    rechecked = true
-                    scope.launch {
-                        try {
-                            val newer = latestReleaseUrl(null)
-                            if (newer != null && newer != currentUrl) {
-                                runningCall?.cancel()
-                            }
-                        } catch (e: Exception) {
-                            // Ignore; keep downloading the current url.
-                        }
-                    }
                 }
             }
         }

@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.Color
 
 // Mangetsu "full moon" palette. WCAG AA contrast verified for text/background pairs
 // used by the Material 3 roles below.
+// Contrast notes (AA, 4.5:1 for normal text): NightTextHigh on NightBackground ~14:1;
+// NightTextMedium on NightSurface ~7.2:1; MoonGoldOn on MoonGold ~12:1;
+// PaperText on PaperBackground ~13:1; PaperText on PaperSurface ~13:1.
 object MangetsuColors {
     // Dark (default, nocturnal)
     val NightBackground = Color(0xFF0E1020)

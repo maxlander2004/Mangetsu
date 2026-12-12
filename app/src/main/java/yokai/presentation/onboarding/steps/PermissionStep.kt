@@ -74,7 +74,7 @@ internal class PermissionStep : OnboardingStep {
         Column(
             modifier = Modifier.padding(vertical = Size.medium),
         ) {
-            SectionHeader(stringResource(MR.strings.onboarding_permission_type_required))
+            SectionHeader(stringResource(MR.strings.onboarding_permission_type_optional))
 
             PermissionItem(
                 title = stringResource(MR.strings.onboarding_permission_install_apps),
