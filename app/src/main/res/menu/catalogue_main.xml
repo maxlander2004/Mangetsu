@@ -20,9 +20,4 @@
         android:icon="@drawable/ic_more_vert_24dp"
         android:title="@string/more"
         app:showAsAction="ifRoom" />
-
-    <item
-        android:id="@+id/action_kotatsu_sources"
-        android:title="Kotatsu sources"
-        app:showAsAction="never" />
 </menu>

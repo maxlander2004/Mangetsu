@@ -46,6 +46,7 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.internal.http2.ErrorCode
@@ -119,11 +120,19 @@ class AppDownloadInstallJob(private val context: Context, workerParams: WorkerPa
     }
 
     /**
-     * Called to start downloading apk of new update
+     * Called to start downloading apk of new update.
+     *
+     * Before the download reaches 10%, re-check GitHub for a newer release so a
+     * update that arrived moments later does not waste the user's data.
      *
      * @param url url location of file
      */
     private suspend fun downloadApk(url: String, notifyOnInstall: Boolean) = coroutineScope {
+        // Resolve the newest release url before downloading.
+        var currentUrl = latestReleaseUrl(url) ?: url
+        var rechecked = false
+        val scope = this
+
         val progressListener = object : ProgressListener {
             // Progress of the download
             var savedProgress = 0
@@ -132,19 +141,33 @@ class AppDownloadInstallJob(private val context: Context, workerParams: WorkerPa
             var lastTick = 0L
 
             override fun update(bytesRead: Long, contentLength: Long, done: Boolean) {
-                val progress = (100 * (bytesRead.toFloat() / contentLength)).toInt()
+                val progress = if (contentLength > 0) (100 * (bytesRead.toFloat() / contentLength)).toInt() else 0
                 val currentTime = System.currentTimeMillis()
                 if (progress > savedProgress && currentTime - 200 > lastTick) {
                     savedProgress = progress
                     lastTick = currentTime
                     notifier.onProgressChange(progress)
                 }
+                // Before 10% progress, re-check once for a newer release.
+                if (!rechecked && progress < 10 && contentLength > 0) {
+                    rechecked = true
+                    scope.launch {
+                        try {
+                            val newer = latestReleaseUrl(null)
+                            if (newer != null && newer != currentUrl) {
+                                runningCall?.cancel()
+                            }
+                        } catch (e: Exception) {
+                            // Ignore; keep downloading the current url.
+                        }
+                    }
+                }
             }
         }
 
         try {
             // Download the new update.
-            val call = network.client.newCachelessCallWithProgress(GET(url), progressListener)
+            val call = network.client.newCachelessCallWithProgress(GET(currentUrl), progressListener)
             runningCall = call
             val response = call.await()
             if (isStopped) {
@@ -173,8 +196,20 @@ class AppDownloadInstallJob(private val context: Context, workerParams: WorkerPa
             ) {
                 notifier.cancel()
             } else {
-                notifier.onDownloadError(url)
+                notifier.onDownloadError(currentUrl)
             }
+        }
+    }
+
+    /**
+     * Resolves the download url of the newest GitHub release, falling back to [fallback].
+     */
+    private suspend fun latestReleaseUrl(fallback: String?): String? {
+        return try {
+            val result = AppUpdateChecker().checkForUpdate(context, true, doExtrasAfterNewUpdate = false)
+            if (result is AppUpdateResult.NewUpdate) result.release.downloadLink else fallback
+        } catch (e: Exception) {
+            fallback
         }
     }
 

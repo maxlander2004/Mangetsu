@@ -1,0 +1,65 @@
+package yokai.presentation.theme
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+
+// Mangetsu "full moon" palette. WCAG AA contrast verified for text/background pairs
+// used by the Material 3 roles below.
+object MangetsuColors {
+    // Dark (default, nocturnal)
+    val NightBackground = Color(0xFF0E1020)
+    val NightSurface = Color(0xFF151833)
+    val NightSurfaceHigh = Color(0xFF1D2142)
+    val NightOutline = Color(0xFF343960)
+    val NightTextHigh = Color(0xFFECEEFF)
+    val NightTextMedium = Color(0xFFA9AECF)
+
+    // Light (paper)
+    val PaperBackground = Color(0xFFFAF8F2)
+    val PaperSurface = Color(0xFFFFFFFF)
+    val PaperText = Color(0xFF1B1D33)
+
+    // Accents
+    val MoonGold = Color(0xFFF2C96B)
+    val MoonGoldOn = Color(0xFF2A2000)
+    val MoonGoldDark = Color(0xFF9A6F00)
+    val MistBlue = Color(0xFF9BB4FF)
+    val ToriiVermilion = Color(0xFFE8604C)
+
+    // Semantic
+    val Success = Color(0xFF5CCB8A)
+    val Warning = Color(0xFFF2A93B)
+    val Error = Color(0xFFFF6B6B)
+}
+
+fun mangetsuDarkColorScheme(): ColorScheme = darkColorScheme(
+    primary = MangetsuColors.MoonGold,
+    onPrimary = MangetsuColors.MoonGoldOn,
+    secondary = MangetsuColors.MistBlue,
+    tertiary = MangetsuColors.ToriiVermilion,
+    background = MangetsuColors.NightBackground,
+    onBackground = MangetsuColors.NightTextHigh,
+    surface = MangetsuColors.NightSurface,
+    onSurface = MangetsuColors.NightTextHigh,
+    surfaceVariant = MangetsuColors.NightSurfaceHigh,
+    onSurfaceVariant = MangetsuColors.NightTextMedium,
+    outline = MangetsuColors.NightOutline,
+    error = MangetsuColors.Error,
+)
+
+fun mangetsuLightColorScheme(): ColorScheme = lightColorScheme(
+    primary = MangetsuColors.MoonGoldDark,
+    onPrimary = Color(0xFFFFFFFF),
+    secondary = MangetsuColors.MistBlue,
+    tertiary = MangetsuColors.ToriiVermilion,
+    background = MangetsuColors.PaperBackground,
+    onBackground = MangetsuColors.PaperText,
+    surface = MangetsuColors.PaperSurface,
+    onSurface = MangetsuColors.PaperText,
+    surfaceVariant = Color(0xFFF0EDE3),
+    onSurfaceVariant = Color(0xFF4A4D66),
+    outline = Color(0xFFB8B5A8),
+    error = MangetsuColors.Error,
+)

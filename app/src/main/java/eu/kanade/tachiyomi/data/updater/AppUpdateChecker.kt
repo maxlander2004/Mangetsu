@@ -104,9 +104,9 @@ val RELEASE_TAG: String by lazy {
 
 val GITHUB_REPO: String by lazy {
     if (BuildConfig.NIGHTLY) {
-        "null2264/yokai-nightly"
+        "maxlander2004/Mangetsu"
     } else {
-        "null2264/yokai"
+        "maxlander2004/Mangetsu"
     }
 }
 

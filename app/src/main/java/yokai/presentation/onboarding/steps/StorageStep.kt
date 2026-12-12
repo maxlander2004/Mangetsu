@@ -36,8 +36,9 @@ internal class StorageStep : OnboardingStep {
 
     private var _isComplete by mutableStateOf(false)
 
+    // Do not block onboarding on storage selection; use the default location.
     override val isComplete: Boolean
-        get() = _isComplete
+        get() = true
 
     @Composable
     override fun Content() {

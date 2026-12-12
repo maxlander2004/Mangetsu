@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import okhttp3.Headers
 import org.koitharu.kotatsu.parsers.MangaParser
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
@@ -29,6 +30,8 @@ class KotatsuCatalogueSource(
     override val id: Long = generateId(parser.source.title, parser.source.locale),
 ) : HttpSource() {
 
+    private val pageMangaMap = mutableMapOf<String, org.koitharu.kotatsu.parsers.model.MangaPage>()
+
     override val name: String
         get() = parser.source.title
 
@@ -37,6 +40,8 @@ class KotatsuCatalogueSource(
 
     override val supportsLatest: Boolean
         get() = true
+
+    override val headers: Headers by lazy { parser.getRequestHeaders() }
 
     override val baseUrl: String
         get() = run {
@@ -107,9 +112,9 @@ class KotatsuCatalogueSource(
         return try {
             val query = org.koitharu.kotatsu.parsers.model.MangaListFilter(query = title)
             val results = parser.getList(0, org.koitharu.kotatsu.parsers.model.SortOrder.RELEVANCE, query)
+            // Require an exact (case-insensitive) title match; never silently open
+            // the first search result, which could be the wrong manga.
             results.firstOrNull { it.title.equals(title, ignoreCase = true) }
-                ?: results.firstOrNull()
-                ?: parser.getList(0, org.koitharu.kotatsu.parsers.model.SortOrder.POPULARITY, query).firstOrNull()
         } catch (e: Throwable) {
             null
         }
@@ -118,13 +123,21 @@ class KotatsuCatalogueSource(
     override suspend fun getPageList(chapter: SChapter): List<Page> {
         val kotatsuChapter = toMangaChapter(chapter)
         val pages = parser.getPages(kotatsuChapter)
+        pages.forEach { pageMangaMap[it.url] = it }
+        // Resolve image URLs lazily via getImageUrl instead of calling getPageUrl for
+        // every page up front, which previously meant N network calls before reading.
         return pages.mapIndexed { index, page ->
             Page(
                 index = index,
                 url = page.url,
-                imageUrl = parser.getPageUrl(page),
+                imageUrl = null,
             )
         }
+    }
+
+    override suspend fun getImageUrl(page: Page): String {
+        val mangaPage = pageMangaMap[page.url]
+        return if (mangaPage != null) parser.getPageUrl(mangaPage) else page.imageUrl ?: page.url
     }
 
     override suspend fun getMangaUpdate(
@@ -171,8 +184,16 @@ class KotatsuCatalogueSource(
             rating = 0f,
             contentRating = null,
             coverUrl = manga.thumbnail_url,
-            tags = emptySet<org.koitharu.kotatsu.parsers.model.MangaTag>(),
-            state = null,
+            tags = manga.genre?.split(",")?.mapNotNull { g ->
+                g.trim().takeIf { it.isNotBlank() }?.let { org.koitharu.kotatsu.parsers.model.MangaTag(key = it, title = it, source = parser.source) }
+            }?.toSet() ?: emptySet(),
+            state = when (manga.status) {
+                SManga.ONGOING -> org.koitharu.kotatsu.parsers.model.MangaState.ONGOING
+                SManga.COMPLETED -> org.koitharu.kotatsu.parsers.model.MangaState.FINISHED
+                SManga.CANCELLED -> org.koitharu.kotatsu.parsers.model.MangaState.ABANDONED
+                SManga.ON_HIATUS -> org.koitharu.kotatsu.parsers.model.MangaState.PAUSED
+                else -> null
+            },
             authors = setOfNotNull(manga.author),
             largeCoverUrl = manga.thumbnail_url,
             description = manga.description,
@@ -183,11 +204,14 @@ class KotatsuCatalogueSource(
 
     private fun toSChapter(chapter: MangaChapter): SChapter = SChapter.create().apply {
         url = chapter.url
-        name = chapter.title ?: chapter.name
+        name = buildString {
+            append(chapter.title ?: chapter.name)
+            if (chapter.volume > 0) append(" (Vol. ${chapter.volume})")
+        }
         date_upload = chapter.uploadDate
         chapter_number = chapter.number
-        scanlator = chapter.scanlator
-        // volume is not part of SChapter; keep in name if present
+        scanlator = listOfNotNull(chapter.scanlator, chapter.branch)
+            .joinToString(" / ").takeIf { it.isNotBlank() }
     }
 
     private fun toMangaChapter(chapter: SChapter): MangaChapter {

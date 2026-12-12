@@ -709,11 +709,6 @@ class BrowseController :
             R.id.action_sources_settings -> {
                 router.pushController(SettingsBrowseController().withFadeTransaction())
             }
-            R.id.action_kotatsu_sources -> {
-                router.pushController(
-                    eu.kanade.tachiyomi.ui.source.KotatsuExtensionsController().withFadeTransaction(),
-                )
-            }
             else -> return super.onOptionsItemSelected(item)
         }
         return true

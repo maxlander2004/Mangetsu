@@ -42,8 +42,9 @@ internal class PermissionStep : OnboardingStep {
     private var notificationGranted by mutableStateOf(false)
     private var batteryGranted by mutableStateOf(false)
 
+    // Do not block onboarding on permissions; ask for them just in time instead.
     override val isComplete: Boolean
-        get() = installGranted
+        get() = true
 
     @Composable
     override fun Content() {

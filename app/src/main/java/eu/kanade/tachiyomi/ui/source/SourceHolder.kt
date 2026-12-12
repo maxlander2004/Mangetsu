@@ -11,8 +11,8 @@ import coil3.dispose
 import coil3.load
 import eu.kanade.tachiyomi.databinding.SourceItemBinding
 import eu.kanade.tachiyomi.source.LocalSource
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.icon
-import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
 import eu.kanade.tachiyomi.source.includeLangInName
 import eu.kanade.tachiyomi.ui.base.holder.BaseFlexibleViewHolder
 import eu.kanade.tachiyomi.util.system.getResourceColor
@@ -69,8 +69,11 @@ class SourceHolder(view: View, val adapter: SourceAdapter) :
         val icon = source.icon()
         when {
             icon != null -> binding.sourceImage.setImageDrawable(icon)
-            source is KotatsuCatalogueSource -> {
-                val base = source.baseUrl.trimEnd('/')
+            item.source.id == LocalSource.ID -> binding.sourceImage.setImageResource(R.mipmap.ic_local_source)
+            else -> {
+                // One icon pipeline for all sources: try the site favicon, fall back to
+                // the generic language icon if it cannot be loaded.
+                val base = ((source as? HttpSource)?.baseUrl ?: "").trimEnd('/')
                 val faviconUrl = if (base.isBlank()) null else "$base/favicon.ico"
                 if (faviconUrl != null) {
                     binding.sourceImage.load(faviconUrl) {
@@ -80,8 +83,6 @@ class SourceHolder(view: View, val adapter: SourceAdapter) :
                     binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
                 }
             }
-            item.source.id == LocalSource.ID -> binding.sourceImage.setImageResource(R.mipmap.ic_local_source)
-            else -> binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
         }
 
         binding.sourceLatest.isVisible = source.supportsLatest
