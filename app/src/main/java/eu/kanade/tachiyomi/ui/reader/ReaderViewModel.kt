@@ -27,6 +27,9 @@ import eu.kanade.tachiyomi.data.track.TrackService
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuManga
+import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuSourceResolver
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -232,9 +235,24 @@ class ReaderViewModel(
                         Notifications.ID_NEW_CHAPTERS,
                     )
 
-                    val source = sourceManager.getOrStub(manga.source)
+                    // Validate source resolution before loading chapters: bridge an
+                    // unavailable (stub) source to a Kotatsu parser source when possible.
+                    val resolvedManga = resolveSourceIfNeeded(manga)
+                    val activeManga = resolvedManga ?: manga
+                    if (resolvedManga != null) {
+                        mutableState.update { it.copy(manga = resolvedManga) }
+                    }
+
+                    val source = sourceManager.getOrStub(activeManga.source)
                     val context = Injekt.get<Application>()
-                    loader = ChapterLoader(context, downloadManager, downloadProvider, manga, source)
+
+                    // Normalise chapter urls for imported entries so the reader uses the
+                    // resolved source's urls instead of stale ones from the original source.
+                    if (source is HttpSource) {
+                        normalizeChapterUrls(activeManga, source)
+                    }
+
+                    loader = ChapterLoader(context, downloadManager, downloadProvider, activeManga, source)
 
                     chapterList = getChapterList()
                     loadChapter(loader!!, chapterList!!.first { chapterId == it.chapter.id })
@@ -248,6 +266,65 @@ class ReaderViewModel(
                     throw e
                 }
                 Result.failure(e)
+            }
+        }
+    }
+
+    /**
+     * If [manga]'s source is not available locally, try to bridge it to a Kotatsu
+     * parser source. Returns the updated manga when bridging succeeds.
+     */
+    private suspend fun resolveSourceIfNeeded(manga: Manga): Manga? {
+        if (sourceManager.get(manga.source) != null) return null
+        val extensionManager = runCatching { Injekt.get<ExtensionManager>() }.getOrNull()
+        val resolver = KotatsuSourceResolver(
+            installedSources = sourceManager.getCatalogueSources(),
+            availableExtensions = runCatching { extensionManager?.availableExtensionsFlow?.value }.getOrNull().orEmpty(),
+        )
+        val sourceName = extensionManager?.getStubSource(manga.source)?.name ?: manga.source.toString()
+        val candidate = resolver.resolve(
+            KotatsuManga(
+                title = manga.title,
+                url = manga.url,
+                source = sourceName,
+            ),
+        ) ?: return null
+        manga.source = candidate.id
+        updateManga.await(MangaUpdate(manga.id!!, source = candidate.id))
+        return manga
+    }
+
+    /**
+     * Rewrites stale chapter urls (from an imported source) to the urls exposed by
+     * [source], matching chapters by number or name. Progress is preserved because
+     * the database chapter id is kept.
+     */
+    private suspend fun normalizeChapterUrls(manga: Manga, source: HttpSource) {
+        val originalUrl = manga.url.trim()
+        val sourceChapters = try {
+            source.getChapterList(manga)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            Logger.e(e) { "Unable to normalize chapter urls" }
+            emptyList()
+        }
+        // Persist the normalized (trimmed / fallback-resolved) manga url so the
+        // title-based fallback does not repeat on every read.
+        val normalizedUrl = manga.url.trim()
+        manga.url = normalizedUrl
+        if (normalizedUrl.isNotBlank() && normalizedUrl != originalUrl && manga.id != null) {
+            runCatching { updateManga.await(MangaUpdate(manga.id!!, url = normalizedUrl)) }
+        }
+        if (sourceChapters.isEmpty()) return
+        val dbChapters = getChapter.awaitAll(manga.id!!, false)
+        for (dbChapter in dbChapters) {
+            val match = sourceChapters.firstOrNull {
+                it.chapter_number != 0f && it.chapter_number == dbChapter.chapter_number
+            } ?: sourceChapters.firstOrNull { it.name == dbChapter.name }
+            if (match != null && match.url.isNotBlank() && match.url.trim() != dbChapter.url) {
+                val url = match.url.trim()
+                updateChapter.await(ChapterUpdate(id = dbChapter.id!!, url = url))
+                dbChapter.url = url
             }
         }
     }

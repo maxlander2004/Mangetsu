@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.source.kotatsu
 
 import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -26,7 +27,7 @@ import org.koitharu.kotatsu.parsers.model.SortOrder
 class KotatsuCatalogueSource(
     private val parser: MangaParser,
     override val id: Long = generateId(parser.source.title, parser.source.locale),
-) : CatalogueSource {
+) : HttpSource() {
 
     override val name: String
         get() = parser.source.title
@@ -36,6 +37,14 @@ class KotatsuCatalogueSource(
 
     override val supportsLatest: Boolean
         get() = true
+
+    override val baseUrl: String
+        get() = run {
+            val domain = parser.domain.trim()
+            if (domain.isBlank()) ""
+            else if (domain.contains("://")) domain.trimEnd('/')
+            else "https://${domain.trim('/')}"
+        }
 
     override fun getFilterList(): FilterList = FilterList()
 
@@ -60,13 +69,50 @@ class KotatsuCatalogueSource(
     }
 
     override suspend fun getMangaDetails(manga: SManga): SManga {
-        val parsed = parser.getDetails(toManga(manga))
+        val parsed = fetchDetailsWithFallback(manga)
         return toSManga(parsed).apply { initialized = true }
     }
 
     override suspend fun getChapterList(manga: SManga): List<SChapter> {
-        val parsed = parser.getDetails(toManga(manga))
+        val parsed = fetchDetailsWithFallback(manga)
         return parsed.chapters.orEmpty().map(::toSChapter)
+    }
+
+    /**
+     * Resolves the manga by its url first; if that fails (or yields no chapters),
+     * fall back to a title-based search so imported entries whose url points at
+     * the original source still load through the Kotatsu parser.
+     */
+    private suspend fun fetchDetailsWithFallback(manga: SManga): org.koitharu.kotatsu.parsers.model.Manga {
+        // Normalise the url: trim whitespace.
+        manga.url = manga.url.trim()
+        return try {
+            val parsed = parser.getDetails(toManga(manga))
+            if (parsed.chapters.isNullOrEmpty()) throw IllegalStateException("No chapters")
+            parsed
+        } catch (e: Throwable) {
+            val resolved = findMangaByTitle(manga.title)
+            if (resolved != null) {
+                manga.url = resolved.url.trim()
+                manga.thumbnail_url = resolved.coverUrl ?: resolved.largeCoverUrl ?: manga.thumbnail_url
+                parser.getDetails(resolved)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private suspend fun findMangaByTitle(title: String): org.koitharu.kotatsu.parsers.model.Manga? {
+        if (title.isBlank()) return null
+        return try {
+            val query = org.koitharu.kotatsu.parsers.model.MangaListFilter(query = title)
+            val results = parser.getList(0, org.koitharu.kotatsu.parsers.model.SortOrder.RELEVANCE, query)
+            results.firstOrNull { it.title.equals(title, ignoreCase = true) }
+                ?: results.firstOrNull()
+                ?: parser.getList(0, org.koitharu.kotatsu.parsers.model.SortOrder.POPULARITY, query).firstOrNull()
+        } catch (e: Throwable) {
+            null
+        }
     }
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
