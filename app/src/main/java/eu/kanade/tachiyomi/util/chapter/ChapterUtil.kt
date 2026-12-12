@@ -185,7 +185,7 @@ class ChapterUtil {
                 if (chapter_number > 0f) {
                     context.getString(MR.strings.chapter_, decimalFormat.format(chapter_number.toDouble()))
                 } else {
-                    "Restored progress (ID: ${id ?: url})"
+                    "Restored progress"
                 }
             } else {
                 name

@@ -112,6 +112,8 @@ class KotatsuBackupConverter(
             val lastReadNumber = chaptersFromIndex.firstOrNull { it.id == lastReadChapterId }?.number ?: 0f
             val lastReadIndex = chaptersFromIndex.indexOfFirst { it.id == lastReadChapterId }
             val lastReadDate = chaptersFromIndex.firstOrNull { it.id == lastReadChapterId }?.uploadDate ?: 0L
+            val lastReadPercent = historyEntry?.percent ?: 0f
+            val lastReadFoundInIndex = lastReadIndex >= 0 && chaptersFromIndex.getOrNull(lastReadIndex)?.id == lastReadChapterId
 
             val lastPage = historyEntry?.page ?: 0
 
@@ -135,13 +137,20 @@ class KotatsuBackupConverter(
                         val isLastRead = chapter.id == lastReadChapterId
                         val isBookmarked = chapter.id in bookmarkedChapterIds
                         val bookmarkPage = bookmarksForManga.firstOrNull { it.chapterId == chapter.id }?.page ?: 0
-                        val                             read = isLastRead ||
-                            (lastReadNumber > 0f && chapter.number > 0f && chapter.number <= lastReadNumber) ||
-                            (lastReadNumber <= 0f && lastReadIndex >= 0 && order <= lastReadIndex)
+                        val read = when {
+                            // A chapter that was only partially read stays in-progress.
+                            isLastRead -> lastReadPercent >= 0.99f
+                            // Earlier chapters in the same list are fully read.
+                            lastReadNumber > 0f && chapter.number > 0f && chapter.number < lastReadNumber -> true
+                            // Fall back to index order only when the history chapter really
+                            // exists in the restored index, so we do not mark every chapter.
+                            lastReadNumber <= 0f && lastReadFoundInIndex && order < lastReadIndex -> true
+                            else -> false
+                        }
                         BackupChapter(
                             url = url,
                             name = chapter.name.ifBlank {
-                                if (chapter.number > 0f) "Chapter ${chapter.number}" else "Restored progress (ID: ${chapter.id})"
+                                if (chapter.number > 0f) "Chapter ${chapter.number}" else ""
                             },
                             scanlator = chapter.scanlator?.takeIf { it.isNotBlank() },
                             read = read,
