@@ -52,7 +52,8 @@ class BackupRestorer(
 
         val logFile = writeErrorLog()
 
-        notifier.showRestoreComplete(time, errors.size, logFile.parent, logFile.name)
+        val hasLog = errors.isNotEmpty() || eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.allEntries().isNotEmpty()
+        notifier.showRestoreComplete(time, errors.size, logFile.parent, logFile.name, hasLog)
     }
 
     private suspend fun performRestore(uri: Uri) {
@@ -159,17 +160,21 @@ class BackupRestorer(
 
     internal fun writeErrorLog(): File {
         try {
-            if (errors.isNotEmpty()) {
-                val file = context.createFileInCacheDir("yokai_restore.txt")
-                val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
-
-                file.bufferedWriter().use { out ->
-                    errors.forEach { (date, message) ->
-                        out.write("[${sdf.format(date)}] $message\n")
+            val file = context.createFileInCacheDir("yokai_restore.txt")
+            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
+            file.bufferedWriter().use { out ->
+                errors.forEach { (date, message) ->
+                    out.write("[${sdf.format(date)}] $message\n")
+                }
+                val totals = eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.totals()
+                if (totals.isNotBlank() && totals != "resolved: ; pending: 0; failed: 0") {
+                    out.write("\nRead progress: $totals\n")
+                    eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.allEntries().forEach { e ->
+                        out.write("  manga=${e.mangaId} title=${e.title} status=${e.status} strategy=${e.strategy} approx=${e.approximate} backupId=${e.backupChapterId} liveIds=${e.liveChapterIds} reason=${e.reason}\n")
                     }
                 }
-                return file
             }
+            return file
         } catch (e: Exception) {
             // Empty
         }

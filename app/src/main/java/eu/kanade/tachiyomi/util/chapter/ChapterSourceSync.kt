@@ -297,7 +297,9 @@ suspend fun syncChaptersWithSource(
     val mangaId = manga.id
     if (mangaId != null) {
         val pending = eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.get(mangaId)
-        if (pending != null && source is eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource) {
+        // Clean up stale pending entries for manga that no longer exist, once.
+        eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.cleanupStaleIfNeeded()
+        if (pending != null) {
             try {
                 val liveChapters = sourceChapters.map { sc ->
                     eu.kanade.tachiyomi.data.backup.restore.kotatsu.LiveChapter(
@@ -306,7 +308,7 @@ suspend fun syncChaptersWithSource(
                         number = sc.chapter_number,
                         uploadDate = sc.date_upload,
                         sourceOrder = sc.source_order,
-                        kotatsuId = source.kotatsuChapterId(sc.url),
+                        kotatsuId = (source as? eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource)?.kotatsuChapterId(manga.url, sc.url),
                     )
                 }
                 val anchorInput = eu.kanade.tachiyomi.data.backup.restore.kotatsu.ReadAnchorInput(
@@ -370,14 +372,41 @@ suspend fun syncChaptersWithSource(
                             }
                         }
                         eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.remove(mangaId)
+                        eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.recordResolved(
+                            mangaId = mangaId,
+                            title = manga.title,
+                            strategy = res.strategy,
+                            approximate = res.approximate,
+                            backupChapterId = pending.kotatsuLastReadAnchorChapterId,
+                            liveChapterIds = liveChapters.mapNotNull { it.kotatsuId }.take(5),
+                        )
                     }
                     is eu.kanade.tachiyomi.data.backup.restore.kotatsu.ReadAnchorResult.Failed -> {
                         co.touchlab.kermit.Logger.d { "KotatsuRestore: manga=${manga.id} FAILED ${result.reason}" }
-                        // keep pending
+                        val updated = pending.copy(
+                            attempts = pending.attempts + 1,
+                            lastFailureReason = result.reason,
+                        )
+                        eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.recordFailed(mangaId, manga.title, result.reason)
+                        if (updated.attempts >= 5) {
+                            eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.remove(mangaId)
+                            co.touchlab.kermit.Logger.w { "KotatsuRestore: manga=${manga.id} removed pending after ${updated.attempts} failures: ${result.reason}" }
+                        } else {
+                            eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.put(updated)
+                        }
                     }
                 }
             } catch (e: Exception) {
-                // keep pending
+                val updated = pending.copy(
+                    attempts = pending.attempts + 1,
+                    lastFailureReason = e.message,
+                )
+                eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.recordFailed(mangaId, manga.title, e.message)
+                if (updated.attempts >= 5) {
+                    eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.remove(mangaId)
+                } else {
+                    eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.put(updated)
+                }
             }
         }
     }

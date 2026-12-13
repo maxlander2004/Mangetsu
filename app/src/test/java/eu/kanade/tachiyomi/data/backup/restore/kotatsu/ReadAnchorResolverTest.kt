@@ -127,6 +127,16 @@ class ReadAnchorResolverTest {
     }
 
     @Test
+    fun largeListKeepsIds() {
+        val chapters = (1..1500).map { i ->
+            ch("c$i", number = i.toFloat(), date = i.toLong())
+        }.reversed()
+        val anchor = ReadAnchorInput(number = 1000f, percent = 0.5f)
+        val res = ReadAnchorResolver.resolve(anchor, chapters) as ReadAnchorResult.Resolved
+        assertEquals("c1000", res.resolution.anchorChapter.url)
+    }
+
+    @Test
     fun grownLiveListUsesProvidedCount() {
         val chapters = listOf(
             ch("c5", number = 5f, date = 50L),

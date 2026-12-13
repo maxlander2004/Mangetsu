@@ -33,8 +33,16 @@ data class ReadAnchorResolution(
     val strategy: String,
     val idsToMarkRead: List<String>,
     val anchorIsFinished: Boolean,
+    val approximate: Boolean = false,
     val reason: String? = null,
 )
+
+/**
+ * Single named rule for the last-read chapter. When true, the last-read chapter is
+ * treated as fully read ("read"); when false (default) it stays in progress
+ * ("in progress") and its page is saved for resuming.
+ */
+const val TREAT_LAST_READ_CHAPTER_AS_READ: Boolean = false
 
 sealed class ReadAnchorResult {
     data class Resolved(val resolution: ReadAnchorResolution) : ReadAnchorResult()
@@ -87,22 +95,39 @@ object ReadAnchorResolver {
         }
 
         // Strategy 5: position from oldest.
-        val count = (anchor.chaptersCount ?: chapters.size).coerceAtLeast(1)
+        val knownCount = anchor.chaptersCount?.takeIf { it > 0 }
+        val approximate = knownCount == null
+        // When the backup count is unknown we fall back to the live chapter count,
+        // which may have grown since the backup. Treat that result as approximate.
+        val count = (knownCount ?: chapters.size).coerceAtLeast(1)
         val position = if (anchor.indexPosition != null && anchor.indexPosition >= 0) {
             anchor.indexPosition
         } else if (anchor.percent > 0f) {
             // Kotatsu reader: read chapters = ceil(percent * chapterCount).
             // Anchor index is that count minus one (0-based from oldest).
-            val idx = ceil(anchor.percent * count - EPSILON).toInt() - 1
-            idx
+            // Formula observed in Kotatsu reader (version unknown) - verify against
+            // the installed reader before relying on edge cases.
+            val rawIdx = ceil(anchor.percent * count - EPSILON).toInt() - 1
+            if (knownCount == null) {
+                // Safety margin of 1 chapter when the count is unknown, so a grown
+                // series does not over-mark chapters that were never read.
+                rawIdx - 1
+            } else {
+                rawIdx
+            }
         } else {
             null
         }
         if (position != null) {
-            val clamped = position.coerceIn(0, oldestFirst.size - 1)
+            val maxIndex = if (knownCount != null) {
+                minOf(oldestFirst.size - 1, knownCount - 1)
+            } else {
+                oldestFirst.size - 1
+            }
+            val clamped = position.coerceIn(0, maxIndex.coerceAtLeast(0))
             val ch = oldestFirst.getOrElse(clamped) { null }
             if (ch != null) {
-                return buildResolution(anchor, ch, "position", oldestFirst, chapters)
+                return buildResolution(anchor, ch, "position", oldestFirst, chapters, approximate)
             }
         }
 
@@ -115,6 +140,7 @@ object ReadAnchorResolver {
         strategy: String,
         oldestFirst: List<LiveChapter>,
         chapters: List<LiveChapter>,
+        approximate: Boolean = false,
     ): ReadAnchorResult {
         val anchorIndex = oldestFirst.indexOf(anchorChapter)
         val older = if (anchorIndex >= 0) oldestFirst.take(anchorIndex) else emptyList()
@@ -123,20 +149,28 @@ object ReadAnchorResolver {
             (anchor.number == null || anchor.number!! <= 0f) &&
             (anchor.url.isNullOrBlank()) &&
             (anchor.name.isNullOrBlank())
-        val finished = !nothingRead && anchor.percent >= 0.99f
+        val finishedByPercent = !nothingRead && anchor.percent >= 0.99f
+        val finished = if (TREAT_LAST_READ_CHAPTER_AS_READ) {
+            !nothingRead
+        } else {
+            finishedByPercent
+        }
         val idsToMark = if (nothingRead) {
             emptyList()
         } else {
             (older.map { it.url } + if (finished) listOf(anchorChapter.url) else emptyList()).distinct()
         }
-        val isFinished = if (nothingRead) false else (anchor.percent >= 0.99f)
+        val isFinished = if (nothingRead) false else finished
+        // Never mark more chapters than the computed position allows.
+        val cappedIds = idsToMark.take(older.size + if (finished) 1 else 0)
         return ReadAnchorResult.Resolved(
             ReadAnchorResolution(
                 anchorChapter = anchorChapter,
                 strategy = strategy,
-                idsToMarkRead = idsToMark,
+                idsToMarkRead = cappedIds,
                 anchorIsFinished = isFinished,
-                reason = null,
+                approximate = approximate,
+                reason = if (approximate) "approximate" else null,
             ),
         )
     }

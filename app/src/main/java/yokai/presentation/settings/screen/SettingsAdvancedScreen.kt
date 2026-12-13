@@ -39,6 +39,8 @@ import eu.kanade.tachiyomi.network.PREF_DOH_SHECAN
 import eu.kanade.tachiyomi.ui.setting.controllers.database.ClearDatabaseController
 import eu.kanade.tachiyomi.ui.setting.controllers.debug.DebugController
 import eu.kanade.tachiyomi.util.CrashLogUtil
+import eu.kanade.tachiyomi.util.storage.getUriCompat
+import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport
 import eu.kanade.tachiyomi.util.compose.LocalDialogHostState
 import eu.kanade.tachiyomi.util.compose.LocalRouter
 import eu.kanade.tachiyomi.util.compose.currentOrThrow
@@ -227,6 +229,22 @@ object SettingsAdvancedScreen : ComposableSettings() {
                 title = stringResource(MR.strings.clear_database),
                 subtitle = stringResource(MR.strings.clear_database_summary),
                 onClick = { router.pushController(ClearDatabaseController().withFadeTransaction()) },
+            ))
+            add(Preference.PreferenceItem.TextPreference(
+                title = "Restore read-progress report",
+                subtitle = "View how Kotatsu read progress was restored",
+                onClick = {
+                    val file = KotatsuRestoreReport.reportFile()
+                    if (file != null && file.exists()) {
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(file.getUriCompat(context), "text/plain")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(intent)
+                    } else {
+                        context.toast(MR.strings.no_results_found)
+                    }
+                },
             ))
         }.toPersistentList()
 

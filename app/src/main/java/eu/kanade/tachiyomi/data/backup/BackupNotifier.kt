@@ -121,7 +121,7 @@ class BackupNotifier(private val context: Context) {
         }
     }
 
-    fun showRestoreComplete(time: Long, errorCount: Int, path: String?, file: String?) {
+    fun showRestoreComplete(time: Long, errorCount: Int, path: String?, file: String?, hasLog: Boolean = errorCount > 0) {
         context.notificationManager.cancel(Notifications.ID_RESTORE_PROGRESS)
 
         val timeString = context.getString(
@@ -139,7 +139,7 @@ class BackupNotifier(private val context: Context) {
             // Clear old actions if they exist
             clearActions()
 
-            if (errorCount > 0 && !path.isNullOrEmpty() && !file.isNullOrEmpty()) {
+            if (hasLog && !path.isNullOrEmpty() && !file.isNullOrEmpty()) {
                 val destFile = File(path, file)
                 val uri = destFile.getUriCompat(context)
 
@@ -147,6 +147,11 @@ class BackupNotifier(private val context: Context) {
                     R.drawable.ic_eye_24dp,
                     context.getString(MR.strings.open_log),
                     NotificationReceiver.openErrorOrSkippedLogPendingActivity(context, uri),
+                )
+                addAction(
+                    R.drawable.ic_share_24dp,
+                    context.getString(MR.strings.share),
+                    NotificationReceiver.shareCrashLogPendingBroadcast(context, uri, Notifications.ID_RESTORE_COMPLETE),
                 )
             }
 

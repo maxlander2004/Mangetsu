@@ -27,6 +27,8 @@ data class PendingReadAnchor(
     val kotatsuLastReadPercent: Float = 0f,
     val chaptersCount: Int = 0,
     val historyLastRead: Long = 0L,
+    val attempts: Int = 0,
+    val lastFailureReason: String? = null,
 )
 
 /**
@@ -76,4 +78,21 @@ object KotatsuPendingReadAnchors {
     fun remove(mangaId: Long) {
         prefs().edit { remove(mangaId.toString()) }
     }
+
+    private val cleanupDone = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Removes pending entries whose manga no longer exists. Runs once per process. */
+    fun cleanupStaleIfNeeded() {
+        if (!cleanupDone.compareAndSet(false, true)) return
+        runCatching {
+            val existing = kotlinx.coroutines.runBlocking { uy.kohesive.injekt.Injekt.get<yokai.domain.manga.interactor.GetManga>().awaitAll() }.map { it.id }.toSet()
+            prefs().all.keys.forEach { key ->
+                val id = key.toLongOrNull() ?: return@forEach
+                if (id !in existing) remove(id)
+            }
+        }
+    }
+
+    /** All pending manga ids, for cleanup or reporting. */
+    fun allIds(): Set<Long> = prefs().all.keys.mapNotNull { it.toLongOrNull() }.toSet()
 }

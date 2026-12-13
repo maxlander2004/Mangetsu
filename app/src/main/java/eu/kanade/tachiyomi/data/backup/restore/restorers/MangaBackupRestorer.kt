@@ -109,6 +109,14 @@ class MangaBackupRestorer(
                     }
                 }
             }
+            // If an anchor is still pending (source down / chapters not loaded), record it.
+            if (hasAnchor && manga.id != null &&
+                eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.get(manga.id!!) != null
+            ) {
+                eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.recordPending(
+                    manga.id!!, manga.title, "source down or chapters not loaded",
+                )
+            }
 
             // Reattach restored history to the fetched source chapters (by chapter
             // number when the original URL no longer exists), so Recents does not

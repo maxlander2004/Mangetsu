@@ -33,15 +33,21 @@ class KotatsuCatalogueSource(
 
     private val pageMangaMap = mutableMapOf<String, org.koitharu.kotatsu.parsers.model.MangaPage>()
 
-    // Kotatsu chapter ids keyed by chapter url, so a restored backup's chapter_id
-    // can be matched against the live chapter list exactly. Bounded and thread-safe.
-    private val chapterIdMapBacking = object : LinkedHashMap<String, Long>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 500
-    }
-    private val chapterIdMap = java.util.Collections.synchronizedMap(chapterIdMapBacking)
+    // Kotatsu chapter ids keyed by manga url then chapter url, so a long series keeps
+    // the ids of its oldest chapters and bulk restores do not evict each other.
+    private val chapterIdMaps = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>>()
 
-    /** Returns the Kotatsu chapter id stored for [url], if known. */
-    fun kotatsuChapterId(url: String): Long? = chapterIdMap[url]
+    /** Returns the Kotatsu chapter id stored for [url] across all manga, if known. */
+    fun kotatsuChapterId(url: String): Long? {
+        for (m in chapterIdMaps.values) {
+            m[url]?.let { return it }
+        }
+        return null
+    }
+
+    /** Returns the Kotatsu chapter id stored for [chapterUrl] of [mangaUrl], if known. */
+    fun kotatsuChapterId(mangaUrl: String, chapterUrl: String): Long? =
+        chapterIdMaps[mangaUrl]?.get(chapterUrl)
 
     /** The Kotatsu source descriptor. Its name is what Kotatsu backups store. */
     val kotatsuSource: ParserMangaSource
@@ -96,8 +102,9 @@ class KotatsuCatalogueSource(
     override suspend fun getChapterList(manga: SManga): List<SChapter> {
         val parsed = fetchDetailsWithFallback(manga)
         val parsedChapters = parsed.chapters.orEmpty()
-        parsedChapters.forEach { chapterIdMap[it.url] = it.id }
-        co.touchlab.kermit.Logger.d { "Kotatsu chapter ids (first 5): ${chapterIdMap.entries.take(5)}" }
+        val idMap = chapterIdMaps.getOrPut(manga.url) { java.util.concurrent.ConcurrentHashMap() }
+        parsedChapters.forEach { idMap[it.url] = it.id }
+        co.touchlab.kermit.Logger.d { "Kotatsu chapter ids (first 5): ${idMap.entries.take(5)}" }
         val chapters = parsedChapters.map(::toSChapter)
         // Yokai expects the newest chapter first (source_order 0 = newest). Kotatsu
         // parsers may return either order, so normalise to newest-first by upload
