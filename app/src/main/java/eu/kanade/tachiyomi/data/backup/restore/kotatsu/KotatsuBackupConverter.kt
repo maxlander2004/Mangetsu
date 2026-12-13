@@ -103,6 +103,13 @@ class KotatsuBackupConverter(
             val rows = favourites.filter { it.mangaId == manga.id }
             val historyForManga = historyByManga[manga.id].orEmpty()
             val historyEntry = historyForManga.firstOrNull()
+            if (historyEntry != null) {
+                Logger.d {
+                    "Kotatsu history parsed: manga='${manga.title}' source='${manga.source}' " +
+                        "mangaId=${manga.id} chapterId=${historyEntry.chapterId} page=${historyEntry.page} " +
+                        "percent=${historyEntry.percent} updatedAt=${historyEntry.updatedAt}"
+                }
+            }
             val bookmarksForManga = bookmarksByManga[manga.id].orEmpty().flatMap { it.bookmarks }
 
             val chaptersFromIndex = index[manga.id]?.chapters?.toMutableList() ?: mutableListOf()
