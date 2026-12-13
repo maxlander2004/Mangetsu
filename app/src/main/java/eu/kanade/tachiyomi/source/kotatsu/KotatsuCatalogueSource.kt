@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.source.kotatsu
 
+import android.app.Application
 import android.content.Context
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
@@ -48,13 +49,19 @@ class KotatsuCatalogueSource(
     // the ids of its oldest chapters and bulk restores do not evict each other.
     private val chapterIdMaps = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>>()
 
-    private val publicUrlStore by lazy { KotatsuPublicUrlStore(Injekt.get()) }
+    private val publicUrlStore by lazy { Injekt.get<KotatsuPublicUrlStore>() }
 
-    private val appContext: Context? by lazy { runCatching { Injekt.get<Context>() }.getOrNull() }
+    private val appContext: Context? by lazy { runCatching { Injekt.get<Application>() }.getOrNull() }
 
     private fun recordError(method: String, url: String, e: Throwable) {
         Logger.e(e) { "Kotatsu source=$name method=$method url=$url" }
         SourceErrorLog.log(appContext, name, method, url, e)
+        val isHostResolution = e is java.net.UnknownHostException ||
+            e.cause is java.net.UnknownHostException ||
+            e.message.orEmpty().contains("Unable to resolve host", ignoreCase = true)
+        if (isHostResolution && isNetworkAvailable(appContext)) {
+            runCatching { SourceHealthStore.setUnhealthy(appContext ?: Injekt.get<Application>(), id, true) }
+        }
     }
 
     /** Returns the Kotatsu chapter id stored for [url] across all manga, if known. */
@@ -313,7 +320,7 @@ class KotatsuCatalogueSource(
     // ---------- mapping ----------
 
     private fun toSManga(manga: Manga): SManga = SManga.create().apply {
-        publicUrlStore.put(this@KotatsuCatalogueSource.id, manga.url, manga.publicUrl)
+        runCatching { publicUrlStore.put(this@KotatsuCatalogueSource.id, manga.url, manga.publicUrl) }
         url = manga.url
         title = manga.title
         author = manga.authors.joinToString(", ").takeIf { it.isNotBlank() }
@@ -333,29 +340,29 @@ class KotatsuCatalogueSource(
     }
 
     private suspend fun resolvePublicUrl(manga: SManga): String {
-        publicUrlStore.get(this@KotatsuCatalogueSource.id, manga.url)?.let { return it }
+        runCatching { publicUrlStore.get(this@KotatsuCatalogueSource.id, manga.url) }?.getOrNull()?.let { return it }
         val url = manga.url.trim()
         if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
-            publicUrlStore.put(this@KotatsuCatalogueSource.id, url, url)
+            runCatching { publicUrlStore.put(this@KotatsuCatalogueSource.id, url, url) }
             return url
         }
         if (url.startsWith("/")) {
             val absolute = "https://${parser.domain.trimEnd('/')}$url"
-            publicUrlStore.put(this@KotatsuCatalogueSource.id, url, absolute)
+            runCatching { publicUrlStore.put(this@KotatsuCatalogueSource.id, url, absolute) }
             return absolute
         }
         // Bare id (Webtoons): search the same source by title before failing.
         val found = findMangaByTitle(manga.title)
         if (found != null && found.publicUrl.isNotBlank()) {
-            publicUrlStore.put(this@KotatsuCatalogueSource.id, url, found.publicUrl)
-            publicUrlStore.put(this@KotatsuCatalogueSource.id, found.url, found.publicUrl)
+            runCatching { publicUrlStore.put(this@KotatsuCatalogueSource.id, url, found.publicUrl) }
+            runCatching { publicUrlStore.put(this@KotatsuCatalogueSource.id, found.url, found.publicUrl) }
             return found.publicUrl
         }
         if (url.all { it.isDigit() }) {
             throw IllegalStateException("Missing public URL for ${manga.title}")
         }
         val absolute = "https://${parser.domain.trimEnd('/')}/$url"
-        publicUrlStore.put(this@KotatsuCatalogueSource.id, url, absolute)
+        runCatching { publicUrlStore.put(this@KotatsuCatalogueSource.id, url, absolute) }
         return absolute
     }
 

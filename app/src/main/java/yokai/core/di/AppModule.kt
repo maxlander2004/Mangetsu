@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.data.track.TrackManager
 import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.SourceManager
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuPublicUrlStore
 import eu.kanade.tachiyomi.util.chapter.ChapterFilter
 import eu.kanade.tachiyomi.util.manga.MangaShortcutManager
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
@@ -39,6 +40,8 @@ import yokai.domain.storage.StorageManager
 
 fun appModule(app: Application) = module {
     single { app }
+
+    single { KotatsuPublicUrlStore(app) }
 
     single<SqlDriver> {
         AndroidSqliteDriver(

@@ -644,7 +644,8 @@ open class BrowseSourceController(bundle: Bundle) :
         snack?.dismiss()
 
         val message = getErrorMessage(error)
-        val detail = "Details: ${error.cause?.detailMessage() ?: error.detailMessage()}"
+        val causeDetail = error.cause?.detailMessage()
+        val detail = if (causeDetail != null && causeDetail != message) "Details: $causeDetail" else null
         val retryAction = {
             // If not the first page, show bottom binding.progress bar.
             if (adapter.mainItemCount > 0 && progressItem != null) {
@@ -678,11 +679,11 @@ open class BrowseSourceController(bundle: Bundle) :
                 } else {
                     CustomIcons.LocalSource
                 },
-                "$message\n$detail",
+                if (detail != null) "$message\n$detail" else message,
                 actions,
             )
         } else {
-            snack = binding.sourceLayout.snack("$message\n$detail", Snackbar.LENGTH_INDEFINITE) {
+                            snack = binding.sourceLayout.snack(if (detail != null) "$message\n$detail" else message, Snackbar.LENGTH_INDEFINITE) {
                 setAction(MR.strings.retry) { retryAction() }
             }
         }

@@ -103,7 +103,7 @@ class KotatsuBackupConverter(
 
             if (manga.publicUrl.isNotBlank()) {
                 runCatching {
-                    KotatsuPublicUrlStore(Injekt.get()).put(
+                    Injekt.get<KotatsuPublicUrlStore>().put(
                         candidate.id,
                         manga.url.ifBlank { manga.publicUrl },
                         manga.publicUrl,
