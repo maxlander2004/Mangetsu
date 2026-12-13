@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.library.CustomMangaManager
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.syncChaptersWithSource
+import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.model.SChapter
@@ -227,6 +228,11 @@ class MangaBackupRestorer(
             }
 
             runCatching { ensureRestoredHistory(manga) }
+            // Persist the Kotatsu read anchor so a later chapter refresh can apply it
+            // even if the source was down during this restore.
+            if (backupManga.kotatsuLastReadAnchorUrl != null || backupManga.kotatsuLastReadAnchorName != null || backupManga.kotatsuLastReadAnchorNumber > 0f || backupManga.kotatsuLastReadAnchorPositionFromOldest >= 0) {
+                manga.id?.let { KotatsuPendingReadAnchors.put(it, backupManga) }
+            }
         } catch (e: Exception) {
             onError(manga, e)
         }

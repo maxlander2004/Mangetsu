@@ -65,6 +65,7 @@ data class BackupManga(
 
     // Kotatsu restore anchor (transient; not serialized). Carries the last-read
     // position so read state can be re-applied after the live chapter list is fetched.
+    @Transient var kotatsuLastReadAnchorChapterId: Long = 0L,
     @Transient var kotatsuLastReadAnchorUrl: String? = null,
     @Transient var kotatsuLastReadAnchorName: String? = null,
     @Transient var kotatsuLastReadAnchorNumber: Float = 0f,

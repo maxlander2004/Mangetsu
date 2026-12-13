@@ -33,6 +33,13 @@ class KotatsuCatalogueSource(
 
     private val pageMangaMap = mutableMapOf<String, org.koitharu.kotatsu.parsers.model.MangaPage>()
 
+    // Kotatsu chapter ids keyed by chapter url, so a restored backup's chapter_id
+    // can be matched against the live chapter list exactly.
+    private val chapterIdMap = mutableMapOf<String, Long>()
+
+    /** Returns the Kotatsu chapter id stored for [url], if known. */
+    fun kotatsuChapterId(url: String): Long? = chapterIdMap[url]
+
     /** The Kotatsu source descriptor. Its name is what Kotatsu backups store. */
     val kotatsuSource: ParserMangaSource
         get() = parser.source
@@ -85,7 +92,9 @@ class KotatsuCatalogueSource(
 
     override suspend fun getChapterList(manga: SManga): List<SChapter> {
         val parsed = fetchDetailsWithFallback(manga)
-        val chapters = parsed.chapters.orEmpty().map(::toSChapter)
+        val parsedChapters = parsed.chapters.orEmpty()
+        parsedChapters.forEach { chapterIdMap[it.url] = it.id }
+        val chapters = parsedChapters.map(::toSChapter)
         // Yokai expects the newest chapter first (source_order 0 = newest). Kotatsu
         // parsers may return either order, so normalise to newest-first by upload
         // date, then by chapter number.

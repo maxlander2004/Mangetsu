@@ -291,6 +291,82 @@ suspend fun syncChaptersWithSource(
         updateManga.await(MangaUpdate(manga.id!!, lastUpdate = manga.last_update))
     }
 
+    // Apply any pending Kotatsu read anchor for this manga now that the live chapter
+    // list has been stored. On success the anchor is removed; on failure it stays
+    // pending and is retried on the next refresh.
+    val mangaId = manga.id
+    if (mangaId != null) {
+        val pending = eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.get(mangaId)
+        if (pending != null && source is eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource) {
+            try {
+                val liveChapters = sourceChapters.map { sc ->
+                    eu.kanade.tachiyomi.data.backup.restore.kotatsu.LiveChapter(
+                        url = sc.url,
+                        name = sc.name,
+                        number = sc.chapter_number,
+                        uploadDate = sc.date_upload,
+                        sourceOrder = sc.source_order,
+                        kotatsuId = source.kotatsuChapterId(sc.url),
+                    )
+                }
+                val anchorInput = eu.kanade.tachiyomi.data.backup.restore.kotatsu.ReadAnchorInput(
+                    chapterId = pending.kotatsuLastReadAnchorChapterId.takeIf { it != 0L },
+                    page = pending.kotatsuLastReadPage,
+                    percent = pending.kotatsuLastReadPercent,
+                    chaptersCount = pending.chapters.size.takeIf { it > 0 },
+                    indexPosition = pending.kotatsuLastReadAnchorPositionFromOldest.takeIf { it >= 0 },
+                    name = pending.kotatsuLastReadAnchorName,
+                    number = pending.kotatsuLastReadAnchorNumber.takeIf { it > 0f },
+                    url = pending.kotatsuLastReadAnchorUrl,
+                )
+                when (val result = eu.kanade.tachiyomi.data.backup.restore.kotatsu.ReadAnchorResolver.resolve(anchorInput, liveChapters)) {
+                    is eu.kanade.tachiyomi.data.backup.restore.kotatsu.ReadAnchorResult.Resolved -> {
+                        val res = result.resolution
+                        val dbChaptersNow = getChapter.awaitAll(manga, true)
+                        val toMark = res.idsToMarkRead.toSet()
+                        val updates = dbChaptersNow.mapNotNull { ch ->
+                            if (ch.id == null) return@mapNotNull null
+                            val isAnchor = ch.url == res.anchorChapter.url
+                            val shouldRead = toMark.contains(ch.url) || (isAnchor && res.anchorIsFinished)
+                            if (!shouldRead && !(isAnchor && !res.anchorIsFinished)) return@mapNotNull null
+                            yokai.domain.chapter.models.ChapterUpdate(
+                                id = ch.id!!,
+                                read = shouldRead,
+                                lastPageRead = if (isAnchor && !res.anchorIsFinished && pending.kotatsuLastReadPage > 0) {
+                                    pending.kotatsuLastReadPage.toLong()
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                        if (updates.isNotEmpty()) {
+                            updateChapter.awaitAll(updates)
+                        }
+                        // Write history row for the anchor chapter.
+                        val anchorDb = dbChaptersNow.firstOrNull { it.url == res.anchorChapter.url }
+                        if (anchorDb != null) {
+                            val existing = handler.awaitOneOrNull {
+                                historyQueries.getByChapterUrl(anchorDb.url, History::mapper)
+                            }
+                            if (existing == null) {
+                                val lastReadAt = pending.history.firstOrNull { it.lastRead > 0 }?.lastRead
+                                    ?: anchorDb.date_upload.takeIf { it > 0 }
+                                    ?: System.currentTimeMillis()
+                                handler.await { historyQueries.upsert(anchorDb.id!!, lastReadAt, 0L) }
+                            }
+                        }
+                        eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.remove(mangaId)
+                    }
+                    is eu.kanade.tachiyomi.data.backup.restore.kotatsu.ReadAnchorResult.Failed -> {
+                        // keep pending
+                    }
+                }
+            } catch (e: Exception) {
+                // keep pending
+            }
+        }
+    }
+
     val filteredScanlators = manga.id?.let { getExcludedScanlators.await(it) }.orEmpty()
 
     return Pair(

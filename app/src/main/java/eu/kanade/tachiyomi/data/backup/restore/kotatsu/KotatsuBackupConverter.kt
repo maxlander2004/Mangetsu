@@ -137,8 +137,6 @@ class KotatsuBackupConverter(
             val lastReadDate = lastReadChapter?.uploadDate ?: 0L
             val lastReadPercent = historyEntry?.percent ?: 0f
             val lastReadFoundInIndex = lastReadIndex >= 0 && chaptersFromIndex.getOrNull(lastReadIndex)?.id == lastReadChapterId
-            val lastPage = historyEntry?.page ?: 0
-
             // Determine chapter direction robustly. Kotatsu index is usually oldest-first,
             // but verify with upload dates, then numbers when > 0. Yokai uses 0 = newest.
             val oldestFirst = run {
@@ -152,6 +150,16 @@ class KotatsuBackupConverter(
                     if (nums.size >= 2) (nums.first() <= nums.last()) else true
                 }
             }
+            val computedPosition = if (lastReadFoundInIndex) {
+                if (oldestFirst) lastReadIndex else (chaptersFromIndex.size - 1 - lastReadIndex)
+            } else if (historyEntry != null && chaptersFromIndex.isNotEmpty()) {
+                val count = chaptersFromIndex.size
+                val idx = kotlin.math.ceil(lastReadPercent * count - 1e-6).toInt() - 1
+                idx.coerceIn(0, count - 1)
+            } else {
+                -1
+            }
+            val lastPage = historyEntry?.page ?: 0
 
             val backupMangaEntry = BackupManga(
                     source = candidate.id,
@@ -205,13 +213,10 @@ class KotatsuBackupConverter(
                         )
                     },
                     categories = rows.mapNotNull { categoryOrders[it.categoryId] }.distinct().sorted(),
-                    history = if (historyEntry != null) {
-                        val lastReadChapter = chaptersFromIndex.firstOrNull { it.id == lastReadChapterId }
-                        val historyUrl = lastReadChapter?.url?.ifBlank { lastReadChapter.id.toString() }
-                            ?: lastReadChapterId.toString()
+                    history = if (historyEntry != null && lastReadChapter != null && lastReadChapter.url.isNotBlank()) {
                         listOf(
                             BackupHistory(
-                                url = historyUrl,
+                                url = lastReadChapter.url,
                                 lastRead = historyEntry.updatedAt * 1000L,
                             ),
                         )
@@ -220,15 +225,11 @@ class KotatsuBackupConverter(
                     },
                 ).apply {
                     // Carry the last-read anchor for a post-sync pass.
+                    kotatsuLastReadAnchorChapterId = historyEntry?.chapterId ?: 0L
                     kotatsuLastReadAnchorUrl = lastReadChapter?.url?.takeIf { it.isNotBlank() }
-                        ?: lastReadChapterId.takeIf { it != 0L }?.toString()
                     kotatsuLastReadAnchorName = lastReadChapter?.name?.takeIf { it.isNotBlank() }
                     kotatsuLastReadAnchorNumber = lastReadNumber
-                    kotatsuLastReadAnchorPositionFromOldest = if (lastReadFoundInIndex) {
-                        if (oldestFirst) lastReadIndex else (chaptersFromIndex.size - 1 - lastReadIndex)
-                    } else {
-                        -1
-                    }
+                    kotatsuLastReadAnchorPositionFromOldest = computedPosition
                     kotatsuLastReadPage = lastPage
                     kotatsuLastReadPercent = lastReadPercent
                 }
