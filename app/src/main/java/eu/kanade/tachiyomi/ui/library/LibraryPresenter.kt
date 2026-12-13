@@ -125,6 +125,7 @@ class LibraryPresenter(
         get() = loggedServices.isNotEmpty()
 
     /** Current categories of the library. */
+    @Volatile
     var categories: List<Category> = emptyList()
         private set
 
@@ -201,7 +202,7 @@ class LibraryPresenter(
 
         if (!controllerIsSubClass) {
             lastDisplayedLibrary?.let { libraryToDisplay = it }
-            lastCategories?.let { categories = it }
+            lastCategories?.let { categories = it.toList() }
             lastLibrary?.let { currentLibrary = it }
             lastCategories = null
             lastDisplayedLibrary = null
@@ -245,15 +246,15 @@ class LibraryPresenter(
                 if ((dbCategories + Category.createDefault(context)).distinctBy { it.order }.size != dbCategories.size + 1) {
                     reorderCategories(dbCategories)
                 }
-                categories = lastCategories ?: getCategories.await().toMutableList()
+                categories = (lastCategories ?: getCategories.await()).toList()
             }
 
             combine(
                 getLibraryFlow(),
                 downloadCache.changes,
             ) { data, _ -> data }.collectLatest { data ->
-                categories = data.categories
-                allCategories = data.allCategories
+                categories = data.categories.toList()
+                allCategories = data.allCategories.toList()
 
                 val library = data.items
                 val hiddenItems = data.hiddenItems
@@ -305,9 +306,14 @@ class LibraryPresenter(
     }
 
     fun restoreLibrary() {
+        val savedLastUsed = preferences.lastUsedCategory().get()
+        if (categories.none { it.order == savedLastUsed }) {
+            preferences.lastUsedCategory().set(0)
+        }
         val show = showAllCategories || !libraryIsGrouped || categories.size == 1
         if (!show && currentCategoryId == -1) {
             currentCategory = categories.find { it.order == preferences.lastUsedCategory().get() }
+                ?: categories.firstOrNull()
         }
         view?.onNextLibraryUpdate(
             if (!show) {
@@ -336,6 +342,7 @@ class LibraryPresenter(
 
         if (!showAll && currentCategoryId == -1) {
             currentCategory = categories.find { it.order == preferences.lastUsedCategory().get() }
+                ?: categories.firstOrNull()
         }
 
         withUIContext {

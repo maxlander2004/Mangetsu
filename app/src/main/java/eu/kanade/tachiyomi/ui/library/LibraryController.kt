@@ -450,14 +450,17 @@ open class LibraryController(
     }
 
     private fun setActiveCategory() {
-        val currentCategory = presenter.categories.indexOfFirst {
-            if (presenter.showAllCategories) it.order == activeCategory else presenter.currentCategoryId == it.id
-        }
-        if (currentCategory > -1) {
-            binding.categoryRecycler.setCategories(currentCategory)
-            binding.headerTitle.text = presenter.categories[currentCategory].name
-            setSubtitle()
-        }
+        val categories = presenter.categories          // single read
+        val currentCategory = resolveActiveCategoryIndex(
+            categories,
+            presenter.showAllCategories,
+            activeCategory,
+            presenter.currentCategoryId,
+        ) ?: return
+        val category = categories.getOrNull(currentCategory) ?: return
+        binding.categoryRecycler.setCategories(currentCategory)
+        binding.headerTitle.text = category.name
+        setSubtitle()
     }
 
     fun showMiniBar() {
@@ -666,10 +669,12 @@ open class LibraryController(
             if (justStarted) {
                 val activityBinding = activityBinding ?: return
                 val bigToolbarHeight = fullAppBarHeight ?: return
-                if (lastUsedCategory > 0) {
+                if (lastUsedCategory > 0 && presenter.categories.any { it.order == lastUsedCategory }) {
                     activityBinding.appBar.y =
                         -bigToolbarHeight + activityBinding.cardFrame.height.toFloat()
                     activityBinding.appBar.useSearchToolbarForMenu(true)
+                } else {
+                    lastUsedCategory = 0
                 }
                 activityBinding.appBar.lockYPos = true
             }
@@ -911,7 +916,7 @@ open class LibraryController(
                     newOffset < presenter.categories.size
                 }
             ) {
-                val newCategory = presenter.categories[newOffset]
+                val newCategory = presenter.categories.getOrNull(newOffset) ?: return false
                 val newOrder = newCategory.order
                 scrollToHeader(newOrder)
                 showCategoryText(newCategory.name)
@@ -1214,6 +1219,7 @@ open class LibraryController(
             activityBinding?.appBar?.lockYPos = false
         }
         binding.libraryGridRecycler.recycler.post {
+            if (!isBindingInitialized || view == null) return@post
             elevateAppBar(binding.libraryGridRecycler.recycler.canScrollVertically(-1))
             setActiveCategory()
         }

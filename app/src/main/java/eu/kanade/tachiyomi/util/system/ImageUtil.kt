@@ -130,6 +130,9 @@ object ImageUtil {
         return ImageDecoder.findType(bytes)
     }
 
+    private fun Bitmap.safePixel(x: Int, y: Int): Int =
+        getPixel(x.coerceIn(0, width - 1), y.coerceIn(0, height - 1))
+
     fun autoSetBackground(image: Bitmap?, alwaysUseWhite: Boolean, context: Context): Drawable {
         val backgroundColor = if (alwaysUseWhite) {
             Color.WHITE
@@ -140,6 +143,7 @@ object ImageUtil {
         if (image.width < 50 || image.height < 50) {
             return ColorDrawable(backgroundColor)
         }
+        return try {
         val top = 5
         val bot = image.height - 5
         val left = (image.width * 0.0275).toInt()
@@ -147,40 +151,40 @@ object ImageUtil {
         val midX = image.width / 2
         val midY = image.height / 2
         val offsetX = (image.width * 0.01).toInt()
-        val topLeftIsDark = image.getPixel(left, top).isDark
-        val topRightIsDark = image.getPixel(right, top).isDark
-        val midLeftIsDark = image.getPixel(left, midY).isDark
-        val midRightIsDark = image.getPixel(right, midY).isDark
-        val topMidIsDark = image.getPixel(midX, top).isDark
-        val botLeftIsDark = image.getPixel(left, bot).isDark
-        val botRightIsDark = image.getPixel(right, bot).isDark
+        val topLeftIsDark = image.safePixel(left, top).isDark
+        val topRightIsDark = image.safePixel(right, top).isDark
+        val midLeftIsDark = image.safePixel(left, midY).isDark
+        val midRightIsDark = image.safePixel(right, midY).isDark
+        val topMidIsDark = image.safePixel(midX, top).isDark
+        val botLeftIsDark = image.safePixel(left, bot).isDark
+        val botRightIsDark = image.safePixel(right, bot).isDark
 
         var darkBG = (topLeftIsDark && (botLeftIsDark || botRightIsDark || topRightIsDark || midLeftIsDark || topMidIsDark)) ||
             (topRightIsDark && (botRightIsDark || botLeftIsDark || midRightIsDark || topMidIsDark))
 
-        if (!image.getPixel(left, top).isWhite && pixelIsClose(image.getPixel(left, top), image.getPixel(midX, top)) &&
-            !image.getPixel(right, top).isWhite && pixelIsClose(image.getPixel(right, top), image.getPixel(right, bot)) &&
-            !image.getPixel(right, bot).isWhite && pixelIsClose(image.getPixel(right, bot), image.getPixel(midX, bot)) &&
-            !image.getPixel(midX, top).isWhite && pixelIsClose(image.getPixel(midX, top), image.getPixel(right, top)) &&
-            !image.getPixel(midX, bot).isWhite && pixelIsClose(image.getPixel(midX, bot), image.getPixel(left, bot)) &&
-            !image.getPixel(left, bot).isWhite && pixelIsClose(image.getPixel(left, bot), image.getPixel(left, top))
+        if (!image.safePixel(left, top).isWhite && pixelIsClose(image.safePixel(left, top), image.safePixel(midX, top)) &&
+            !image.safePixel(right, top).isWhite && pixelIsClose(image.safePixel(right, top), image.safePixel(right, bot)) &&
+            !image.safePixel(right, bot).isWhite && pixelIsClose(image.safePixel(right, bot), image.safePixel(midX, bot)) &&
+            !image.safePixel(midX, top).isWhite && pixelIsClose(image.safePixel(midX, top), image.safePixel(right, top)) &&
+            !image.safePixel(midX, bot).isWhite && pixelIsClose(image.safePixel(midX, bot), image.safePixel(left, bot)) &&
+            !image.safePixel(left, bot).isWhite && pixelIsClose(image.safePixel(left, bot), image.safePixel(left, top))
         ) {
-            return ColorDrawable(image.getPixel(left, top))
+            return ColorDrawable(image.safePixel(left, top))
         }
 
-        if (image.getPixel(left, top).isWhite.toInt() +
-            image.getPixel(right, top).isWhite.toInt() +
-            image.getPixel(left, bot).isWhite.toInt() +
-            image.getPixel(right, bot).isWhite.toInt() > 2
+        if (image.safePixel(left, top).isWhite.toInt() +
+            image.safePixel(right, top).isWhite.toInt() +
+            image.safePixel(left, bot).isWhite.toInt() +
+            image.safePixel(right, bot).isWhite.toInt() > 2
         ) {
             darkBG = false
         }
 
         var blackPixel = when {
-            topLeftIsDark -> image.getPixel(left, top)
-            topRightIsDark -> image.getPixel(right, top)
-            botLeftIsDark -> image.getPixel(left, bot)
-            botRightIsDark -> image.getPixel(right, bot)
+            topLeftIsDark -> image.safePixel(left, top)
+            topRightIsDark -> image.safePixel(right, top)
+            botLeftIsDark -> image.safePixel(left, bot)
+            botRightIsDark -> image.safePixel(right, bot)
             else -> backgroundColor
         }
 
@@ -199,8 +203,8 @@ object ImageUtil {
             var whiteStrak = false
             val notOffset = x == left || x == right
             for ((index, y) in (0 until image.height step image.height / 25).withIndex()) {
-                val pixel = image.getPixel(x, y)
-                val pixelOff = image.getPixel(x + (if (x < image.width / 2) -offsetX else offsetX), y)
+                val pixel = image.safePixel(x, y)
+                val pixelOff = image.safePixel(x + (if (x < image.width / 2) -offsetX else offsetX), y)
                 if (pixel.isWhite) {
                     whitePixelsStreak++
                     whitePixels++
@@ -241,8 +245,8 @@ object ImageUtil {
                 blackPixels > 22 -> {
                     if (x == right || x == right + offsetX) {
                         blackPixel = when {
-                            topRightIsDark -> image.getPixel(right, top)
-                            botRightIsDark -> image.getPixel(right, bot)
+                            topRightIsDark -> image.safePixel(right, top)
+                            botRightIsDark -> image.safePixel(right, bot)
                             else -> blackPixel
                         }
                     }
@@ -254,8 +258,8 @@ object ImageUtil {
                     darkBG = true
                     if (x == right || x == right + offsetX) {
                         blackPixel = when {
-                            topRightIsDark -> image.getPixel(right, top)
-                            botRightIsDark -> image.getPixel(right, bot)
+                            topRightIsDark -> image.safePixel(right, top)
+                            botRightIsDark -> image.safePixel(right, bot)
                             else -> blackPixel
                         }
                     }
@@ -278,15 +282,15 @@ object ImageUtil {
         }
         val isLandscape = context.resources.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (darkBG) {
-            return if (!isLandscape && image.getPixel(left, bot).isWhite &&
-                image.getPixel(right, bot).isWhite
+            return if (!isLandscape && image.safePixel(left, bot).isWhite &&
+                image.safePixel(right, bot).isWhite
             ) {
                 GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
                     intArrayOf(blackPixel, blackPixel, backgroundColor, backgroundColor),
                 )
-            } else if (!isLandscape && image.getPixel(left, top).isWhite &&
-                image.getPixel(right, top).isWhite
+            } else if (!isLandscape && image.safePixel(left, top).isWhite &&
+                image.safePixel(right, top).isWhite
             ) {
                 GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
@@ -299,7 +303,7 @@ object ImageUtil {
         if (!isLandscape && (
             topIsBlackStreak || (
                 topLeftIsDark && topRightIsDark &&
-                    image.getPixel(left - offsetX, top).isDark && image.getPixel(right + offsetX, top).isDark &&
+                    image.safePixel(left - offsetX, top).isDark && image.safePixel(right + offsetX, top).isDark &&
                     (topMidIsDark || overallBlackPixels > 9)
                 )
             )
@@ -311,8 +315,8 @@ object ImageUtil {
         } else if (!isLandscape && (
             bottomIsBlackStreak || (
                 botLeftIsDark && botRightIsDark &&
-                    image.getPixel(left - offsetX, bot).isDark && image.getPixel(right + offsetX, bot).isDark &&
-                    (image.getPixel(midX, bot).isDark || overallBlackPixels > 9)
+                    image.safePixel(left - offsetX, bot).isDark && image.safePixel(right + offsetX, bot).isDark &&
+                    (image.safePixel(midX, bot).isDark || overallBlackPixels > 9)
                 )
             )
         ) {
@@ -321,7 +325,11 @@ object ImageUtil {
                 intArrayOf(backgroundColor, backgroundColor, blackPixel, blackPixel),
             )
         }
-        return ColorDrawable(backgroundColor)
+        ColorDrawable(backgroundColor)
+        } catch (e: Exception) {
+            Logger.e(e) { "Failed to detect reader background color" }
+            ColorDrawable(backgroundColor)
+        }
     }
 
     fun splitBitmap(
