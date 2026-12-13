@@ -20,7 +20,6 @@ import eu.kanade.tachiyomi.databinding.RecyclerWithScrollerBinding
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.extension.model.InstalledExtensionsOrder
-import eu.kanade.tachiyomi.ui.extension.details.ExtensionDetailsController
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.migration.BaseMigrationInterface
 import eu.kanade.tachiyomi.ui.migration.MangaAdapter
@@ -170,7 +169,6 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
             },
         )
         presenter.onCreate()
-        updateExtTitle()
 
         binding.sheetLayout.setOnClickListener {
             if (!sheetBehavior.isExpanded()) {
@@ -180,7 +178,6 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
                 sheetBehavior?.collapse()
             }
         }
-        presenter.getExtensionUpdateCount()
     }
 
     fun isOnView(view: View): Boolean {
@@ -194,43 +191,23 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
     }
 
     fun fetchOnlineExtensionsIfNeeded() {
-        if (shouldCallApi) {
-            presenter.findAvailableExtensions()
-            shouldCallApi = false
-        }
+        // Online extension repos are removed; nothing to fetch.
     }
 
-    fun updateExtTitle() {
-        val extCount = presenter.getExtensionUpdateCount()
-        if (extCount > 0) {
-            binding.tabs.getTabAt(0)?.orCreateBadge
-        } else {
-            binding.tabs.getTabAt(0)?.removeBadge()
-        }
-    }
+    override fun onCancelClick(position: Int) { }
 
     override fun onButtonClick(position: Int) {
         val extension = (extAdapter?.getItem(position) as? ExtensionItem)?.extension ?: return
         when (extension) {
             is Extension.Installed -> {
                 if (!extension.hasUpdate) {
-                    openDetails(extension)
-                } else {
-                    presenter.updateExtension(extension)
                 }
             }
-            is Extension.Available -> {
-                presenter.installExtension(extension)
-            }
+            is Extension.Available -> { }
             is Extension.Untrusted -> {
                 openTrustDialog(extension)
             }
         }
-    }
-
-    override fun onCancelClick(position: Int) {
-        val extension = (extAdapter?.getItem(position) as? ExtensionItem) ?: return
-        presenter.cancelExtensionInstall(extension)
     }
 
     override fun onUpdateAllClicked(position: Int) {
@@ -277,7 +254,6 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
                 null
             }
         }.orEmpty()
-        presenter.updateExtensions(extensions)
     }
 
     override fun onItemClick(view: View?, position: Int): Boolean {
@@ -291,7 +267,6 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
                 val extension =
                     (extAdapter?.getItem(position) as? ExtensionItem)?.extension ?: return false
                 if (extension is Extension.Installed) {
-                    openDetails(extension)
                 } else if (extension is Extension.Untrusted) {
                     openTrustDialog(extension)
                 }
@@ -316,9 +291,7 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
     override fun onItemLongClick(position: Int) {
         if (binding.tabs.selectedTabPosition == 0) {
             val extension = (extAdapter?.getItem(position) as? ExtensionItem)?.extension ?: return
-            if (extension is Extension.Installed || extension is Extension.Untrusted) {
-                uninstallExtension(extension.name, extension.pkgName)
-            }
+            // no-op: legacy extensions removed
         }
     }
 
@@ -335,21 +308,15 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
         )
     }
 
-    private fun openDetails(extension: Extension.Installed) {
-        val controller = ExtensionDetailsController(extension.pkgName)
-        this.controller.router.pushController(controller.withFadeTransaction())
-    }
 
     private fun openTrustDialog(extension: Extension.Untrusted) {
         val activity = controller.activity ?: return
         activity.materialAlertDialog()
             .setTitle(MR.strings.untrusted_extension)
             .setMessage(MR.strings.untrusted_extension_message)
-            .setPositiveButton(MR.strings.trust) { _, _ ->
-                trustExtension(extension.pkgName, extension.versionCode, extension.signatureHash)
+            .setPositiveButton(MR.strings.uninstall) { _, _ ->
             }
             .setNegativeButton(MR.strings.uninstall) { _, _ ->
-                uninstallExtension(extension.pkgName)
             }.show()
     }
 
@@ -411,7 +378,6 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
                 },
             )
         }
-        updateExtTitle()
         updateExtUpdateAllButton()
     }
 
@@ -452,28 +418,6 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
             extItem.installStep == null || extItem.installStep == InstallStep.Error
         }
         extAdapter?.updateItem(updateHeader)
-    }
-
-    private fun trustExtension(pkgName: String, versionCode: Long, signatureHash: String) {
-        presenter.trustExtension(pkgName, versionCode, signatureHash)
-    }
-
-    private fun uninstallExtension(pkgName: String) {
-        presenter.uninstallExtension(pkgName)
-    }
-
-    private fun uninstallExtension(extName: String, pkgName: String) {
-        if (context.isPackageInstalled(pkgName)) {
-            presenter.uninstallExtension(pkgName)
-        } else {
-            controller.activity!!.materialAlertDialog()
-                .setTitle(extName)
-                .setPositiveButton(MR.strings.remove) { _, _ ->
-                    presenter.uninstallExtension(pkgName)
-                }
-                .setNegativeButton(AR.string.cancel, null)
-                .show()
-        }
     }
 
     fun setCanInstallPrivately(installPrivately: Boolean) {

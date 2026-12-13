@@ -281,7 +281,7 @@ class ReaderViewModel(
             installedSources = sourceManager.getCatalogueSources(),
             availableExtensions = runCatching { extensionManager?.availableExtensionsFlow?.value }.getOrNull().orEmpty(),
         )
-        val sourceName = extensionManager?.getStubSource(manga.source)?.name ?: manga.source.toString()
+        val sourceName = sourceManager.getOrStub(manga.source).name
         val candidate = resolver.resolve(
             KotatsuManga(
                 title = manga.title,

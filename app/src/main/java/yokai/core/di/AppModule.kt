@@ -17,7 +17,6 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.library.CustomMangaManager
 import eu.kanade.tachiyomi.data.track.TrackManager
-import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.SourceManager
@@ -118,8 +117,7 @@ fun appModule(app: Application) = module {
 
     single { JavaScriptEngine(app) }
 
-    single { SourceManager(app, get()) }
-    single { ExtensionManager(app) }
+    single { SourceManager(app) }
 
     single { DownloadProvider(app) }
     single { DownloadManager(app) }

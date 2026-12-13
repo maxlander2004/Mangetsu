@@ -385,7 +385,6 @@ class StatsDetailsController :
                 is Category -> it.name
                 is Source -> it.nameBasedOnEnabledLanguages(
                     presenter.enabledLanguages,
-                    presenter.extensionManager,
                 )
                 else -> it.toString()
             }
@@ -529,7 +528,6 @@ class StatsDetailsController :
                     is Category -> firstValue.name
                     is Source -> firstValue.nameBasedOnEnabledLanguages(
                         presenter.enabledLanguages,
-                        presenter.extensionManager,
                     )
                     else -> firstValue.toString()
                 }

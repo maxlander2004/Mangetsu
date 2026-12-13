@@ -36,7 +36,17 @@ class KotatsuMangaLoaderContext(
     private val network: NetworkHelper = Injekt.get()
 
     override val httpClient: OkHttpClient
-        get() = network.client
+        get() = network.client.newBuilder().addInterceptor { chain ->
+            val request = chain.request()
+            val response = chain.proceed(request)
+            val snippet = runCatching { response.peekBody(512).string() }.getOrDefault("")
+            if (response.code !in 200..299 || snippet.trimStart().startsWith("<")) {
+                co.touchlab.kermit.Logger.e {
+                    "Kotatsu HTTP ${response.code} ${request.url} :: ${snippet.take(200)}"
+                }
+            }
+            response
+        }.build()
 
     override val cookieJar: CookieJar = network.cookieJar
 
@@ -107,7 +117,14 @@ class KotatsuMangaLoaderContext(
                     is ConfigKey.SplitByTranslations -> prefs.getBoolean(source.name + ":" + key.key, key.defaultValue) as T
                     is ConfigKey.PreferredImageServer -> prefs.getString(source.name + ":" + key.key, key.defaultValue) as T
                     is ConfigKey.DisableUpdateChecking -> prefs.getBoolean(source.name + ":" + key.key, key.defaultValue) as T
-                    is ConfigKey.InterceptCloudflare -> prefs.getBoolean(source.name + ":" + key.key, key.defaultValue) as T
+                    is ConfigKey.InterceptCloudflare -> {
+                        val prefKey = source.name + ":" + key.key
+                        if (prefs.contains(prefKey)) {
+                            prefs.getBoolean(prefKey, key.defaultValue) as T
+                        } else {
+                            (source.name.contains("Vortex", ignoreCase = true) || key.defaultValue) as T
+                        }
+                    }
                     else -> key.defaultValue
                 }
             }
@@ -117,20 +134,17 @@ class KotatsuMangaLoaderContext(
     override fun getDefaultUserAgent(): String = network.defaultUserAgent
 
     override fun redrawImageResponse(response: Response, redraw: (image: Bitmap) -> Bitmap): Response {
-        return try {
-            val body = response.body ?: return response
-            val bytes = body.bytes()
-            val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return response
-            val resultBitmap = (redraw(AndroidBitmap(src)) as AndroidBitmap).bitmap
-            val out = ByteArrayOutputStream()
-            resultBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-            val contentType = response.body?.contentType() ?: "image/png".toMediaTypeOrNull()
-            response.newBuilder()
-                .body(out.toByteArray().toResponseBody(contentType))
-                .build()
-        } catch (e: Exception) {
-            response
-        }
+        val body = response.body ?: throw IllegalStateException("Empty image response")
+        val bytes = body.bytes()
+        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalStateException("Failed to decode image for redraw")
+        val resultBitmap = (redraw(AndroidBitmap(src)) as AndroidBitmap).bitmap
+        val out = ByteArrayOutputStream()
+        resultBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        val contentType = "image/png".toMediaTypeOrNull()
+        return response.newBuilder()
+            .body(out.toByteArray().toResponseBody(contentType))
+            .build()
     }
 
     override fun createBitmap(width: Int, height: Int): Bitmap =

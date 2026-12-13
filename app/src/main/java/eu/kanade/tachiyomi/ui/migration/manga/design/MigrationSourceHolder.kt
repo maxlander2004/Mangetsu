@@ -20,7 +20,7 @@ class MigrationSourceHolder(view: View, val adapter: MigrationSourceAdapter) :
     }
 
     fun bind(source: HttpSource, sourceEnabled: Boolean) {
-        binding.title.text = source.nameBasedOnEnabledLanguages(adapter.enabledLanguages, adapter.extensionManager)
+        binding.title.text = source.nameBasedOnEnabledLanguages(adapter.enabledLanguages)
         // Update circle letter image.
         binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
         itemView.post {

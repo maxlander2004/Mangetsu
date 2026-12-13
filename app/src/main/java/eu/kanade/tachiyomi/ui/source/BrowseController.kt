@@ -33,7 +33,6 @@ import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.base.controller.BaseLegacyController
-import eu.kanade.tachiyomi.ui.extension.ExtensionFilterController
 import eu.kanade.tachiyomi.ui.main.BottomSheetController
 import eu.kanade.tachiyomi.ui.main.FloatingSearchInterface
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -359,9 +358,6 @@ class BrowseController :
             }
             when (item.itemId) {
                 // Initialize option to open catalogue settings.
-                R.id.action_filter -> {
-                    router.pushController(ExtensionFilterController().withFadeTransaction())
-                }
                 R.id.action_migration_guide -> {
                     activity?.openInBrowser(HELP_URL)
                 }
@@ -532,7 +528,6 @@ class BrowseController :
     override fun onChangeStarted(handler: ControllerChangeHandler, type: ControllerChangeType) {
         super.onChangeStarted(handler, type)
         if (!type.isPush) {
-            binding.bottomSheet.root.updateExtTitle()
             binding.bottomSheet.root.presenter.refreshExtensions()
             presenter.updateSources()
             if (type.isEnter && isControllerVisible) {

@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Parcelable
 import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
-import eu.kanade.tachiyomi.extension.api.ExtensionApi
 import eu.kanade.tachiyomi.extension.installer.ShizukuInstaller
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -30,7 +29,6 @@ import kotlinx.parcelize.Parcelize
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import yokai.domain.base.BasePreferences
-import yokai.domain.extension.interactor.TrustExtension
 
 /**
  * The manager of extensions installed as another apk which extend the available sources. It handles
@@ -45,13 +43,7 @@ import yokai.domain.extension.interactor.TrustExtension
 class ExtensionManager(
     private val context: Context,
     private val preferences: PreferencesHelper = Injekt.get(),
-    private val trustExtension: TrustExtension = Injekt.get(),
 ) {
-
-    /**
-     * API where all the available extensions can be found.
-     */
-    private val api = ExtensionApi()
 
     /**
      * The installer which installs, updates and uninstalls the extensions.
@@ -134,128 +126,6 @@ class ExtensionManager(
         return ExtensionLoader.isExtensionInstalledByApp(context, extension.pkgName)
     }
 
-    suspend fun getExtensionUpdates(force: Boolean) {
-        if ((force && availableExtensionsFlow.value.isEmpty()) ||
-            Date().time >= preferences.lastExtCheck().get() + TimeUnit.HOURS.toMillis(6)
-        ) {
-            withIOContext {
-                try {
-                    findAvailableExtensions()
-                    val pendingUpdates = ExtensionApi().checkForUpdates(
-                        context,
-                        availableExtensionsFlow.value.takeIf { it.isNotEmpty() },
-                    )
-                    preferences.extensionUpdatesCount().set(pendingUpdates.size)
-                    preferences.lastExtCheck().set(Date().time)
-                } catch (_: Exception) {
-                }
-            }
-        }
-    }
-
-    /**
-     * Finds the available extensions in the [api] and updates [availableExtensionsFlow].
-     */
-    suspend fun findAvailableExtensions() {
-        val extensions: List<Extension.Available> = try {
-            api.findExtensions()
-        } catch (e: Exception) {
-            Logger.e(e) { "Failed to find available extensions" }
-            return
-        }
-
-        enableAdditionalSubLanguages(extensions)
-
-        _availableExtensionsFlow.value = extensions
-        updatedInstalledExtensionsStatuses(extensions)
-        setupAvailableSourcesMap()
-        emitToInstaller("Finished/Available/${extensions.size}", (InstallStep.Done to null))
-    }
-
-    /**
-     * Enables the additional sub-languages in the app first run. This addresses
-     * the issue where users still need to enable some specific languages even when
-     * the device language is inside that major group. As an example, if a user
-     * has a zh device language, the app will also enable zh-Hans and zh-Hant.
-     *
-     * If the user have already changed the enabledLanguages preference value once,
-     * the new languages will not be added to respect the user enabled choices.
-     */
-    private fun enableAdditionalSubLanguages(extensions: List<Extension.Available>) {
-        if (subLanguagesEnabledOnFirstRun || extensions.isEmpty()) {
-            return
-        }
-
-        // Use the source lang as some aren't present on the extension level.
-        val availableLanguages = extensions
-            .flatMap(Extension.Available::sources)
-            .distinctBy(Extension.AvailableSource::lang)
-            .map(Extension.AvailableSource::lang)
-
-        val deviceLanguage = Locale.getDefault().language
-        val defaultLanguages = preferences.enabledLanguages().defaultValue()
-        val languagesToEnable = availableLanguages.filter {
-            it != deviceLanguage && it.startsWith(deviceLanguage) && !it.startsWith("en")
-        }
-
-        preferences.enabledLanguages().set(defaultLanguages + languagesToEnable)
-        subLanguagesEnabledOnFirstRun = true
-    }
-
-    private fun setupAvailableSourcesMap() {
-        availableSources = hashMapOf()
-        _availableExtensionsFlow.value.map { it.sources }.flatten().forEach {
-            availableSources[it.id] = it
-        }
-    }
-
-    fun getStubSource(id: Long) = availableSources[id]
-
-    /**
-     * Sets the update field of the installed extensions with the given [availableExtensions].
-     *
-     * @param availableExtensions The list of extensions given by the [api].
-     */
-    private fun updatedInstalledExtensionsStatuses(availableExtensions: List<Extension.Available>) {
-        if (availableExtensions.isEmpty()) {
-            preferences.extensionUpdatesCount().set(0)
-            return
-        }
-        val mutInstalledExtensions = installedExtensionsFlow.value.toMutableList()
-        var changed = false
-        var hasUpdateCount = 0
-        for ((index, installedExt) in mutInstalledExtensions.withIndex()) {
-            val pkgName = installedExt.pkgName
-            val availableExt = availableExtensions.find { it.pkgName == pkgName }
-
-            if (availableExt == null != installedExt.isObsolete) {
-                mutInstalledExtensions[index] = installedExt.copy(isObsolete = true)
-                changed = true
-            }
-            if (availableExt != null) {
-                val hasUpdate = installedExt.updateExists(availableExt)
-                if (installedExt.hasUpdate != hasUpdate) {
-                    mutInstalledExtensions[index] = installedExt.copy(
-                        hasUpdate = hasUpdate,
-                        repoUrl = availableExt.repoUrl,
-                        apkUrl = availableExt.apkUrl,
-                    )
-                    hasUpdateCount++
-                } else {
-                    mutInstalledExtensions[index] = installedExt.copy(
-                        repoUrl = availableExt.repoUrl,
-                        apkUrl = availableExt.apkUrl,
-                    )
-                }
-                changed = true
-            }
-        }
-        if (changed) {
-            _installedExtensionsFlow.value = mutInstalledExtensions
-        }
-        preferences.extensionUpdatesCount().set(installedExtensionsFlow.value.count { it.hasUpdate })
-    }
-
     /**
      * Returns a flow of the installation process for the given extension. It will complete
      * once the extension is installed or throws an error. The process will be canceled the scope
@@ -263,10 +133,6 @@ class ExtensionManager(
      *
      * @param extension The extension to be installed.
      */
-    suspend fun installExtension(extension: ExtensionInfo, scope: CoroutineScope): Flow<ExtensionIntallInfo> {
-        return installer.downloadAndInstall(api.getApkUrl(extension), extension, scope)
-    }
-
     /**
      * Sets the result of the installation of an extension.
      *
@@ -316,8 +182,6 @@ class ExtensionManager(
                 InstallStep.Installing
             }
             installer.activeDownloads[pkgName] != null -> InstallStep.Downloading
-            ExtensionInstallerJob.activeInstalls()
-                ?.contains(pkgName) == true -> InstallStep.Pending
             else -> return null
         }
         val sessionInfo = run {
@@ -339,46 +203,6 @@ class ExtensionManager(
     fun uninstallExtension(pkgName: String) {
         ExtensionLoader.uninstallPrivateExtension(context, pkgName)
         installer.uninstallApk(pkgName)
-    }
-
-    suspend fun refreshTrust() {
-        val nowTrustedExtensions = untrustedExtensionsFlow.value
-            .filter { trustExtension.isTrustedByRepo(listOf(it.signatureHash)) }
-        _untrustedExtensionsFlow.value -= nowTrustedExtensions
-
-        registerNewTrusted(nowTrustedExtensions)
-    }
-
-    /**
-     * Adds the given extension to the list of trusted extensions. It also loads in background the
-     * now trusted extensions.
-     *
-     * @param pkgName the package name of the extension
-     * @param versionCode the version code of the extension
-     * @param signatureHash the signature hash of the extension
-     */
-    suspend fun trust(pkgName: String, versionCode: Long, signatureHash: String) {
-        val untrustedPkgName = untrustedExtensionsFlow.value.map { it.pkgName }.toSet()
-        if (pkgName !in untrustedPkgName) return
-
-        trustExtension.trust(pkgName, versionCode, signatureHash)
-
-        val nowTrustedExtensions = untrustedExtensionsFlow.value
-            .filter { it.pkgName == pkgName && it.versionCode == versionCode }
-        _untrustedExtensionsFlow.value -= nowTrustedExtensions
-
-        registerNewTrusted(nowTrustedExtensions)
-    }
-
-    private suspend fun registerNewTrusted(nowTrustedExtensions: List<Extension.Untrusted>) {
-        launchNow {
-            nowTrustedExtensions
-                .map { extension ->
-                    async { ExtensionLoader.loadExtensionFromPkgName(context, extension.pkgName) }.await()
-                }
-                .filterIsInstance<LoadResult.Success>()
-                .forEach { registerNewExtension(it.extension) }
-        }
     }
 
     /**

@@ -13,7 +13,6 @@ import eu.kanade.tachiyomi.data.database.models.seriesType
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.data.track.TrackManager
 import eu.kanade.tachiyomi.domain.manga.models.Manga
-import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceManager
@@ -67,7 +66,6 @@ class StatsDetailsPresenter(
         }
     private var mangasDistinct = libraryMangas.distinct()
     val sources = getEnabledSources()
-    val extensionManager by injectLazy<ExtensionManager>()
     val enabledLanguages = prefs.enabledLanguages().get()
 
     var selectedStat: Stats? = null
@@ -303,7 +301,7 @@ class StatsDetailsPresenter(
                     meanScore = mangaList.getMeanScoreRounded(),
                     chaptersRead = mangaList.sumOf { it.read },
                     totalChapters = mangaList.sumOf { it.totalChapters },
-                    label = source.nameBasedOnEnabledLanguages(enabledLanguages, extensionManager),
+                    label = source.nameBasedOnEnabledLanguages(enabledLanguages),
                     icon = source.icon(),
                     readDuration = mangaList.getReadDuration(),
                     id = sourceId,

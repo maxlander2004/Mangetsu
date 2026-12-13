@@ -3,7 +3,6 @@ package yokai.core.di
 import org.koin.dsl.module
 import yokai.data.category.CategoryRepositoryImpl
 import yokai.data.chapter.ChapterRepositoryImpl
-import yokai.data.extension.repo.ExtensionRepoRepositoryImpl
 import yokai.data.history.HistoryRepositoryImpl
 import yokai.data.library.custom.CustomMangaRepositoryImpl
 import yokai.data.manga.ExcludedScanlatorsRepositoryImpl
@@ -22,14 +21,6 @@ import yokai.domain.chapter.interactor.GetAvailableScanlators
 import yokai.domain.chapter.interactor.GetChapter
 import yokai.domain.chapter.interactor.InsertChapter
 import yokai.domain.chapter.interactor.UpdateChapter
-import yokai.domain.extension.interactor.TrustExtension
-import yokai.domain.extension.repo.ExtensionRepoRepository
-import yokai.domain.extension.repo.interactor.CreateExtensionRepo
-import yokai.domain.extension.repo.interactor.DeleteExtensionRepo
-import yokai.domain.extension.repo.interactor.GetExtensionRepo
-import yokai.domain.extension.repo.interactor.GetExtensionRepoCount
-import yokai.domain.extension.repo.interactor.ReplaceExtensionRepo
-import yokai.domain.extension.repo.interactor.UpdateExtensionRepo
 import yokai.domain.history.HistoryRepository
 import yokai.domain.history.interactor.GetHistory
 import yokai.domain.history.interactor.UpsertHistory
@@ -58,21 +49,11 @@ import yokai.domain.track.interactor.GetTrack
 import yokai.domain.track.interactor.InsertTrack
 
 fun domainModule() = module {
-    factory { TrustExtension(get(), get()) }
-
     single<CategoryRepository> { CategoryRepositoryImpl(get()) }
     factory { DeleteCategories(get()) }
     factory { GetCategories(get()) }
     factory { InsertCategories(get()) }
     factory { UpdateCategories(get()) }
-
-    single<ExtensionRepoRepository> { ExtensionRepoRepositoryImpl(get()) }
-    factory { CreateExtensionRepo(get()) }
-    factory { DeleteExtensionRepo(get()) }
-    factory { GetExtensionRepo(get()) }
-    factory { GetExtensionRepoCount(get()) }
-    factory { ReplaceExtensionRepo(get()) }
-    factory { UpdateExtensionRepo(get(), get()) }
 
     single<CustomMangaRepository> { CustomMangaRepositoryImpl(get()) }
     factory { CreateCustomManga(get()) }

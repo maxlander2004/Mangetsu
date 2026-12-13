@@ -89,7 +89,6 @@ import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
 import yokai.domain.chapter.interactor.GetChapter
-import yokai.domain.extension.interactor.TrustExtension
 import yokai.domain.manga.interactor.GetManga
 import yokai.domain.source.SourcePreferences
 import yokai.domain.ui.settings.ReaderPreferences
@@ -109,7 +108,6 @@ class SettingsAdvancedLegacyController : SettingsLegacyController() {
 
     private val downloadManager: DownloadManager by injectLazy()
 
-    private val trustExtension: TrustExtension by injectLazy()
 
     private val isUpdaterEnabled = BuildConfig.INCLUDE_UPDATER
 
@@ -360,19 +358,6 @@ class SettingsAdvancedLegacyController : SettingsLegacyController() {
                         }
                         else -> isVisible = false
                     }
-                }
-            }
-            preference {
-                titleMRes = MR.strings.action_revoke_all_extensions
-
-                onClick {
-                    activity?.materialAlertDialog()
-                        ?.setTitle(MR.strings.confirm_revoke_all_extensions)
-                        ?.setPositiveButton(R.string.ok) { _, _ ->
-                            trustExtension.revokeAll()
-                            activity?.toast(MR.strings.requires_app_restart)
-                        }
-                        ?.setNegativeButton(R.string.cancel, null)?.show()
                 }
             }
         }

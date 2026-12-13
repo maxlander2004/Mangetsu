@@ -8,12 +8,10 @@ val migrations: ImmutableList<Migration> = persistentListOf(
     // Always run
     SetupAppUpdateMigration(),
     SetupBackupCreateMigration(),
-    SetupExtensionUpdateMigration(),
     SetupLibraryUpdateMigration(),
 
     // Yokai fork
     CutoutMigration(),
     ExtensionInstallerEnumMigration(),
-    RepoJsonMigration(),
     ThePurgeMigration(),
 )

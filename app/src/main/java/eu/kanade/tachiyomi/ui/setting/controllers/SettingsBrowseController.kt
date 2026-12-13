@@ -16,8 +16,6 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.preference.PreferenceKeys
 import eu.kanade.tachiyomi.data.preference.changesIn
 import eu.kanade.tachiyomi.data.updater.AppDownloadInstallJob
-import eu.kanade.tachiyomi.extension.ExtensionManager
-import eu.kanade.tachiyomi.extension.ExtensionUpdateJob
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.migration.MigrationController
@@ -54,70 +52,6 @@ class SettingsBrowseController : SettingsLegacyController() {
             switchPreference {
                 bindTo(preferences.hideInLibraryItems())
                 titleRes = MR.strings.hide_in_library_items
-            }
-        }
-
-        preferenceCategory {
-            titleRes = MR.strings.extensions
-            switchPreference {
-                key = PreferenceKeys.automaticExtUpdates
-                titleRes = MR.strings.check_for_extension_updates
-                defaultValue = true
-
-                onChange {
-                    it as Boolean
-                    ExtensionUpdateJob.setupTask(context, it)
-                    true
-                }
-            }
-            if (ExtensionManager.canAutoInstallUpdates()) {
-                val intPref = intListPreference(activity) {
-                    key = PreferenceKeys.autoUpdateExtensions
-                    titleRes = MR.strings.auto_update_extensions
-                    entryRange = 0..2
-                    entriesRes = arrayOf(
-                        MR.strings.over_any_network,
-                        MR.strings.over_wifi_only,
-                        MR.strings.dont_auto_update,
-                    )
-                    defaultValue = AppDownloadInstallJob.ONLY_ON_UNMETERED
-                }
-                val infoPref = if (basePreferences.extensionInstaller().get() != ExtensionInstaller.SHIZUKU) {
-                    infoPreference(MR.strings.some_extensions_may_not_update)
-                } else {
-                    null
-                }
-                val switchPref = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    switchPreference {
-                        key = "notify_ext_updated"
-                        isPersistent = false
-                        titleRes = MR.strings.notify_extension_updated
-                        isChecked = Notifications.isNotificationChannelEnabled(
-                            context,
-                            Notifications.CHANNEL_EXT_UPDATED,
-                        )
-                        updatedExtNotifPref = this
-                        onChange {
-                            false
-                        }
-                        onClick {
-                            val intent =
-                                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
-                                    putExtra(Settings.EXTRA_APP_PACKAGE, BuildConfig.APPLICATION_ID)
-                                    putExtra(
-                                        Settings.EXTRA_CHANNEL_ID,
-                                        Notifications.CHANNEL_EXT_UPDATED,
-                                    )
-                                }
-                            startActivity(intent)
-                        }
-                    }
-                } else {
-                    null
-                }
-                preferences.automaticExtUpdates().changesIn(viewScope) { value ->
-                    arrayOf(intPref, infoPref, switchPref).forEach { it?.isVisible = value }
-                }
             }
         }
 

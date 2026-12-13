@@ -39,7 +39,6 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.pkgName
 import eu.kanade.tachiyomi.ui.base.controller.BaseCoroutineController
-import eu.kanade.tachiyomi.ui.extension.details.ExtensionDetailsController
 import eu.kanade.tachiyomi.ui.main.FloatingSearchInterface
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.main.SearchActivity
@@ -582,13 +581,7 @@ open class BrowseSourceController(bundle: Bundle) :
     }
 
     private fun openSourceSettings() {
-        presenter.source.pkgName()?.let {
-            router.pushController(
-                ExtensionDetailsController(
-                    it,
-                ).withFadeTransaction(),
-            )
-        }
+        // Extension details removed.
     }
 
     override fun onChangeStarted(handler: ControllerChangeHandler, type: ControllerChangeType) {

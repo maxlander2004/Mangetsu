@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.SourceManager
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuPublicUrlStore
 import eu.kanade.tachiyomi.source.model.SManga
 import java.io.InputStream
 import java.util.zip.ZipInputStream
@@ -99,6 +100,16 @@ class KotatsuBackupConverter(
             }
 
             sources.getOrPut(candidate.id) { BackupSource(name = candidate.name, sourceId = candidate.id) }
+
+            if (manga.publicUrl.isNotBlank()) {
+                runCatching {
+                    KotatsuPublicUrlStore(Injekt.get()).put(
+                        candidate.id,
+                        manga.url.ifBlank { manga.publicUrl },
+                        manga.publicUrl,
+                    )
+                }
+            }
 
             val rows = favourites.filter { it.mangaId == manga.id }
             val historyForManga = historyByManga[manga.id].orEmpty()

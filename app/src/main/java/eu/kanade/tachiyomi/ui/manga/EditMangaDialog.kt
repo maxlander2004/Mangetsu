@@ -21,7 +21,7 @@ import eu.kanade.tachiyomi.data.coil.useCustomCover
 import eu.kanade.tachiyomi.data.database.models.seriesType
 import eu.kanade.tachiyomi.databinding.EditMangaDialogBinding
 import eu.kanade.tachiyomi.domain.manga.models.Manga
-import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.icon
 import eu.kanade.tachiyomi.source.model.SManga
@@ -113,12 +113,12 @@ class EditMangaDialog : DialogController {
             binding.mangaArtist.append(manga.artist ?: "")
             binding.mangaDescription.append(manga.description ?: "")
             val preferences = infoController.presenter.preferences
-            val extensionManager: ExtensionManager by injectLazy()
+            val sourceManager = Injekt.get<SourceManager>()
             val activeLangs = preferences.enabledLanguages().get()
 
             languages.add("")
             languages.addAll(
-                extensionManager.availableExtensionsFlow.value.groupBy { it.lang }.keys
+                sourceManager.getAllKotatsuSources().map { it.lang }.distinct()
                     .sortedWith(
                         compareBy(
                             { it !in activeLangs },

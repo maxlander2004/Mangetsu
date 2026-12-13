@@ -35,7 +35,6 @@ import eu.kanade.tachiyomi.data.backup.create.BackupCreatorJob
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.cache.CoverCache
-import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.util.compose.LocalDialogHostState
 import eu.kanade.tachiyomi.util.compose.currentOrThrow
 import eu.kanade.tachiyomi.util.relativeTimeSpanString
@@ -120,7 +119,6 @@ object SettingsDataScreen : ComposableSettings() {
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
         val alertDialog = LocalDialogHostState.currentOrThrow
-        val extensionManager = remember { Injekt.get<ExtensionManager>() }
         val storageManager = remember { Injekt.get<StorageManager>() }
 
         val chooseBackup = rememberLauncherForActivityResult(
@@ -207,7 +205,6 @@ object SettingsDataScreen : ComposableSettings() {
                                                 context.toast(MR.strings.restore_miui_warning, Toast.LENGTH_LONG)
                                             }
 
-                                            scope.launch { extensionManager.getExtensionUpdates(true) }
                                             chooseBackup.launch("*/*")
                                         } else {
                                             context.toast(MR.strings.restore_in_progress)

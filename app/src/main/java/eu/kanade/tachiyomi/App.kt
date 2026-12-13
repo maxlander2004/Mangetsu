@@ -157,26 +157,6 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             with(TachiyomiWidgetManager()) { this@App.init() }
         }
 
-        // Warm the on-disk favicon cache in the background so source icons show up
-        // instantly (and offline) the next time the lists are opened.
-        scope.launchIO {
-            runCatching {
-                val sourceManager = Injekt.get<eu.kanade.tachiyomi.source.SourceManager>()
-                sourceManager.getAllKotatsuSources().forEach { source ->
-                    eu.kanade.tachiyomi.source.faviconUrlsFor(source.baseUrl).forEach { url ->
-                        runCatching {
-                            this@App.imageLoader.execute(
-                                coil3.request.ImageRequest.Builder(this@App)
-                                    .data(url)
-                                    .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                                    .build(),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         // Show notification to disable Incognito Mode when it's enabled
         preferences.incognitoMode().changes()
             .onEach { enabled ->

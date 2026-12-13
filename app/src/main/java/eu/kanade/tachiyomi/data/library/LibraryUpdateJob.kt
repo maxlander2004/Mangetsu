@@ -37,10 +37,11 @@ import eu.kanade.tachiyomi.data.preference.MANGA_NON_READ
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.data.track.TrackManager
 import eu.kanade.tachiyomi.domain.manga.models.Manga
-import eu.kanade.tachiyomi.extension.ExtensionUpdateJob
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.UnmeteredSource
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -70,6 +71,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -138,7 +140,22 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     // Boolean to determine if DownloadManager has downloads
     private var hasDownloads = false
 
-    private val requestSemaphore = Semaphore(5)
+    private val requestSemaphore = Semaphore(2)
+
+    private val removedMangaPrefs by lazy { context.getSharedPreferences("mangetsu_removed_manga", Context.MODE_PRIVATE) }
+
+    private val sourceFailureCounts = mutableMapOf<Long, Int>()
+
+    private fun removedMangaIds(): Set<String> = removedMangaPrefs.getStringSet("ids", emptySet()) ?: emptySet()
+
+    private fun isRemovedManga(id: Long?): Boolean = id != null && removedMangaIds().contains(id.toString())
+
+    private fun markRemovedManga(id: Long?) {
+        if (id == null) return
+        val updated = removedMangaIds().toMutableSet()
+        updated.add(id.toString())
+        removedMangaPrefs.edit().putStringSet("ids", updated).apply()
+    }
 
     // For updates delete removed chapters if not preference is set as well
     private val deleteRemoved by lazy { preferences.deleteRemovedChapters().get() != 1 }
@@ -377,7 +394,6 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         failedUpdates.clear()
         notifier.cancelProgressNotification()
         if (runExtensionUpdatesAfter && !DownloadJob.isRunning(context)) {
-            ExtensionUpdateJob.runJobAgain(context, NetworkType.CONNECTED)
             runExtensionUpdatesAfter = false
         }
     }
@@ -393,12 +409,18 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     }
 
     private suspend fun updateMangaInSource(source: Long): Boolean {
-        if (mangaToUpdateMap[source] == null) return false
+        val list = mangaToUpdateMap[source] ?: return false
+        if (list.isEmpty()) return false
         var count = 0
         var hasDownloads = false
         val sourceObj = sourceManager.get(source) as? CatalogueSource ?: return false
-        while (count < mangaToUpdateMap[source]!!.size) {
-            val manga = mangaToUpdateMap[source]!![count]
+        while (count < list.size && (sourceFailureCounts[source] ?: 0) < 3) {
+            val manga = list[count]
+            if (isRemovedManga(manga.manga.id)) {
+                skippedUpdates[manga.manga] = "Not on source anymore"
+                count++
+                continue
+            }
             val shouldDownload = manga.manga.shouldDownloadNewChapters(preferences)
             if (updateMangaChapters(manga, this.count.andIncrement, sourceObj, shouldDownload)) {
                 hasDownloads = true
@@ -419,12 +441,32 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             var hasDownloads = false
             ensureActive()
             notifier.showProgressNotification(manga.manga, progress, mangaToUpdate.size)
-            val fetchedChapters = source.getMangaUpdate(
-                manga = manga.manga.copy(),
-                chapters = getChapter.awaitAll(manga.manga.id!!, false),
-                fetchDetails = false,
-                fetchChapters = true,
-            ).chapters
+            var fetchedChapters: List<SChapter> = emptyList()
+            var lastError: Throwable? = null
+            repeat(2) { attempt ->
+                try {
+                    fetchedChapters = source.getMangaUpdate(
+                        manga = manga.manga.copy(),
+                        chapters = getChapter.awaitAll(manga.manga.id!!, false),
+                        fetchDetails = false,
+                        fetchChapters = true,
+                    ).chapters
+                    lastError = null
+                    return@repeat
+                } catch (e: Throwable) {
+                    lastError = e
+                    val msg = e.message.orEmpty()
+                    val retryable = msg.contains("timeout", ignoreCase = true) ||
+                        msg.contains("connection closed", ignoreCase = true) ||
+                        msg.contains("522")
+                    if (attempt == 0 && retryable) {
+                        kotlinx.coroutines.delay(1500)
+                    } else {
+                        throw e
+                    }
+                }
+            }
+            if (lastError != null) throw lastError!!
 
             if (fetchedChapters.isNotEmpty()) {
                 val newChapters = syncChaptersWithSource(fetchedChapters, manga.manga, source)
@@ -458,11 +500,47 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         } catch (e: Exception) {
             if (e !is CancellationException) {
                 failedUpdates[manga.manga] = e.message
+                sourceFailureCounts[manga.manga.source] = (sourceFailureCounts[manga.manga.source] ?: 0) + 1
+                handleDeadManga(manga, source, e)
                 Logger.e { "Failed updating: ${manga.manga.title}: $e" }
             }
             return@coroutineScope false
         }
     }
+
+    private suspend fun handleDeadManga(
+        manga: LibraryManga,
+        source: CatalogueSource,
+        error: Throwable,
+    ) {
+        val message = error.message.orEmpty()
+        val dead = message.contains("404") || message.contains("410") || message.contains("no_book", ignoreCase = true) || message.contains("no book", ignoreCase = true)
+        if (!dead) return
+        val id = manga.manga.id ?: return
+        val countKey = "dead_count_$id"
+        val count = removedMangaPrefs.getInt(countKey, 0) + 1
+        removedMangaPrefs.edit().putInt(countKey, count).apply()
+        if (count < 2) return
+        // Try one same-source relink before marking as removed.
+        val normalizedTitle = normalizeTitle(manga.manga.title)
+        val results = try {
+            source.getSearchManga(1, manga.manga.title, FilterList()).mangas
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val matches = results.filter { normalizeTitle(it.title) == normalizedTitle }
+        if (matches.size == 1) {
+            manga.manga.url = matches.first().url
+            updateManga.await(manga.manga.toMangaUpdate())
+            removedMangaPrefs.edit().remove(countKey).apply()
+            Logger.i { "Relinked ${manga.manga.title} to ${matches.first().url}" }
+        } else {
+            markRemovedManga(id)
+        }
+    }
+
+    private fun normalizeTitle(title: String): String =
+        title.lowercase().replace(Regex("[^\\p{Alnum}꞉]"), "")
 
     private fun downloadChapters(manga: Manga, chapters: List<Chapter>) {
         // We don't want to start downloading while the library is updating, because websites

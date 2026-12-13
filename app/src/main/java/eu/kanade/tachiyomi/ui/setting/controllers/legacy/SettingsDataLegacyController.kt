@@ -124,9 +124,6 @@ class SettingsDataLegacyController : SettingsLegacyController() {
                 }
 
                 if (!BackupRestoreJob.isRunning(context)) {
-                    (activity as? AppCompatActivity)?.lifecycleScope?.launchIO {
-                        extensionManager.getExtensionUpdates(true)
-                    }
                     val intent = Intent(Intent.ACTION_GET_CONTENT)
                     intent.addCategory(Intent.CATEGORY_OPENABLE)
                     storageManager.getBackupsDirectory()?.let {

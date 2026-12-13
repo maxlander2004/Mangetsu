@@ -12,7 +12,6 @@ import android.os.Environment
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import co.touchlab.kermit.Logger
-import eu.kanade.tachiyomi.extension.ExtensionInstallerJob
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.installer.ShizukuInstaller
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -400,7 +399,6 @@ internal class ExtensionInstaller(private val context: Context) {
         if (downloadId != null) {
             downloadManager.remove(downloadId)
         }
-        ExtensionInstallerJob.removeActiveInstall(pkgName)
         if (activeDownloads.isEmpty()) {
             downloadReceiver.unregister()
         }

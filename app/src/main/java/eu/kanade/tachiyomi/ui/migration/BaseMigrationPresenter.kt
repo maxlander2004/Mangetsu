@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.ui.migration
 import eu.kanade.tachiyomi.data.preference.PreferenceValues
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.domain.manga.models.Manga
-import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceManager
@@ -31,7 +30,6 @@ abstract class BaseMigrationPresenter<T : BaseMigrationInterface>(
 
     var mangaItems = hashMapOf<Long, List<MangaItem>>()
         protected set
-    protected val extensionManager: ExtensionManager by injectLazy()
 
     fun refreshMigrations() {
         presenterScope.launch {
@@ -56,9 +54,7 @@ abstract class BaseMigrationPresenter<T : BaseMigrationInterface>(
         val header = SelectionHeader()
         val sourceGroup = library.groupBy { it.source }
         val sortOrder = PreferenceValues.MigrationSourceOrder.fromPreference(preferences)
-        val extensions = extensionManager.installedExtensionsFlow.value
-        val obsoleteSources =
-            extensions.filter { it.isObsolete }.map { it.sources }.flatten().map { it.id }
+        val obsoleteSources = emptyList<Long>()
 
         return sourceGroup
             .mapNotNull { if (it.key != LocalSource.ID) sourceManager.getOrStub(it.key) to it.value.size else null }

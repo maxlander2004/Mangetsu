@@ -1,13 +1,21 @@
 package eu.kanade.tachiyomi.source.kotatsu
 
+import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
+import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.CatalogueSource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import co.touchlab.kermit.Logger
 import okhttp3.Headers
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.koitharu.kotatsu.parsers.MangaParser
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
@@ -31,11 +39,15 @@ class KotatsuCatalogueSource(
     override val id: Long = generateId(parser.source.title, parser.source.locale),
 ) : HttpSource() {
 
-    private val pageMangaMap = mutableMapOf<String, org.koitharu.kotatsu.parsers.model.MangaPage>()
+    private val pageMangaMap = object : LinkedHashMap<String, org.koitharu.kotatsu.parsers.model.MangaPage>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, org.koitharu.kotatsu.parsers.model.MangaPage>?): Boolean = size > 128
+    }
 
     // Kotatsu chapter ids keyed by manga url then chapter url, so a long series keeps
     // the ids of its oldest chapters and bulk restores do not evict each other.
     private val chapterIdMaps = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>>()
+
+    private val publicUrlStore by lazy { KotatsuPublicUrlStore(Injekt.get()) }
 
     /** Returns the Kotatsu chapter id stored for [url] across all manga, if known. */
     fun kotatsuChapterId(url: String): Long? {
@@ -64,6 +76,12 @@ class KotatsuCatalogueSource(
 
     override val headers: Headers by lazy { parser.getRequestHeaders() }
 
+    override val client: OkHttpClient by lazy {
+        network.client.newBuilder()
+            .addInterceptor(parser as okhttp3.Interceptor)
+            .build()
+    }
+
     override val baseUrl: String
         get() = run {
             val domain = parser.domain.trim()
@@ -76,49 +94,81 @@ class KotatsuCatalogueSource(
 
     override suspend fun getPopularManga(page: Int): MangasPage {
         val offset = (page - 1) * PAGE_SIZE
-        val list = parser.getList(offset, SortOrder.POPULARITY, MangaListFilter.EMPTY)
-        return MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+        return try {
+            val list = parser.getList(offset, SortOrder.POPULARITY, MangaListFilter.EMPTY)
+            MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+        } catch (e: Throwable) {
+            Logger.e(e) { "Kotatsu source=$name method=getList url=$baseUrl" }
+            throw Exception(e.toReadableMessage(), e)
+        }
     }
 
     override suspend fun getLatestUpdates(page: Int): MangasPage {
         val offset = (page - 1) * PAGE_SIZE
-        val list = parser.getList(offset, SortOrder.NEWEST, MangaListFilter.EMPTY)
-        return MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+        return try {
+            val list = parser.getList(offset, SortOrder.NEWEST, MangaListFilter.EMPTY)
+            MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+        } catch (e: Throwable) {
+            Logger.e(e) { "Kotatsu source=$name method=getList url=$baseUrl" }
+            throw Exception(e.toReadableMessage(), e)
+        }
     }
 
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
         val offset = (page - 1) * PAGE_SIZE
         val filter = MangaListFilter(query = query.takeIf { it.isNotBlank() })
         val order = if (query.isBlank()) SortOrder.POPULARITY else SortOrder.RELEVANCE
-        val list = parser.getList(offset, order, filter)
-        return MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+        return try {
+            val list = parser.getList(offset, order, filter)
+            MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+        } catch (e: Throwable) {
+            Logger.e(e) { "Kotatsu source=$name method=getList url=$baseUrl" }
+            throw Exception(e.toReadableMessage(), e)
+        }
     }
 
     override suspend fun getMangaDetails(manga: SManga): SManga {
-        val parsed = fetchDetailsWithFallback(manga)
-        return toSManga(parsed).apply { initialized = true }
+        return try {
+            val parsed = fetchDetailsWithFallback(manga)
+            toSManga(parsed).apply { initialized = true }
+        } catch (e: Throwable) {
+            Logger.e(e) { "Kotatsu source=$name method=getDetails url=${manga.url}" }
+            val readable = if (name.contains("MangaDex", ignoreCase = true) &&
+                (e.message.orEmpty().trimStart().startsWith("<") || e.message.orEmpty().contains("<!doctype", ignoreCase = true))
+            ) {
+                "MangaDex could not be reached from your network"
+            } else {
+                e.toReadableMessage()
+            }
+            throw Exception(readable, e)
+        }
     }
 
     override suspend fun getChapterList(manga: SManga): List<SChapter> {
-        val parsed = fetchDetailsWithFallback(manga)
-        val parsedChapters = parsed.chapters.orEmpty()
-        val idMap = chapterIdMaps.getOrPut(manga.url) { java.util.concurrent.ConcurrentHashMap() }
-        parsedChapters.forEach { idMap[it.url] = it.id }
-        co.touchlab.kermit.Logger.d { "Kotatsu chapter ids (first 5): ${idMap.entries.take(5)}" }
-        val chapters = parsedChapters.map(::toSChapter)
-        // Yokai expects the newest chapter first (source_order 0 = newest). Kotatsu
-        // parsers may return either order, so normalise to newest-first by upload
-        // date, then by chapter number. When neither is available, parsers usually
-        // return oldest-first, so reverse to avoid an inverted source_order.
-        val hasDates = chapters.any { it.date_upload > 0L }
-        val hasNumbers = chapters.any { it.chapter_number > 0f }
-        return if (!hasDates && !hasNumbers) {
-            chapters.reversed()
-        } else {
-            chapters.sortedWith(
-                compareByDescending<SChapter> { it.date_upload }
-                    .thenByDescending { it.chapter_number },
-            )
+        return try {
+            val parsed = fetchDetailsWithFallback(manga)
+            val parsedChapters = parsed.chapters.orEmpty()
+            val idMap = chapterIdMaps.getOrPut(manga.url) { java.util.concurrent.ConcurrentHashMap() }
+            parsedChapters.forEach { idMap[it.url] = it.id }
+            co.touchlab.kermit.Logger.d { "Kotatsu chapter ids (first 5): ${idMap.entries.take(5)}" }
+            val chapters = parsedChapters.map(::toSChapter)
+            // Yokai expects the newest chapter first (source_order 0 = newest). Kotatsu
+            // parsers may return either order, so normalise to newest-first by upload
+            // date, then by chapter number. When neither is available, parsers usually
+            // return oldest-first, so reverse to avoid an inverted source_order.
+            val hasDates = chapters.any { it.date_upload > 0L }
+            val hasNumbers = chapters.any { it.chapter_number > 0f }
+            if (!hasDates && !hasNumbers) {
+                chapters.reversed()
+            } else {
+                chapters.sortedWith(
+                    compareByDescending<SChapter> { it.date_upload }
+                        .thenByDescending { it.chapter_number },
+                )
+            }
+        } catch (e: Throwable) {
+            Logger.e(e) { "Kotatsu source=$name method=getChapterList url=${manga.url}" }
+            throw Exception(e.toReadableMessage(), e)
         }
     }
 
@@ -139,9 +189,15 @@ class KotatsuCatalogueSource(
             if (resolved != null) {
                 manga.url = resolved.url.trim()
                 manga.thumbnail_url = resolved.coverUrl ?: resolved.largeCoverUrl ?: manga.thumbnail_url
-                parser.getDetails(resolved)
+                try {
+                    parser.getDetails(resolved)
+                } catch (e2: Throwable) {
+                    Logger.e(e2) { "Kotatsu source=$name method=getDetails url=${resolved.url}" }
+                    throw Exception(e2.toReadableMessage(), e2)
+                }
             } else {
-                throw e
+                Logger.e(e) { "Kotatsu source=$name method=getDetails url=${manga.url}" }
+                throw Exception(e.toReadableMessage(), e)
             }
         }
     }
@@ -160,23 +216,69 @@ class KotatsuCatalogueSource(
     }
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
-        val kotatsuChapter = toMangaChapter(chapter)
-        val pages = parser.getPages(kotatsuChapter)
-        pages.forEach { pageMangaMap[it.url] = it }
-        // Resolve image URLs lazily via getImageUrl instead of calling getPageUrl for
-        // every page up front, which previously meant N network calls before reading.
-        return pages.mapIndexed { index, page ->
-            Page(
-                index = index,
-                url = page.url,
-                imageUrl = null,
-            )
+        return try {
+            val kotatsuChapter = toMangaChapter(chapter)
+            val pages = parser.getPages(kotatsuChapter)
+            pages.forEach { pageMangaMap[it.url] = it }
+            // Resolve image URLs lazily via getImageUrl instead of calling getPageUrl for
+            // every page up front, which previously meant N network calls before reading.
+            pages.mapIndexed { index, page ->
+                Page(
+                    index = index,
+                    url = page.url,
+                    imageUrl = null,
+                )
+            }
+        } catch (e: Throwable) {
+            Logger.e(e) { "Kotatsu source=$name method=getPages url=${chapter.url}" }
+            throw Exception(e.toReadableMessage(), e)
         }
     }
 
     override suspend fun getImageUrl(page: Page): String {
         val mangaPage = pageMangaMap[page.url]
-        return if (mangaPage != null) parser.getPageUrl(mangaPage) else page.imageUrl ?: page.url
+            ?: org.koitharu.kotatsu.parsers.model.MangaPage(
+                id = page.url.hashCode().toLong(),
+                url = page.url,
+                preview = null,
+                source = parser.source,
+            )
+        return try {
+            parser.getPageUrl(mangaPage)
+        } catch (e: Throwable) {
+            Logger.e(e) { "Kotatsu source=$name method=getPageUrl url=${page.url}" }
+            page.imageUrl ?: page.url
+        }
+    }
+
+    override fun imageRequest(page: Page): Request {
+        val url = page.imageUrl ?: page.url
+        val imageHost = try { java.net.URL(url).host } catch (e: Exception) { null }
+        val baseUrlHost = try { java.net.URL(baseUrl).host } catch (e: Exception) { null }
+        val referer = if (imageHost != null && imageHost != baseUrlHost) {
+            "https://$imageHost/"
+        } else {
+            "$baseUrl/"
+        }
+        val builder = parser.getRequestHeaders().newBuilder()
+        builder.set("Referer", referer)
+        if (builder["User-Agent"].isNullOrBlank()) {
+            builder.set("User-Agent", network.defaultUserAgent)
+        }
+        return GET(url, builder.build())
+    }
+
+    override suspend fun getImage(page: Page): okhttp3.Response {
+        val request = imageRequest(page)
+        Logger.d { "Kotatsu image request: ${request.url} headers=${request.headers}" }
+        val response = client.newCachelessCallWithProgress(request, page).awaitSuccess()
+        if (response.body?.contentType()?.let { it.type == "image" } != true) {
+            val snippet = runCatching { response.peekBody(200).string() }.getOrDefault("")
+            Logger.e { "Kotatsu image non-image: source=$name code=${response.code} url=${request.url} body=${snippet.take(200)}" }
+        } else {
+            Logger.d { "Kotatsu image response: code=${response.code} url=${request.url}" }
+        }
+        return response
     }
 
     override suspend fun getMangaUpdate(
@@ -193,6 +295,7 @@ class KotatsuCatalogueSource(
     // ---------- mapping ----------
 
     private fun toSManga(manga: Manga): SManga = SManga.create().apply {
+        publicUrlStore.put(this@KotatsuCatalogueSource.id, manga.url, manga.publicUrl)
         url = manga.url
         title = manga.title
         author = manga.authors.joinToString(", ").takeIf { it.isNotBlank() }
@@ -211,15 +314,43 @@ class KotatsuCatalogueSource(
         initialized = manga.chapters != null
     }
 
-    private fun toManga(manga: SManga): Manga {
+    private suspend fun resolvePublicUrl(manga: SManga): String {
+        publicUrlStore.get(this@KotatsuCatalogueSource.id, manga.url)?.let { return it }
+        val url = manga.url.trim()
+        if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+            publicUrlStore.put(this@KotatsuCatalogueSource.id, url, url)
+            return url
+        }
+        if (url.startsWith("/")) {
+            val absolute = "https://${parser.domain.trimEnd('/')}$url"
+            publicUrlStore.put(this@KotatsuCatalogueSource.id, url, absolute)
+            return absolute
+        }
+        // Bare id (Webtoons): search the same source by title before failing.
+        val found = findMangaByTitle(manga.title)
+        if (found != null && found.publicUrl.isNotBlank()) {
+            publicUrlStore.put(this@KotatsuCatalogueSource.id, url, found.publicUrl)
+            publicUrlStore.put(this@KotatsuCatalogueSource.id, found.url, found.publicUrl)
+            return found.publicUrl
+        }
+        if (url.all { it.isDigit() }) {
+            throw IllegalStateException("Missing public URL for ${manga.title}")
+        }
+        val absolute = "https://${parser.domain.trimEnd('/')}/$url"
+        publicUrlStore.put(this@KotatsuCatalogueSource.id, url, absolute)
+        return absolute
+    }
+
+    private suspend fun toManga(manga: SManga): Manga {
         // Reconstruct a minimal Manga for parser calls. The parser identifies
         // manga by url + source, so title/id are filled with placeholders.
+        val resolvedPublicUrl = resolvePublicUrl(manga)
         return Manga(
             id = 0L,
             title = manga.title,
             altTitles = emptySet<String>(),
             url = manga.url,
-            publicUrl = manga.url,
+            publicUrl = resolvedPublicUrl,
             rating = 0f,
             contentRating = null,
             coverUrl = manga.thumbnail_url,
@@ -255,7 +386,7 @@ class KotatsuCatalogueSource(
 
     private fun toMangaChapter(chapter: SChapter): MangaChapter {
         return MangaChapter(
-            id = 0L,
+            id = kotatsuChapterId(chapter.url) ?: 0L,
             title = chapter.name,
             number = chapter.chapter_number,
             volume = 0,

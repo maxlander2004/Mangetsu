@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.source
 
 import android.content.Context
-import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -25,7 +24,6 @@ import yokai.util.lang.getString
 
 class SourceManager(
     private val context: Context,
-    private val extensionManager: ExtensionManager,
 ) {
 
     private val kotatsuPrefs = eu.kanade.tachiyomi.source.kotatsu.KotatsuSourcePreferences(context)
@@ -60,19 +58,18 @@ class SourceManager(
 
     init {
         scope.launch {
-            extensionManager.installedExtensionsFlow
-                .collectLatest { extensions ->
-                    val mutableMap = ConcurrentHashMap<Long, Source>(mapOf(LocalSource.ID to LocalSource(context)))
-                    extensions.forEach { extension ->
-                        extension.sources.forEach {
-                            mutableMap[it.id] = it
-                            //delegatedSources[it.id]?.delegatedHttpSource?.delegate = it as? HttpSource
-                            //registerStubSource(it)
-                        }
-                    }
-                    // Embed Kotatsu parsers as built-in sources. Only enabled sources are
-                    // kept so the user's enable/disable choice is honoured.
-                    runCatching {
+            val extensions = emptyList<eu.kanade.tachiyomi.extension.model.Extension.Installed>()
+            val mutableMap = ConcurrentHashMap<Long, Source>(mapOf(LocalSource.ID to LocalSource(context)))
+            extensions.forEach { extension ->
+                extension.sources.forEach {
+                    mutableMap[it.id] = it
+                    //delegatedSources[it.id]?.delegatedHttpSource?.delegate = it as? HttpSource
+                    //registerStubSource(it)
+                }
+            }
+            // Embed Kotatsu parsers as built-in sources. Only enabled sources are
+            // kept so the user's enable/disable choice is honoured.
+            runCatching {
                         val allSources = allKotatsuSources()
                         // On first launch enable only a small, sensible set: sources matching the
                         // device language plus English, capped to 12. Users can add more later.
@@ -88,8 +85,8 @@ class SourceManager(
                             .forEach { mutableMap[it.id] = it }
                     }
                     sourcesMapFlow.value = mutableMap
-                }
         }
+    }
 
 //        scope.launch {
 //            sourceRepository.subscribeAll()
@@ -100,7 +97,6 @@ class SourceManager(
 //                    }
 //                }
 //        }
-    }
 
     fun get(sourceKey: Long): Source? {
         return sourcesMapFlow.value[sourceKey]
@@ -243,7 +239,7 @@ class SourceManager(
     inner class StubSource(override val id: Long) : Source {
 
         override val name: String
-            get() = extensionManager.getStubSource(id)?.name ?: stubSourceNames[id] ?: id.toString()
+            get() = stubSourceNames[id] ?: id.toString()
 
         override val supportsLatest: Boolean
             get() = false
@@ -282,7 +278,7 @@ class SourceManager(
             return SourceNotFoundException(
                 context.getString(
                     MR.strings.source_not_installed_,
-                    extensionManager.getStubSource(id)?.name ?: id.toString(),
+                    stubSourceNames[id] ?: id.toString(),
                 ),
                 id,
             )

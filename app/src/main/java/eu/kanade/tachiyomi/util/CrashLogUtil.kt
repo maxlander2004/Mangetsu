@@ -7,7 +7,6 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
-import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.notificationBuilder
@@ -31,7 +30,6 @@ class CrashLogUtil(private val context: Context) {
         try {
             val file = context.createFileInCacheDir("yokai_crash_logs.txt")
             file.appendText(getDebugInfo() + "\n\n")
-            file.appendText(getExtensionsInfo() + "\n\n")
             exception?.let { file.appendText("$it\n\n") }
 
             Runtime.getRuntime().exec("logcat *:E -d -f ${file.absolutePath}")
@@ -55,31 +53,6 @@ class CrashLogUtil(private val context: Context) {
         """.trimIndent()
     }
 
-    private fun getExtensionsInfo(): String {
-        val extensionManager: ExtensionManager = Injekt.get()
-        val installedExtensions = extensionManager.installedExtensionsFlow.value
-        val availableExtensions = extensionManager.availableExtensionsFlow.value
-
-        val extensionInfoList = mutableListOf<String>()
-
-        for (installedExtension in installedExtensions) {
-            val availableExtension = availableExtensions.find { it.pkgName == installedExtension.pkgName }
-
-            val hasUpdate = (availableExtension?.versionCode ?: 0) > installedExtension.versionCode
-            if (hasUpdate || installedExtension.isObsolete) {
-                val extensionInfo =
-                    "Extension Name: ${installedExtension.name}\n" +
-                        "Installed Version: ${installedExtension.versionName}\n" +
-                        "Available Version: ${availableExtension?.versionName ?: "N/A"}\n" +
-                        "Obsolete: ${installedExtension.isObsolete}\n"
-                extensionInfoList.add(extensionInfo)
-            }
-        }
-        if (extensionInfoList.isNotEmpty()) {
-            extensionInfoList.add(0, "Extensions that are outdated or obsolete")
-        }
-        return extensionInfoList.joinToString("\n")
-    }
 
     private fun showNotification(uri: Uri) {
         context.notificationManager.cancel(Notifications.ID_CRASH_LOGS)

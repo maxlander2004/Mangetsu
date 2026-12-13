@@ -14,7 +14,6 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
-import eu.kanade.tachiyomi.extension.ExtensionUpdateJob
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.tryToSetForeground
@@ -72,7 +71,6 @@ class DownloadJob(val context: Context, workerParams: WorkerParameters) : Corout
             Result.success()
         } finally {
             if (runExtJobAfter) {
-                ExtensionUpdateJob.runJobAgain(applicationContext, NetworkType.CONNECTED)
             }
         }
     }

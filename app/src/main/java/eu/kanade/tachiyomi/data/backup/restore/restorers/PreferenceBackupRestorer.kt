@@ -15,7 +15,6 @@ import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.preference.PreferenceKeys
-import eu.kanade.tachiyomi.extension.ExtensionUpdateJob
 import eu.kanade.tachiyomi.source.sourcePreferences
 import eu.kanade.tachiyomi.ui.library.LibrarySort
 import uy.kohesive.injekt.Injekt
@@ -30,7 +29,6 @@ class PreferenceBackupRestorer(
     fun restoreAppPreferences(preferences: List<BackupPreference>, onComplete: () -> Unit) {
         restorePreferences(preferences, preferenceStore)
 
-        ExtensionUpdateJob.setupTask(context)
         LibraryUpdateJob.setupTask(context)
         BackupCreatorJob.setupTask(context)
 

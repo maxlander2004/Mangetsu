@@ -15,7 +15,6 @@ import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.data.updater.AppDownloadInstallJob
 import eu.kanade.tachiyomi.domain.manga.models.Manga
-import eu.kanade.tachiyomi.extension.ExtensionInstallerJob
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.source.SourceManager
@@ -73,8 +72,6 @@ class NotificationReceiver : BroadcastReceiver() {
             )
             // Cancel library update and dismiss notification
             ACTION_CANCEL_LIBRARY_UPDATE -> cancelLibraryUpdate(context)
-            ACTION_CANCEL_EXTENSION_UPDATE -> cancelExtensionUpdate(context)
-            ACTION_START_EXTENSION_INSTALL -> startExtensionUpdater(context, intent)
             ACTION_CANCEL_UPDATE_DOWNLOAD -> cancelDownloadUpdate(context)
             ACTION_START_APP_UPDATE -> startAppUpdate(context, intent)
             ACTION_CANCEL_RESTORE -> cancelRestoreUpdate(context)
@@ -190,20 +187,6 @@ class NotificationReceiver : BroadcastReceiver() {
      *
      * @param context context of application
      */
-    private fun cancelExtensionUpdate(context: Context) {
-        dismissNotification(context, Notifications.ID_EXTENSION_PROGRESS)
-        ExtensionInstallerJob.stop(context)
-    }
-
-    private fun startExtensionUpdater(context: Context, intent: Intent) {
-        val extensions = IntentCompat.getParcelableArrayListExtra(
-            intent,
-            ExtensionInstallerJob.KEY_EXTENSION,
-            ExtensionManager.ExtensionInfo::class.java,
-        ) as? ArrayList<ExtensionManager.ExtensionInfo> ?: return
-        ExtensionInstallerJob.startJob(context, extensions, 1)
-    }
-
     /**
      * Method called when user wants to mark as read
      *
@@ -580,20 +563,6 @@ class NotificationReceiver : BroadcastReceiver() {
                 action = ACTION_CANCEL_EXTENSION_UPDATE
             }
             return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        }
-
-        internal fun startExtensionUpdatePendingJob(context: Context, extensions: List<Extension.Available>): PendingIntent {
-            val intent = Intent(context, NotificationReceiver::class.java).apply {
-                val info = extensions.map(ExtensionManager::ExtensionInfo)
-                action = ACTION_START_EXTENSION_INSTALL
-                putParcelableArrayListExtra(ExtensionInstallerJob.KEY_EXTENSION, ArrayList(info))
-            }
-            return PendingIntent.getBroadcast(
-                context,
-                0,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
         }
 
         internal fun startAppUpdatePendingJob(context: Context, url: String, notifyOnInstall: Boolean = false): PendingIntent {

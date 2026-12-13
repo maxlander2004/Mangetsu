@@ -78,7 +78,6 @@ import eu.kanade.tachiyomi.data.updater.AppUpdateNotifier
 import eu.kanade.tachiyomi.data.updater.AppUpdateResult
 import eu.kanade.tachiyomi.data.updater.RELEASE_URL
 import eu.kanade.tachiyomi.databinding.MainActivityBinding
-import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.MaterialMenuSheet
 import eu.kanade.tachiyomi.ui.base.SmallToolbarInterface
@@ -168,7 +167,6 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
     private var animationSet: AnimatorSet? = null
     private val downloadManager: DownloadManager by injectLazy()
     private val mangaShortcutManager: MangaShortcutManager by injectLazy()
-    private val extensionManager: ExtensionManager by injectLazy()
 
     private val getRecents: GetRecents by injectLazy()
 
@@ -711,10 +709,6 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
 
         splashScreen?.configure()
 
-        lifecycleScope.launchIO {
-            extensionManager.getExtensionUpdates(true)
-        }
-
         preferences.extensionUpdatesCount()
             .changesIn(lifecycleScope) {
                 setExtensionsBadge()
@@ -948,9 +942,6 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
     override fun onResume() {
         super.onResume()
         checkForAppUpdates()
-        lifecycleScope.launchIO {
-            extensionManager.getExtensionUpdates(false)
-        }
         setExtensionsBadge()
         showDLQueueTutorial()
         reEnableBackPressedCallBack()

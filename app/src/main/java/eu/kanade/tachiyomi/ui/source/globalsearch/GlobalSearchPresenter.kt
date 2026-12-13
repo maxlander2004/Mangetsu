@@ -6,7 +6,6 @@ import eu.kanade.tachiyomi.data.database.models.removeCover
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.domain.manga.models.Manga
-import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceManager
@@ -67,7 +66,6 @@ open class GlobalSearchPresenter(
 
     private var fetchImageJob: Job? = null
 
-    private val extensionManager: ExtensionManager by injectLazy()
 
     private var extensionFilter: String? = null
 
@@ -119,19 +117,7 @@ open class GlobalSearchPresenter(
             return enabledSources
         }
 
-        val languages = preferences.enabledLanguages().get()
-        val filterSources = extensionManager.installedExtensionsFlow.value
-            .filter { it.pkgName == filter }
-            .flatMap { it.sources }
-            .filterIsInstance<CatalogueSource>()
-
-        val result = filterSources.filter { it in enabledSources }
-
-        if (result.isEmpty()) {
-            return enabledSources
-        }
-
-        return result
+        return enabledSources
     }
 
     /**
