@@ -85,7 +85,14 @@ class KotatsuCatalogueSource(
 
     override suspend fun getChapterList(manga: SManga): List<SChapter> {
         val parsed = fetchDetailsWithFallback(manga)
-        return parsed.chapters.orEmpty().map(::toSChapter)
+        val chapters = parsed.chapters.orEmpty().map(::toSChapter)
+        // Yokai expects the newest chapter first (source_order 0 = newest). Kotatsu
+        // parsers may return either order, so normalise to newest-first by upload
+        // date, then by chapter number.
+        return chapters.sortedWith(
+            compareByDescending<SChapter> { it.date_upload }
+                .thenByDescending { it.chapter_number },
+        )
     }
 
     /**

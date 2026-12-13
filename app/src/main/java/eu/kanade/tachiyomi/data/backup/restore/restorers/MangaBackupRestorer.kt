@@ -107,8 +107,9 @@ class MangaBackupRestorer(
                     val dbChapters = getChapter.awaitAll(manga, true)
                     if (dbChapters.isNotEmpty()) {
                         var anchorChapter: Chapter? = null
-                        anchor.kotatsuLastReadAnchorUrl?.let { u ->
-                            anchorChapter = dbChapters.firstOrNull { it.url == u }
+                        // Number match is the most reliable handle across the two chapter lists.
+                        if (anchorChapter == null && anchor.kotatsuLastReadAnchorNumber > 0f) {
+                            anchorChapter = dbChapters.firstOrNull { it.chapter_number == anchor.kotatsuLastReadAnchorNumber }
                         }
                         if (anchorChapter == null) {
                             val target = normalizeChapterName(anchor.kotatsuLastReadAnchorName, manga.title)
@@ -116,12 +117,14 @@ class MangaBackupRestorer(
                                 anchorChapter = dbChapters.firstOrNull { normalizeChapterName(it.name, manga.title) == target }
                             }
                         }
-                        if (anchorChapter == null && anchor.kotatsuLastReadAnchorNumber > 0f) {
-                            anchorChapter = dbChapters.firstOrNull { it.chapter_number == anchor.kotatsuLastReadAnchorNumber }
-                        }
                         if (anchorChapter == null && anchor.kotatsuLastReadAnchorPositionFromOldest >= 0) {
                             val oldestFirst = dbChapters.sortedByDescending { it.source_order }
                             anchorChapter = oldestFirst.getOrNull(anchor.kotatsuLastReadAnchorPositionFromOldest)
+                        }
+                        if (anchorChapter == null) {
+                            anchor.kotatsuLastReadAnchorUrl?.let { u ->
+                                anchorChapter = dbChapters.firstOrNull { it.url == u }
+                            }
                         }
                         if (anchorChapter != null) {
                             val anchorOrder = anchorChapter.source_order
