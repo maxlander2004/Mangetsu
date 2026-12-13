@@ -80,7 +80,7 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
     val presenter = ExtensionBottomPresenter()
     var currentSourceTitle: String? = null
 
-    private var extensions: List<ExtensionItem> = emptyList()
+    private var extensions: List<IFlexible<*>> = emptyList()
     var canExpand = false
     private lateinit var binding: ExtensionsBottomSheetBinding
 
@@ -103,6 +103,9 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
         // Initialize adapter, scroll listener and recycler views
         presenter.attachView(this)
         extAdapter = ExtensionAdapter(this)
+        extAdapter?.kotatsuToggleListener = { item, enabled ->
+            presenter.setKotatsuSourceEnabled(item.sourceId, enabled)
+        }
         extAdapter?.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
         if (migAdapter == null) {
             migAdapter = SourceAdapter(this)
@@ -280,6 +283,11 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
     override fun onItemClick(view: View?, position: Int): Boolean {
         when (binding.tabs.selectedTabPosition) {
             0 -> {
+                (extAdapter?.getItem(position) as? KotatsuSourceItem)?.let { item ->
+                    // A tap on the row does the same as the switch.
+                    presenter.setKotatsuSourceEnabled(item.sourceId, !item.enabled)
+                    return false
+                }
                 val extension =
                     (extAdapter?.getItem(position) as? ExtensionItem)?.extension ?: return false
                 if (extension is Extension.Installed) {
@@ -345,7 +353,7 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
             }.show()
     }
 
-    fun setExtensions(extensions: List<ExtensionItem>, updateController: Boolean = true) {
+    fun setExtensions(extensions: List<IFlexible<*>>, updateController: Boolean = true) {
         this.extensions = extensions
         if (updateController) {
             controller.presenter.updateSources()
@@ -378,17 +386,38 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
     }
 
     fun drawExtensions() {
-        if (controller.extQuery.isNotBlank()) {
+        val query = controller.extQuery
+        if (query.isBlank()) {
+            extAdapter?.updateDataSet(extensions)
+        } else {
+            val matched = extensions.filter { item ->
+                when (item) {
+                    is ExtensionItem -> item.extension.name.contains(query, ignoreCase = true)
+                    is KotatsuSourceItem -> item.name.contains(query, ignoreCase = true)
+                    else -> false
+                }
+            }
+            // Keep the group header of each visible row so sections still render.
+            val visibleHeaders = matched.mapNotNull {
+                when (it) {
+                    is ExtensionItem -> it.header
+                    is KotatsuSourceItem -> it.header
+                    else -> null
+                }
+            }.toSet()
             extAdapter?.updateDataSet(
-                extensions.filter {
-                    it.extension.name.contains(controller.extQuery, ignoreCase = true)
+                extensions.filter { item ->
+                    (item is ExtensionGroupItem && item in visibleHeaders) || item in matched
                 },
             )
-        } else {
-            extAdapter?.updateDataSet(extensions)
         }
         updateExtTitle()
         updateExtUpdateAllButton()
+    }
+
+    /** The user toggled a built-in source, so the Browse list must follow. */
+    fun onKotatsuSourceToggled() {
+        controller.presenter.updateSources()
     }
 
     fun canStillGoBack(): Boolean {

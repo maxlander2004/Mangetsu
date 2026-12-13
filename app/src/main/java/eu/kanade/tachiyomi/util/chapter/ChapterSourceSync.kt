@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.util.chapter
 
 import eu.kanade.tachiyomi.data.database.models.Chapter
+import eu.kanade.tachiyomi.data.database.models.History
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.Source
@@ -225,6 +226,19 @@ suspend fun syncChaptersWithSource(
         chapter
     }
 
+    // Keep history across chapter replacement. When a fetched list no longer has the
+    // old chapter URLs (typical after a Kotatsu restore), the old chapters are deleted
+    // and the foreign key cascade removes their history. Copy that history onto the
+    // replacement chapter with the same number before it is lost.
+    val deletedChapterIds = toDelete.mapNotNull { it.id }
+    val historyRows = handler.awaitList {
+        historyQueries.getByMangaId(manga.id!!, History::mapper)
+    }
+    val historyByDeletedChapterId = historyRows
+        .filter { it.chapter_id in deletedChapterIds }
+        .associateBy { it.chapter_id }
+    val chaptersWithHistory = historyRows.map { it.chapter_id }.toSet()
+
     handler.await(inTransaction = true) {
         if (toDelete.isNotEmpty()) {
             val idsToDelete = toDelete.mapNotNull { it.id }
@@ -237,6 +251,25 @@ suspend fun syncChaptersWithSource(
 
         if (toChange.isNotEmpty()) {
             updateChapter.awaitAll(toChange)
+        }
+
+        if (historyByDeletedChapterId.isNotEmpty()) {
+            val newChaptersByNumber = updatedToAdd
+                .filter { it.id != null && it.chapter_number > 0f }
+                .groupBy { it.chapter_number }
+            historyByDeletedChapterId.forEach { (oldChapterId, history) ->
+                val oldChapter = toDelete.firstOrNull { it.id == oldChapterId } ?: return@forEach
+                val newChapter = if (oldChapter.chapter_number > 0f) {
+                    newChaptersByNumber[oldChapter.chapter_number]?.firstOrNull()
+                } else {
+                    null
+                } ?: updatedToAdd.firstOrNull {
+                    it.id != null && it.name.isNotBlank() && it.name == oldChapter.name
+                } ?: return@forEach
+                val newChapterId = newChapter.id ?: return@forEach
+                if (newChapterId in chaptersWithHistory) return@forEach
+                historyQueries.upsert(newChapterId, history.last_read, history.time_read)
+            }
         }
 
         // Fix order in source.

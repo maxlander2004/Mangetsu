@@ -28,9 +28,13 @@ class BackupFileValidator(
         }
 
         val sources = backup.backupSources.associate { it.sourceId to it.name }
+        // A source can be present under another id (an extension or an embedded Kotatsu
+        // parser), so match by name before calling it missing. Show the name from the
+        // backup; never show only a number.
         val missingSources = sources
-            .filter { sourceManager.get(it.key) == null }
-            .map { sourceManager.getOrStub(it.key).name }
+            .filter { (id, name) -> sourceManager.get(id) == null && sourceManager.findSourceByName(name) == null }
+            .map { (id, name) -> name.ifBlank { id.toString() } }
+            .distinct()
             .sorted()
 
         val trackers = backup.backupManga

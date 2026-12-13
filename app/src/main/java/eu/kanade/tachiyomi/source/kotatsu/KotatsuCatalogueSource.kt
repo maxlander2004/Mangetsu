@@ -14,6 +14,7 @@ import org.koitharu.kotatsu.parsers.model.MangaChapter
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import org.koitharu.kotatsu.parsers.model.MangaPage
 import org.koitharu.kotatsu.parsers.model.MangaState
+import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import org.koitharu.kotatsu.parsers.model.MangaTag
 import org.koitharu.kotatsu.parsers.model.SortOrder
 
@@ -31,6 +32,10 @@ class KotatsuCatalogueSource(
 ) : HttpSource() {
 
     private val pageMangaMap = mutableMapOf<String, org.koitharu.kotatsu.parsers.model.MangaPage>()
+
+    /** The Kotatsu source descriptor. Its name is what Kotatsu backups store. */
+    val kotatsuSource: ParserMangaSource
+        get() = parser.source
 
     override val name: String
         get() = parser.source.title

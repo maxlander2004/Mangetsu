@@ -137,6 +137,24 @@ class MangaBackupRestorer(
                             if (updates.isNotEmpty()) {
                                 updateChapter.awaitAll(updates)
                             }
+
+                            // Show the restored read progress in Recents. Some backups
+                            // carry read state but no history entry, and chapter sync can
+                            // drop the restored rows together with their history.
+                            val anchor = anchorChapter
+                            val existingHistory = handler.awaitOneOrNull {
+                                historyQueries.getByChapterUrl(anchor.url, History::mapper)
+                            }
+                            if (existingHistory == null) {
+                                val lastReadAt = history.firstOrNull { it.lastRead > 0 }?.lastRead
+                                    ?: anchor.date_upload.takeIf { it > 0 }
+                                    ?: System.currentTimeMillis()
+                                upsertHistory.awaitBulk(
+                                    listOf(
+                                        History.create(anchor).apply { last_read = lastReadAt },
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -179,12 +197,33 @@ class MangaBackupRestorer(
                     upsertHistory.awaitBulk(historyToUpsert)
                 }
             }
+
+            runCatching { ensureRestoredHistory(manga) }
         } catch (e: Exception) {
             onError(manga, e)
         }
 
         onComplete(manga)
         LibraryUpdateJob.updateMutableFlow.tryEmit(manga.id)
+    }
+
+    /**
+     * A restore can bring read chapters without any history entry, so Recents stays
+     * empty. Create one entry from the newest read chapter when the manga has none.
+     */
+    private suspend fun ensureRestoredHistory(manga: Manga) {
+        val mangaId = manga.id ?: return
+        val existing = handler.awaitList {
+            historyQueries.getByMangaId(mangaId, History::mapper)
+        }
+        if (existing.isNotEmpty()) return
+        val readChapter = getChapter.awaitAll(manga, true)
+            .filter { it.id != null && it.read }
+            .minByOrNull { it.source_order } ?: return
+        val lastReadAt = readChapter.date_upload.takeIf { it > 0 } ?: System.currentTimeMillis()
+        upsertHistory.awaitBulk(
+            listOf(History.create(readChapter).apply { last_read = lastReadAt }),
+        )
     }
 
     /**

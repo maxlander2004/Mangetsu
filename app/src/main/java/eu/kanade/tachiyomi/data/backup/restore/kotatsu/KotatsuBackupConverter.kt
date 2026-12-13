@@ -20,8 +20,9 @@ import uy.kohesive.injekt.api.get
  * Converts a Kotatsu / Kotatsu Redo `.bk.zip` backup into the model used by the restore pipeline,
  * so the existing restore flow handles the import.
  *
- * Entries whose source has no equivalent here are not imported; they are reported through
- * [Backup.unmatchedEntries] so the restore dialog can list them before anything is written.
+ * Entries whose source has no equivalent here are still imported, under a placeholder source id,
+ * so their title, read state and history are kept. They are listed as missing sources and can be
+ * migrated afterwards.
  */
 class KotatsuBackupConverter(
     private val sourceManager: SourceManager,
@@ -57,15 +58,21 @@ class KotatsuBackupConverter(
 
         val categoryOrders = categories.mapIndexed { position, category -> category.categoryId to position }.toMap()
 
-        val unmatched = mutableListOf<String>()
         val sources = linkedMapOf<Long, BackupSource>()
         val mangas = mutableListOf<BackupManga>()
 
+        // Match the Kotatsu source names in the backup to our embedded parsers first.
+        // The stored name ("LAGOONSCANS") differs from the parser title ("Lagoon Scans"),
+        // so a plain name compare drops most entries.
+        val kotatsuByName = mangaById.values
+            .map { it.source }
+            .distinct()
+            .mapNotNull { raw -> sourceManager.findKotatsuSource(raw)?.let { raw to it } }
+            .toMap()
+
         // Enable any Kotatsu parser referenced by this backup before resolving, so a
         // parser the user had disabled is available again for the imported manga.
-        mangaById.values.map { it.source }.distinct().forEach { sourceName ->
-            sourceManager.ensureKotatsuSourceEnabled(sourceName)
-        }
+        sourceManager.enableKotatsuSources(kotatsuByName.values.map { it.kotatsuSource.name })
         val resolver = KotatsuSourceResolver(
             installedSources = sourceManager.getCatalogueSources(),
             availableExtensions = runCatching { extensionManager?.availableExtensionsFlow?.value }
@@ -73,10 +80,22 @@ class KotatsuBackupConverter(
         )
 
         mangaById.values.forEach { manga ->
-            val candidate = resolver.resolve(manga)
-            if (candidate == null) {
-                unmatched.add("${manga.title} (${manga.source.ifBlank { "unknown source" }})")
-                return@forEach
+            val resolved = kotatsuByName[manga.source]?.let { source ->
+                KotatsuSourceResolver.Candidate(source.id, source.name, source.baseUrl)
+            } ?: resolver.resolve(manga)
+            // Keep the manga even when no parser matches, under a fixed placeholder id.
+            // It then lands in the library so the user can migrate it to a source they
+            // choose, instead of losing the title, read state and history.
+            val candidate = resolved ?: KotatsuSourceResolver.Candidate(
+                id = placeholderSourceId(manga.source),
+                name = manga.source.ifBlank { manga.title },
+                baseUrl = null,
+            )
+            if (resolved == null) {
+                // The entry is still imported, under a placeholder source, so it is not
+                // reported as "not imported". It appears in the missing-source list and
+                // can be migrated to a source the user picks.
+                sourceManager.registerStubSourceName(candidate.id, candidate.name)
             }
 
             sources.getOrPut(candidate.id) { BackupSource(name = candidate.name, sourceId = candidate.id) }
@@ -215,7 +234,7 @@ class KotatsuBackupConverter(
                 BackupCategory(name = category.title.ifBlank { "Category $position" }, order = position)
             },
             backupSources = sources.values.toList(),
-        ).also { it.unmatchedEntries = unmatched }
+        )
     }
 
     /** Reads the sections the import needs and leaves the rest (settings, covers, ...) in the zip. */
@@ -240,6 +259,14 @@ class KotatsuBackupConverter(
             Logger.e(e) { "Unable to read the Kotatsu '$name' section" }
             emptyList()
         }
+    }
+
+    /** A stable, negative source id for a Kotatsu source this build does not have. */
+    private fun placeholderSourceId(sourceName: String): Long {
+        val digest = java.security.MessageDigest.getInstance("MD5")
+            .digest("kotatsu-unmatched:${sourceName.lowercase()}".toByteArray())
+        val value = (0..7).fold(0L) { acc, i -> (acc shl 8) or (digest[i].toLong() and 0xff) }
+        return -((value and Long.MAX_VALUE) or 1L)
     }
 
     private fun statusOf(state: String?): Int = when (state?.uppercase()) {

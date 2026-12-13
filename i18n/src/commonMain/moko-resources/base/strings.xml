@@ -328,6 +328,7 @@
 
     <!-- Extensions -->
     <string name="extensions">Extensions</string>
+    <string name="built_in_sources">Built-in sources</string>
     <string name="extension_updates">Extension updates</string>
     <string name="extension_updates_pending">Extension updates pending</string>
     <string name="extension_info">Extension info</string>

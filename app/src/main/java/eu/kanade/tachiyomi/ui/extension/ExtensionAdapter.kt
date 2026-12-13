@@ -32,6 +32,9 @@ class ExtensionAdapter(val listener: OnButtonClickListener) :
      */
     val buttonClickListener: OnButtonClickListener = listener
 
+    /** Called when the user turns a built-in Kotatsu source on or off. */
+    var kotatsuToggleListener: ((KotatsuSourceItem, Boolean) -> Unit)? = null
+
     interface OnButtonClickListener {
         fun onButtonClick(position: Int)
         fun onCancelClick(position: Int)

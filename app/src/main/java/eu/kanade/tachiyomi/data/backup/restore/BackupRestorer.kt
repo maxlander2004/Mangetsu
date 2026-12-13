@@ -65,10 +65,8 @@ class BackupRestorer(
         sourceMapping = backup.backupSources.associate { it.sourceId to it.name }
 
         // Enable any Kotatsu parser referenced by this backup, even if the user had
-        // disabled it, so restored manga keep their original source.
-        sourceMapping.values.distinct().forEach { name ->
-            sourceManager.ensureKotatsuSourceEnabled(name)
-        }
+        // disabled it, so restored manga keep their original source. One rebuild for all.
+        sourceManager.enableKotatsuSources(sourceMapping.values)
 
         // Bridge Yokai/Tachiyomi source ids to Kotatsu parser sources when the original
         // source is not available locally, so imported manga can be read through Kotatsu.
@@ -80,9 +78,9 @@ class BackupRestorer(
         backup.backupManga.forEach { manga ->
             if (sourceManager.get(manga.source) == null) {
                 val name = sourceMapping[manga.source].orEmpty()
-                // Prefer an installed source with the same name (current source URL).
-                val installed = sourceManager.getCatalogueSources()
-                    .firstOrNull { it.name.equals(name, ignoreCase = true) }
+                // Prefer a source with the same name: an installed extension or an
+                // embedded Kotatsu parser, so a Tachiyomi manga keeps working here.
+                val installed = sourceManager.findSourceByName(name)
                 if (installed != null) {
                     manga.source = installed.id
                 } else {
@@ -95,6 +93,9 @@ class BackupRestorer(
                     )
                     if (candidate != null) {
                         manga.source = candidate.id
+                    } else if (name.isNotBlank()) {
+                        // Keep the name in the library instead of showing a bare number.
+                        sourceManager.registerStubSourceName(manga.source, name)
                     }
                 }
             }

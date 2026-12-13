@@ -45,6 +45,13 @@ class SourceManager(
 
     private val stubSourcesMap = ConcurrentHashMap<Long, StubSource>()
 
+    /** Names for restored sources this build does not have, so they do not show a number. */
+    private val stubSourceNames = ConcurrentHashMap<Long, String>()
+
+    fun registerStubSourceName(sourceId: Long, name: String) {
+        if (name.isNotBlank()) stubSourceNames[sourceId] = name
+    }
+
     val catalogueSources: Flow<List<CatalogueSource>> = sourcesMapFlow.map { it.values.filterIsInstance<CatalogueSource>() }
     val onlineSources: Flow<List<HttpSource>> = catalogueSources.map { it.filterIsInstance<HttpSource>() }
 
@@ -117,6 +124,16 @@ class SourceManager(
 
     fun getCatalogueSources() = sourcesMapFlow.value.values.filterIsInstance<CatalogueSource>()
 
+    /** Every embedded Kotatsu parser, enabled or not, so the Extensions tab can list them all. */
+    fun getAllKotatsuSources(): List<eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource> =
+        runCatching { allKotatsuSources() }.getOrDefault(emptyList())
+
+    fun isKotatsuSourceEnabled(sourceId: Long): Boolean {
+        val source = runCatching { allKotatsuSources().firstOrNull { it.id == sourceId } }.getOrNull()
+            ?: return false
+        return kotatsuPrefs.isEnabled(eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceKeys.normalise(source.name))
+    }
+
     fun setKotatsuSourceEnabled(sourceId: Long, enabled: Boolean) {
         // Resolve the source's name from the full (unfiltered) list so toggling works
         // even when the source is currently disabled.
@@ -135,6 +152,59 @@ class SourceManager(
         rebuildKotatsuSources()
     }
 
+    /** Letters and digits only, so `LAGOONSCANS`, `Lagoon Scans` and `lagoon_scans` compare equal. */
+    private fun kotatsuKey(raw: String): String =
+        raw.lowercase().removeSuffix("parser").removeSuffix(".kt").filter { it.isLetterOrDigit() }
+
+    /**
+     * Finds the embedded Kotatsu parser that a Kotatsu backup entry names. Backups store the
+     * Kotatsu source name (`LAGOONSCANS`), which differs from our title (`Lagoon Scans`), so
+     * both the Kotatsu name, the title and our own name are compared without separators.
+     */
+    fun findKotatsuSource(nameOrTitle: String): eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource? {
+        val wanted = kotatsuKey(nameOrTitle)
+        if (wanted.isEmpty()) return null
+        return runCatching {
+            val sources = allKotatsuSources()
+            fun keysOf(source: eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource): List<String> =
+                listOf(
+                    kotatsuKey(source.kotatsuSource.name),
+                    kotatsuKey(source.kotatsuSource.title),
+                    kotatsuKey(source.name),
+                )
+            sources.firstOrNull { wanted in keysOf(it) }
+                ?: sources.firstOrNull { source ->
+                    // "MangaKakalot" also finds "MangaKakalot.com".
+                    keysOf(source).any { key ->
+                        key.length >= 5 && wanted.length >= 5 &&
+                            (key.startsWith(wanted) || wanted.startsWith(key))
+                    }
+                }
+        }.getOrNull()
+    }
+
+    /**
+     * Finds a source by name among the installed extensions and the embedded Kotatsu parsers,
+     * enabled or not, so a restored manga can be attached to the same site under a new id.
+     */
+    fun findSourceByName(name: String): Source? {
+        if (name.isBlank()) return null
+        return runCatching {
+            getCatalogueSources().firstOrNull { it.name.equals(name, ignoreCase = true) }
+        }.getOrNull() ?: findKotatsuSource(name)
+    }
+
+    /** Enables many Kotatsu parsers and rebuilds the source list once. */
+    fun enableKotatsuSources(sourceNames: Collection<String>) {
+        val keys = sourceNames
+            .mapNotNull { findKotatsuSource(it) }
+            .map { eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceKeys.normalise(it.name) }
+            .distinct()
+        if (keys.isEmpty()) return
+        runCatching { kotatsuPrefs.enableAll(keys.toSet()) }
+        rebuildKotatsuSources()
+    }
+
     /**
      * Enables a Kotatsu parser when its (possibly disabled) name matches [sourceName], so a
      * restored manga can keep using its original source instead of being dropped.
@@ -142,10 +212,7 @@ class SourceManager(
     fun ensureKotatsuSourceEnabled(sourceName: String): Boolean {
         if (sourceName.isBlank()) return false
         return runCatching {
-            val match = allKotatsuSources().firstOrNull {
-                eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceKeys.normalise(it.name) == eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceKeys.normalise(sourceName) ||
-                    it.name.equals(sourceName, ignoreCase = true)
-            } ?: return false
+            val match = findKotatsuSource(sourceName) ?: return false
             kotatsuPrefs.toggleSource(eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceKeys.normalise(match.name), true)
             rebuildKotatsuSources()
             true
@@ -158,6 +225,9 @@ class SourceManager(
     }
 
     fun rebuildKotatsuSources() {
+        // The initial map holds the Local source and the installed extensions. Do not
+        // rebuild on a half-initialised map, or those sources would be dropped.
+        if (sourcesMapFlow.value.isEmpty()) return
         val mutableMap = ConcurrentHashMap<Long, Source>(sourcesMapFlow.value)
         // Remove existing Kotatsu sources first.
         val kotatsuIds = allKotatsuSources().map { it.id }.toSet()
@@ -173,7 +243,7 @@ class SourceManager(
     inner class StubSource(override val id: Long) : Source {
 
         override val name: String
-            get() = extensionManager.getStubSource(id)?.name ?: id.toString()
+            get() = extensionManager.getStubSource(id)?.name ?: stubSourceNames[id] ?: id.toString()
 
         override val supportsLatest: Boolean
             get() = false

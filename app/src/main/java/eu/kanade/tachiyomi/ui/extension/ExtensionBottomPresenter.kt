@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.extension
 
 import android.content.pm.PackageInstaller
+import eu.davidea.flexibleadapter.items.IFlexible
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.extension.ExtensionInstallerJob
 import eu.kanade.tachiyomi.extension.ExtensionManager
@@ -30,7 +31,7 @@ typealias ExtensionIntallInfo = Pair<InstallStep, PackageInstaller.SessionInfo?>
  */
 class ExtensionBottomPresenter : BaseMigrationPresenter<ExtensionBottomSheet>() {
 
-    private var extensions = emptyList<ExtensionItem>()
+    private var extensions = emptyList<IFlexible<*>>()
 
     val downloadManager: DownloadManager = Injekt.get()
 
@@ -74,7 +75,7 @@ class ExtensionBottomPresenter : BaseMigrationPresenter<ExtensionBottomSheet>() 
                         withUIContext { view?.setExtensions(extensions) }
                         return@collect
                     }
-                    val extension = extensions.find { item ->
+                    val extension = extensions.filterIsInstance<ExtensionItem>().find { item ->
                         it.first == item.extension.pkgName
                     } ?: return@collect
                     when (it.second.first) {
@@ -107,14 +108,18 @@ class ExtensionBottomPresenter : BaseMigrationPresenter<ExtensionBottomSheet>() 
     }
 
     @Synchronized
-    private fun toItems(tuple: ExtensionTuple): List<ExtensionItem> {
+    private fun toItems(tuple: ExtensionTuple): List<IFlexible<*>> {
         val context = view?.context ?: return emptyList()
         val activeLangs = preferences.enabledLanguages().get()
         val showNsfwSources = preferences.showNsfwSources().get()
 
         val (installed, untrusted, available) = tuple
 
-        val items = mutableListOf<ExtensionItem>()
+        val items = mutableListOf<IFlexible<*>>()
+
+        // Built-in Kotatsu sources always come first: every parser is listed with its
+        // on/off switch, so the Extensions tab is never an empty screen.
+        items += kotatsuSourceItems()
 
         if (firstLoad) {
             val listOfExtensions = installed + untrusted + available
@@ -162,7 +167,7 @@ class ExtensionBottomPresenter : BaseMigrationPresenter<ExtensionBottomSheet>() 
                     updatesSorted.size,
                 ),
                 updatesSorted.size,
-                items.count { it.extension.pkgName in currentDownloads.keys } != updatesSorted.size,
+                items.count { currentDownloads.containsKey((it as? ExtensionItem)?.extension?.pkgName) } != updatesSorted.size,
             )
             items += updatesSorted.map { extension ->
                 ExtensionItem(extension, header, currentDownloads[extension.pkgName])
@@ -195,6 +200,38 @@ class ExtensionBottomPresenter : BaseMigrationPresenter<ExtensionBottomSheet>() 
         return items
     }
 
+    /**
+     * Builds the row list of all embedded Kotatsu parsers, enabled or not.
+     */
+    private fun kotatsuSourceItems(): List<IFlexible<*>> {
+        val context = view?.context ?: return emptyList()
+        val sources = runCatching { sourceManager.getAllKotatsuSources() }.getOrDefault(emptyList())
+            .sortedBy { it.name.lowercase() }
+        if (sources.isEmpty()) return emptyList()
+        val header = ExtensionGroupItem(context.getString(MR.strings.built_in_sources), sources.size)
+        return sources.map { source ->
+            KotatsuSourceItem(
+                sourceId = source.id,
+                name = source.name,
+                lang = source.lang,
+                baseUrl = source.baseUrl,
+                enabled = runCatching { sourceManager.isKotatsuSourceEnabled(source.id) }.getOrDefault(true),
+                header = header,
+            )
+        }
+    }
+
+    /**
+     * Turns a Kotatsu parser on or off and refreshes both the list and the Browse tab.
+     */
+    fun setKotatsuSourceEnabled(sourceId: Long, enabled: Boolean) {
+        runCatching { sourceManager.setKotatsuSourceEnabled(sourceId, enabled) }
+        refreshExtensions()
+        presenterScope.launch {
+            withUIContext { view?.onKotatsuSourceToggled() }
+        }
+    }
+
     fun getExtensionUpdateCount(): Int = preferences.extensionUpdatesCount().get()
 
     @Synchronized
@@ -204,10 +241,12 @@ class ExtensionBottomPresenter : BaseMigrationPresenter<ExtensionBottomSheet>() 
         session: PackageInstaller.SessionInfo?,
     ): ExtensionItem? {
         val extensions = extensions.toMutableList()
-        val position = extensions.indexOfFirst { it.extension.pkgName == extension.pkgName }
+        val position = extensions.indexOfFirst {
+            (it as? ExtensionItem)?.extension?.pkgName == extension.pkgName
+        }
 
         return if (position != -1) {
-            val item = extensions[position].copy(
+            val item = (extensions[position] as ExtensionItem).copy(
                 installStep = state,
                 session = session,
             )

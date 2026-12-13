@@ -8,12 +8,12 @@ import yokai.i18n.MR
 import yokai.util.lang.getString
 import dev.icerock.moko.resources.compose.stringResource
 import coil3.dispose
-import coil3.load
 import eu.kanade.tachiyomi.databinding.SourceItemBinding
 import eu.kanade.tachiyomi.source.LocalSource
-import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.source.faviconUrls
 import eu.kanade.tachiyomi.source.icon
 import eu.kanade.tachiyomi.source.includeLangInName
+import eu.kanade.tachiyomi.source.loadSourceIcon
 import eu.kanade.tachiyomi.ui.base.holder.BaseFlexibleViewHolder
 import eu.kanade.tachiyomi.util.system.getResourceColor
 import eu.kanade.tachiyomi.util.view.compatToolTipText
@@ -77,15 +77,10 @@ class SourceHolder(view: View, val adapter: SourceAdapter) :
                     else -> {
                         // One icon pipeline for all sources: try the site favicon, fall back to
                         // the generic language icon if it cannot be loaded.
-                        val base = ((source as? HttpSource)?.baseUrl ?: "").trimEnd('/')
-                        val faviconUrl = if (base.isBlank()) null else "$base/favicon.ico"
-                        if (faviconUrl != null) {
-                            binding.sourceImage.load(faviconUrl) {
-                                error(R.drawable.ic_language_24dp)
-                            }
-                        } else {
-                            binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
-                        }
+                        binding.sourceImage.loadSourceIcon(
+                            source.faviconUrls(),
+                            R.drawable.ic_language_24dp,
+                        )
                     }
                 }
             }
