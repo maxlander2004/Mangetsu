@@ -85,6 +85,19 @@ class MangaBackupRestorer(
                 restoreExistingManga(manga, chapters, categories, history, tracks, backupCategories, filteredScanlators, customManga)
             }
 
+            // Persist the Kotatsu read anchor so a later chapter refresh can apply it
+            // even if the source was down during this restore. Register before fetching
+            // so syncChaptersWithSource can apply and remove it on success.
+            val hasAnchor = backupManga.kotatsuLastReadAnchorChapterId != 0L ||
+                backupManga.kotatsuLastReadAnchorUrl != null ||
+                backupManga.kotatsuLastReadAnchorName != null ||
+                backupManga.kotatsuLastReadAnchorNumber > 0f ||
+                backupManga.kotatsuLastReadAnchorPositionFromOldest >= 0 ||
+                backupManga.kotatsuLastReadPercent > 0f
+            if (hasAnchor) {
+                manga.id?.let { KotatsuPendingReadAnchors.put(it, backupManga) }
+            }
+
             // Pull the full chapter list from the source so a restored manga is not
             // left with only the single/placeholder entry from the backup.
             runCatching {
@@ -93,97 +106,6 @@ class MangaBackupRestorer(
                     val fetched = source.getChapterList(manga)
                     if (fetched.isNotEmpty()) {
                         syncChaptersWithSource(fetched, manga, source)
-                    }
-                }
-            }
-
-            // Post-sync pass: re-apply Kotatsu read progress using the last-read anchor.
-            runCatching {
-                val anchor = backupManga
-                val hasAnchor = anchor.kotatsuLastReadAnchorUrl != null ||
-                    anchor.kotatsuLastReadAnchorName != null ||
-                    anchor.kotatsuLastReadAnchorNumber > 0f ||
-                    anchor.kotatsuLastReadAnchorPositionFromOldest >= 0
-                if (hasAnchor) {
-                    val dbChapters = getChapter.awaitAll(manga, true)
-                    if (dbChapters.isNotEmpty()) {
-                        var anchorChapter: Chapter? = null
-                        // Number match is the most reliable handle across the two chapter lists.
-                        if (anchorChapter == null && anchor.kotatsuLastReadAnchorNumber > 0f) {
-                            anchorChapter = dbChapters.firstOrNull {
-                                it.chapter_number > 0f && kotlin.math.abs(it.chapter_number - anchor.kotatsuLastReadAnchorNumber) < 0.001f
-                            }
-                        }
-                        if (anchorChapter == null) {
-                            val target = normalizeChapterName(anchor.kotatsuLastReadAnchorName, manga.title)
-                            if (target != null) {
-                                anchorChapter = dbChapters.firstOrNull { normalizeChapterName(it.name, manga.title) == target }
-                                    ?: dbChapters.firstOrNull {
-                                        val n = normalizeChapterName(it.name, manga.title)
-                                        n != null && (n.contains(target) || target.contains(n))
-                                    }
-                            }
-                        }
-                        if (anchorChapter == null && anchor.kotatsuLastReadAnchorPositionFromOldest >= 0) {
-                            val oldestFirst = dbChapters.sortedByDescending { it.source_order }
-                            anchorChapter = oldestFirst.getOrNull(anchor.kotatsuLastReadAnchorPositionFromOldest)
-                        }
-                        if (anchorChapter == null) {
-                            anchor.kotatsuLastReadAnchorUrl?.let { u ->
-                                anchorChapter = dbChapters.firstOrNull { it.url == u }
-                                    ?: dbChapters.firstOrNull { it.url.endsWith(u) || u.endsWith(it.url) }
-                            }
-                        }
-                        // Last resort: chapter with the highest number <= anchor number among read candidates.
-                        if (anchorChapter == null && anchor.kotatsuLastReadAnchorNumber > 0f) {
-                            anchorChapter = dbChapters
-                                .filter { it.chapter_number > 0f && it.chapter_number <= anchor.kotatsuLastReadAnchorNumber + 0.001f }
-                                .maxByOrNull { it.chapter_number }
-                        }
-                        if (anchorChapter != null) {
-                            val anchorOrder = anchorChapter.source_order
-                            // Mark chapters at or older than the anchor as read, but keep
-                            // a partially read anchor unread so the reader can resume it.
-                            val anchorFullyRead = anchor.kotatsuLastReadPercent <= 0f ||
-                                anchor.kotatsuLastReadPercent >= 0.99f
-                            val updates = dbChapters
-                                .filter { it.source_order >= anchorOrder }
-                                .map { ch ->
-                                    val isAnchor = ch.id == anchorChapter.id
-                                    yokai.domain.chapter.models.ChapterUpdate(
-                                        id = ch.id!!,
-                                        read = if (isAnchor) anchorFullyRead else true,
-                                        lastPageRead = if (isAnchor && anchor.kotatsuLastReadPage > 0 && !anchorFullyRead) {
-                                            anchor.kotatsuLastReadPage.toLong()
-                                        } else if (isAnchor && anchor.kotatsuLastReadPage > 0 && anchorFullyRead) {
-                                            0L
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                }
-                            if (updates.isNotEmpty()) {
-                                updateChapter.awaitAll(updates)
-                            }
-
-                            // Show the restored read progress in Recents. Some backups
-                            // carry read state but no history entry, and chapter sync can
-                            // drop the restored rows together with their history.
-                            val anchor = anchorChapter
-                            val existingHistory = handler.awaitOneOrNull {
-                                historyQueries.getByChapterUrl(anchor.url, History::mapper)
-                            }
-                            if (existingHistory == null) {
-                                val lastReadAt = history.firstOrNull { it.lastRead > 0 }?.lastRead
-                                    ?: anchor.date_upload.takeIf { it > 0 }
-                                    ?: System.currentTimeMillis()
-                                upsertHistory.awaitBulk(
-                                    listOf(
-                                        History.create(anchor).apply { last_read = lastReadAt },
-                                    ),
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -228,11 +150,6 @@ class MangaBackupRestorer(
             }
 
             runCatching { ensureRestoredHistory(manga) }
-            // Persist the Kotatsu read anchor so a later chapter refresh can apply it
-            // even if the source was down during this restore.
-            if (backupManga.kotatsuLastReadAnchorUrl != null || backupManga.kotatsuLastReadAnchorName != null || backupManga.kotatsuLastReadAnchorNumber > 0f || backupManga.kotatsuLastReadAnchorPositionFromOldest >= 0) {
-                manga.id?.let { KotatsuPendingReadAnchors.put(it, backupManga) }
-            }
         } catch (e: Exception) {
             onError(manga, e)
         }

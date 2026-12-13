@@ -136,6 +136,7 @@ class KotatsuBackupConverter(
             val lastReadIndex = chaptersFromIndex.indexOfFirst { it.id == lastReadChapterId }
             val lastReadDate = lastReadChapter?.uploadDate ?: 0L
             val lastReadPercent = historyEntry?.percent ?: 0f
+            val lastReadChaptersCount = historyEntry?.chapters?.takeIf { it > 0 } ?: chaptersFromIndex.size
             val lastReadFoundInIndex = lastReadIndex >= 0 && chaptersFromIndex.getOrNull(lastReadIndex)?.id == lastReadChapterId
             // Determine chapter direction robustly. Kotatsu index is usually oldest-first,
             // but verify with upload dates, then numbers when > 0. Yokai uses 0 = newest.
@@ -232,6 +233,7 @@ class KotatsuBackupConverter(
                     kotatsuLastReadAnchorPositionFromOldest = computedPosition
                     kotatsuLastReadPage = lastPage
                     kotatsuLastReadPercent = lastReadPercent
+                    kotatsuLastReadChaptersCount = lastReadChaptersCount
                 }
             mangas.add(backupMangaEntry)
         }

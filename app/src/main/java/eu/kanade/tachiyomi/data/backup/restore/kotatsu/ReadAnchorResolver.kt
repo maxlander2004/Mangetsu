@@ -48,8 +48,9 @@ object ReadAnchorResolver {
     fun resolve(anchor: ReadAnchorInput, chapters: List<LiveChapter>): ReadAnchorResult {
         if (chapters.isEmpty()) return ReadAnchorResult.Failed("no live chapters")
 
-        // Determine chronological order (oldest -> newest) using dates, then numbers,
-        // then fall back to the given order assumed newest-first (Yokai convention).
+        // Determine chronological order (oldest -> newest). The input list is
+        // normally newest-first (Yokai convention); dates and numbers are only
+        // used to detect when it is already oldest-first.
         val oldestFirst = chronologicalOrder(chapters)
 
         // Strategy 1: exact Kotatsu chapter id.
@@ -90,6 +91,8 @@ object ReadAnchorResolver {
         val position = if (anchor.indexPosition != null && anchor.indexPosition >= 0) {
             anchor.indexPosition
         } else if (anchor.percent > 0f) {
+            // Kotatsu reader: read chapters = ceil(percent * chapterCount).
+            // Anchor index is that count minus one (0-based from oldest).
             val idx = ceil(anchor.percent * count - EPSILON).toInt() - 1
             idx
         } else {
@@ -115,9 +118,12 @@ object ReadAnchorResolver {
     ): ReadAnchorResult {
         val anchorIndex = oldestFirst.indexOf(anchorChapter)
         val older = if (anchorIndex >= 0) oldestFirst.take(anchorIndex) else emptyList()
-        val finished = anchor.percent >= 0.99f || (anchor.percent == 0f && anchor.page == 0 && anchor.chapterId == null && anchor.url == null && anchor.name == null && anchor.number == null)
-        // A manga with percent 0 and no read chapter stays unread: if nothing indicates read, mark nothing.
-        val nothingRead = anchor.percent <= 0f && anchor.page <= 0 && (anchor.chapterId == null) && (anchor.number == null || anchor.number!! <= 0f) && (anchor.url.isNullOrBlank()) && (anchor.name.isNullOrBlank())
+        val nothingRead = anchor.percent <= 0f && anchor.page <= 0 &&
+            (anchor.chapterId == null) &&
+            (anchor.number == null || anchor.number!! <= 0f) &&
+            (anchor.url.isNullOrBlank()) &&
+            (anchor.name.isNullOrBlank())
+        val finished = !nothingRead && anchor.percent >= 0.99f
         val idsToMark = if (nothingRead) {
             emptyList()
         } else {
@@ -136,16 +142,41 @@ object ReadAnchorResolver {
     }
 
     private fun chronologicalOrder(chapters: List<LiveChapter>): List<LiveChapter> {
-        val datesPresent = chapters.any { (it.uploadDate ?: 0L) > 0L }
-        if (datesPresent) {
-            return chapters.sortedWith(compareBy<LiveChapter> { it.uploadDate ?: 0L }.thenBy { chapters.indexOf(it) })
+        // Detect orientation using the first and last dated chapters. When the first
+        // dated chapter has a larger date than the last, the list is newest-first
+        // and must be reversed. Chapters with date 0 are ignored for detection.
+        val dated = chapters.mapIndexedNotNull { index, chapter ->
+            (chapter.uploadDate ?: 0L).takeIf { it > 0L }?.let { index to it }
         }
-        val numbersPresent = chapters.any { (it.number ?: 0f) > 0f }
-        if (numbersPresent) {
-            return chapters.sortedWith(compareBy<LiveChapter> { it.number ?: 0f }.thenBy { chapters.indexOf(it) })
+        val newestFirst = if (dated.size >= 2) {
+            val firstDate = dated.first().second
+            val lastDate = dated.last().second
+            if (firstDate != lastDate) {
+                firstDate > lastDate
+            } else {
+                // Same dates: fall back to chapter numbers.
+                val numbered = chapters.mapIndexedNotNull { index, chapter ->
+                    (chapter.number ?: 0f).takeIf { it > 0f }?.let { index to it }
+                }
+                if (numbered.size >= 2) {
+                    numbered.first().second > numbered.last().second
+                } else {
+                    // Assume newest-first (Yokai convention).
+                    true
+                }
+            }
+        } else {
+            val numbered = chapters.mapIndexedNotNull { index, chapter ->
+                (chapter.number ?: 0f).takeIf { it > 0f }?.let { index to it }
+            }
+            if (numbered.size >= 2) {
+                numbered.first().second > numbered.last().second
+            } else {
+                // No dates or numbers: assume newest-first (Yokai convention).
+                true
+            }
         }
-        // Default: assume given order is newest-first (Yokai convention).
-        return chapters.reversed()
+        return if (newestFirst) chapters.reversed() else chapters.toList()
     }
 
     private fun normalize(s: String): String =

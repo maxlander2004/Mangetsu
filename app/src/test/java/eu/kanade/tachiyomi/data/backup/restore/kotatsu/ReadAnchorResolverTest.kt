@@ -57,4 +57,88 @@ class ReadAnchorResolverTest {
         val res = ReadAnchorResolver.resolve(anchor, chapters) as ReadAnchorResult.Resolved
         assertEquals("c2", res.resolution.anchorChapter.url)
     }
+
+    @Test
+    fun sameDateChaptersKeepInputOrder() {
+        val chapters = listOf(
+            ch("c3", number = 3f, date = 10L),
+            ch("c2", number = 2f, date = 10L),
+            ch("c1", number = 1f, date = 10L),
+        )
+        val anchor = ReadAnchorInput(number = 2f, percent = 0.5f)
+        val res = ReadAnchorResolver.resolve(anchor, chapters) as ReadAnchorResult.Resolved
+        assertEquals("c2", res.resolution.anchorChapter.url)
+        assertTrue(res.resolution.idsToMarkRead.contains("c1"))
+        assertTrue(!res.resolution.idsToMarkRead.contains("c3"))
+    }
+
+    @Test
+    fun missingDatesAssumeNewestFirst() {
+        val chapters = listOf(
+            ch("c3", number = 3f),
+            ch("c2", number = 2f),
+            ch("c1", number = 1f),
+        )
+        val anchor = ReadAnchorInput(number = 2f, percent = 0.5f)
+        val res = ReadAnchorResolver.resolve(anchor, chapters) as ReadAnchorResult.Resolved
+        assertEquals("c2", res.resolution.anchorChapter.url)
+        assertTrue(res.resolution.idsToMarkRead.contains("c1"))
+    }
+
+    @Test
+    fun duplicateNumbersSkipNumberStrategy() {
+        val chapters = listOf(
+            ch("a", number = 2f, date = 20L),
+            ch("b", number = 2f, date = 10L),
+        )
+        val anchor = ReadAnchorInput(number = 2f, percent = 0.5f)
+        val result = ReadAnchorResolver.resolve(anchor, chapters)
+        // duplicate number -> cannot resolve by number; no other info -> fail
+        assertTrue(result is ReadAnchorResult.Failed)
+    }
+
+    @Test
+    fun percentZeroFails() {
+        val chapters = listOf(ch("c1", number = 1f), ch("c2", number = 2f))
+        val anchor = ReadAnchorInput(percent = 0f)
+        val result = ReadAnchorResolver.resolve(anchor, chapters)
+        assertTrue(result is ReadAnchorResult.Failed)
+    }
+
+    @Test
+    fun percentNegativeFails() {
+        val chapters = listOf(ch("c1", number = 1f), ch("c2", number = 2f))
+        val anchor = ReadAnchorInput(percent = -1f)
+        val result = ReadAnchorResolver.resolve(anchor, chapters)
+        assertTrue(result is ReadAnchorResult.Failed)
+    }
+
+    @Test
+    fun percentOneMarksAllRead() {
+        val chapters = listOf(
+            ch("c3", number = 3f, date = 30L),
+            ch("c2", number = 2f, date = 20L),
+            ch("c1", number = 1f, date = 10L),
+        )
+        val anchor = ReadAnchorInput(percent = 1.0f, chaptersCount = 3)
+        val res = ReadAnchorResolver.resolve(anchor, chapters) as ReadAnchorResult.Resolved
+        assertEquals(3, res.resolution.idsToMarkRead.size)
+        assertTrue(res.resolution.anchorIsFinished)
+    }
+
+    @Test
+    fun grownLiveListUsesProvidedCount() {
+        val chapters = listOf(
+            ch("c5", number = 5f, date = 50L),
+            ch("c4", number = 4f, date = 40L),
+            ch("c3", number = 3f, date = 30L),
+            ch("c2", number = 2f, date = 20L),
+            ch("c1", number = 1f, date = 10L),
+        )
+        // original count 3, percent 1.0 -> only 3 oldest marked, not 5
+        val anchor = ReadAnchorInput(percent = 1.0f, chaptersCount = 3)
+        val res = ReadAnchorResolver.resolve(anchor, chapters) as ReadAnchorResult.Resolved
+        assertTrue(res.resolution.idsToMarkRead.size <= 3)
+    }
 }
+

@@ -313,7 +313,7 @@ suspend fun syncChaptersWithSource(
                     chapterId = pending.kotatsuLastReadAnchorChapterId.takeIf { it != 0L },
                     page = pending.kotatsuLastReadPage,
                     percent = pending.kotatsuLastReadPercent,
-                    chaptersCount = pending.chapters.size.takeIf { it > 0 },
+                    chaptersCount = pending.chaptersCount.takeIf { it > 0 },
                     indexPosition = pending.kotatsuLastReadAnchorPositionFromOldest.takeIf { it >= 0 },
                     name = pending.kotatsuLastReadAnchorName,
                     number = pending.kotatsuLastReadAnchorNumber.takeIf { it > 0f },
@@ -321,18 +321,32 @@ suspend fun syncChaptersWithSource(
                 )
                 when (val result = eu.kanade.tachiyomi.data.backup.restore.kotatsu.ReadAnchorResolver.resolve(anchorInput, liveChapters)) {
                     is eu.kanade.tachiyomi.data.backup.restore.kotatsu.ReadAnchorResult.Resolved -> {
+                        co.touchlab.kermit.Logger.d { "KotatsuRestore: manga=${manga.id} strategy=${result.resolution.strategy} anchor=${result.resolution.anchorChapter.url}" }
                         val res = result.resolution
                         val dbChaptersNow = getChapter.awaitAll(manga, true)
                         val toMark = res.idsToMarkRead.toSet()
                         val updates = dbChaptersNow.mapNotNull { ch ->
                             if (ch.id == null) return@mapNotNull null
                             val isAnchor = ch.url == res.anchorChapter.url
-                            val shouldRead = toMark.contains(ch.url) || (isAnchor && res.anchorIsFinished)
-                            if (!shouldRead && !(isAnchor && !res.anchorIsFinished)) return@mapNotNull null
+                            val shouldMarkRead = toMark.contains(ch.url) || (isAnchor && res.anchorIsFinished)
+                            // Never write read = false; never overwrite an already read
+                            // chapter. Only touch chapters that are not read yet.
+                            if (ch.read) {
+                                // For an unread anchor that the user has not finished,
+                                // only set the page when none is stored yet.
+                                if (isAnchor && !res.anchorIsFinished && pending.kotatsuLastReadPage > 0 && ch.last_page_read == 0) {
+                                    return@mapNotNull yokai.domain.chapter.models.ChapterUpdate(
+                                        id = ch.id!!,
+                                        lastPageRead = pending.kotatsuLastReadPage.toLong(),
+                                    )
+                                }
+                                return@mapNotNull null
+                            }
+                            if (!shouldMarkRead && !(isAnchor && !res.anchorIsFinished)) return@mapNotNull null
                             yokai.domain.chapter.models.ChapterUpdate(
                                 id = ch.id!!,
-                                read = shouldRead,
-                                lastPageRead = if (isAnchor && !res.anchorIsFinished && pending.kotatsuLastReadPage > 0) {
+                                read = if (shouldMarkRead) true else null,
+                                lastPageRead = if (isAnchor && !res.anchorIsFinished && pending.kotatsuLastReadPage > 0 && ch.last_page_read == 0) {
                                     pending.kotatsuLastReadPage.toLong()
                                 } else {
                                     null
@@ -349,7 +363,7 @@ suspend fun syncChaptersWithSource(
                                 historyQueries.getByChapterUrl(anchorDb.url, History::mapper)
                             }
                             if (existing == null) {
-                                val lastReadAt = pending.history.firstOrNull { it.lastRead > 0 }?.lastRead
+                                val lastReadAt = pending.historyLastRead.takeIf { it > 0 }
                                     ?: anchorDb.date_upload.takeIf { it > 0 }
                                     ?: System.currentTimeMillis()
                                 handler.await { historyQueries.upsert(anchorDb.id!!, lastReadAt, 0L) }
@@ -358,6 +372,7 @@ suspend fun syncChaptersWithSource(
                         eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.remove(mangaId)
                     }
                     is eu.kanade.tachiyomi.data.backup.restore.kotatsu.ReadAnchorResult.Failed -> {
+                        co.touchlab.kermit.Logger.d { "KotatsuRestore: manga=${manga.id} FAILED ${result.reason}" }
                         // keep pending
                     }
                 }

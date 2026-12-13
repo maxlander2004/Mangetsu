@@ -34,8 +34,11 @@ class KotatsuCatalogueSource(
     private val pageMangaMap = mutableMapOf<String, org.koitharu.kotatsu.parsers.model.MangaPage>()
 
     // Kotatsu chapter ids keyed by chapter url, so a restored backup's chapter_id
-    // can be matched against the live chapter list exactly.
-    private val chapterIdMap = mutableMapOf<String, Long>()
+    // can be matched against the live chapter list exactly. Bounded and thread-safe.
+    private val chapterIdMapBacking = object : LinkedHashMap<String, Long>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 500
+    }
+    private val chapterIdMap = java.util.Collections.synchronizedMap(chapterIdMapBacking)
 
     /** Returns the Kotatsu chapter id stored for [url], if known. */
     fun kotatsuChapterId(url: String): Long? = chapterIdMap[url]
@@ -94,14 +97,22 @@ class KotatsuCatalogueSource(
         val parsed = fetchDetailsWithFallback(manga)
         val parsedChapters = parsed.chapters.orEmpty()
         parsedChapters.forEach { chapterIdMap[it.url] = it.id }
+        co.touchlab.kermit.Logger.d { "Kotatsu chapter ids (first 5): ${chapterIdMap.entries.take(5)}" }
         val chapters = parsedChapters.map(::toSChapter)
         // Yokai expects the newest chapter first (source_order 0 = newest). Kotatsu
         // parsers may return either order, so normalise to newest-first by upload
-        // date, then by chapter number.
-        return chapters.sortedWith(
-            compareByDescending<SChapter> { it.date_upload }
-                .thenByDescending { it.chapter_number },
-        )
+        // date, then by chapter number. When neither is available, parsers usually
+        // return oldest-first, so reverse to avoid an inverted source_order.
+        val hasDates = chapters.any { it.date_upload > 0L }
+        val hasNumbers = chapters.any { it.chapter_number > 0f }
+        return if (!hasDates && !hasNumbers) {
+            chapters.reversed()
+        } else {
+            chapters.sortedWith(
+                compareByDescending<SChapter> { it.date_upload }
+                    .thenByDescending { it.chapter_number },
+            )
+        }
     }
 
     /**

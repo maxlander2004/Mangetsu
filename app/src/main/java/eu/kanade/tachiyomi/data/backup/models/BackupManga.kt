@@ -72,6 +72,7 @@ data class BackupManga(
     @Transient var kotatsuLastReadAnchorPositionFromOldest: Int = -1,
     @Transient var kotatsuLastReadPage: Int = 0,
     @Transient var kotatsuLastReadPercent: Float = 0f,
+    @Transient var kotatsuLastReadChaptersCount: Int = 0,
 ) {
     fun getMangaImpl(): MangaImpl {
         return MangaImpl(
