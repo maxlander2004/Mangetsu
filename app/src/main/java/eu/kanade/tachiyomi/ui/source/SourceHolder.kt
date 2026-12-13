@@ -10,6 +10,7 @@ import dev.icerock.moko.resources.compose.stringResource
 import coil3.dispose
 import eu.kanade.tachiyomi.databinding.SourceItemBinding
 import eu.kanade.tachiyomi.source.LocalSource
+import eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore
 import eu.kanade.tachiyomi.source.faviconUrls
 import eu.kanade.tachiyomi.source.icon
 import eu.kanade.tachiyomi.source.includeLangInName
@@ -42,7 +43,11 @@ class SourceHolder(view: View, val adapter: SourceAdapter) :
         val isPinned = item.isPinned ?: underPinnedSection
         val showLanguage = source.includeLangInName(adapter.enabledLanguages)
         val sourceName = if (showLanguage && (underPinnedSection || underLastUsedSection)) source.toString() else source.name
-        binding.title.text = sourceName
+        binding.title.text = if (SourceHealthStore.isUnhealthy(itemView.context, source.id)) {
+            "$sourceName (not working right now)"
+        } else {
+            sourceName
+        }
 
         binding.sourcePin.apply {
             imageTintList = ColorStateList.valueOf(

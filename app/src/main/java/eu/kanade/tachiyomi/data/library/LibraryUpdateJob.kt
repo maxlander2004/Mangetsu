@@ -378,6 +378,59 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
         }
         newUpdates.clear()
+        val updateErrorEntries = mutableListOf<UpdateErrorStore.Entry>()
+        skippedUpdates.forEach { (manga, reason) ->
+            updateErrorEntries.add(
+                UpdateErrorStore.Entry(
+                    mangaId = manga.id,
+                    title = manga.title,
+                    sourceName = sourceManager.get(manga.source)?.name ?: manga.source.toString(),
+                    sourceId = manga.source,
+                    mangaUrl = manga.url,
+                    publicUrl = null,
+                    cause = if (reason == "Not on source anymore") UpdateErrorStore.Cause.REMOVED else UpdateErrorStore.Cause.APP,
+                    message = reason,
+                ),
+            )
+        }
+        failedUpdates.forEach { (manga, message) ->
+            val msg = message.orEmpty()
+            val cause = when {
+                msg.contains("404") || msg.contains("410") || msg.contains("no_book", ignoreCase = true) || msg.contains("no book", ignoreCase = true) -> UpdateErrorStore.Cause.REMOVED
+                msg.contains("resolve host", ignoreCase = true) || msg.contains("UnknownHost", ignoreCase = true) || msg.contains("Cloudflare", ignoreCase = true) -> UpdateErrorStore.Cause.SOURCE
+                msg.contains("timeout", ignoreCase = true) || msg.contains("522") || msg.contains("connection closed", ignoreCase = true) -> UpdateErrorStore.Cause.NETWORK
+                else -> UpdateErrorStore.Cause.APP
+            }
+            updateErrorEntries.add(
+                UpdateErrorStore.Entry(
+                    mangaId = manga.id,
+                    title = manga.title,
+                    sourceName = sourceManager.get(manga.source)?.name ?: manga.source.toString(),
+                    sourceId = manga.source,
+                    mangaUrl = manga.url,
+                    publicUrl = null,
+                    cause = cause,
+                    message = message,
+                ),
+            )
+        }
+        sourceFailureCounts.forEach { (sourceId, count) ->
+            if (count >= 3) {
+                updateErrorEntries.add(
+                    UpdateErrorStore.Entry(
+                        mangaId = null,
+                        title = sourceManager.get(sourceId)?.name ?: sourceId.toString(),
+                        sourceName = sourceManager.get(sourceId)?.name ?: sourceId.toString(),
+                        sourceId = sourceId,
+                        mangaUrl = null,
+                        publicUrl = null,
+                        cause = UpdateErrorStore.Cause.SOURCE,
+                        message = "Source not working right now",
+                    ),
+                )
+            }
+        }
+        UpdateErrorStore.set(updateErrorEntries)
         if (skippedUpdates.isNotEmpty() && Notifications.isNotificationChannelEnabled(context, Notifications.CHANNEL_LIBRARY_SKIPPED)) {
             val skippedFile = writeErrorFile(
                 skippedUpdates,
@@ -391,6 +444,13 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             notifier.showUpdateErrorNotification(failedUpdates.map { it.key.title }, errorFile)
         }
         mangaShortcutManager.updateShortcuts(context)
+        mangaToUpdateMap.keys.forEach { sourceId ->
+            eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore.setUnhealthy(
+                context,
+                sourceId,
+                (sourceFailureCounts[sourceId] ?: 0) >= 3,
+            )
+        }
         failedUpdates.clear()
         notifier.cancelProgressNotification()
         if (runExtensionUpdatesAfter && !DownloadJob.isRunning(context)) {

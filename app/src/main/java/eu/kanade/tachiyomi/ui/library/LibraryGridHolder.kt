@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.dominantCoverColors
 import eu.kanade.tachiyomi.databinding.MangaGridItemBinding
 import eu.kanade.tachiyomi.domain.manga.models.Manga
+import eu.kanade.tachiyomi.source.kotatsu.RemovedMangaStore
 import eu.kanade.tachiyomi.util.lang.highlightText
 import eu.kanade.tachiyomi.util.manga.MangaCoverMetadata
 import eu.kanade.tachiyomi.util.system.dpToPx
@@ -69,7 +70,12 @@ class LibraryGridHolder(
         setCards(adapter.showOutline, binding.card, binding.unreadDownloadBadge.root)
         binding.playButton.transitionName = "library chapter $bindingAdapterPosition transition"
         binding.constraintLayout.isVisible = item.manga.manga.id != Long.MIN_VALUE
-        binding.title.text = item.manga.manga.title.highlightText(item.filter, color)
+        val displayTitle = if (RemovedMangaStore.isRemoved(itemView.context, item.manga.manga.id)) {
+            "${item.manga.manga.title} (Not on source anymore)"
+        } else {
+            item.manga.manga.title
+        }
+        binding.title.text = displayTitle.highlightText(item.filter, color)
         binding.behindTitle.text = item.manga.manga.title
         val mangaColor = item.manga.manga.dominantCoverColors
         binding.coverConstraint.backgroundColor = mangaColor?.first ?: itemView.context.getResourceColor(R.attr.background)

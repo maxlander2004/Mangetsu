@@ -37,6 +37,7 @@ import eu.kanade.tachiyomi.databinding.ChapterHeaderItemBinding
 import eu.kanade.tachiyomi.databinding.MangaHeaderItemBinding
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.SourceManager
+import eu.kanade.tachiyomi.source.kotatsu.RemovedMangaStore
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.nameBasedOnEnabledLanguages
 import eu.kanade.tachiyomi.ui.base.holder.BaseFlexibleViewHolder
@@ -314,7 +315,11 @@ class MangaHeaderHolder(
             }
             return
         }
-        binding.title.text = manga.title
+        binding.title.text = if (RemovedMangaStore.isRemoved(itemView.context, manga.id)) {
+            "${manga.title} (Not on source anymore)"
+        } else {
+            manga.title
+        }
 
         setGenreTags(binding, manga)
 

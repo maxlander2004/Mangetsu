@@ -7,6 +7,7 @@ import androidx.core.view.updateLayoutParams
 import coil3.dispose
 import eu.kanade.tachiyomi.databinding.MangaListItemBinding
 import eu.kanade.tachiyomi.util.lang.highlightText
+import eu.kanade.tachiyomi.source.kotatsu.RemovedMangaStore
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.view.setCards
 import yokai.i18n.MR
@@ -77,7 +78,12 @@ class LibraryListHolder(
         binding.title.textAlignment = View.TEXT_ALIGNMENT_TEXT_START
 
         // Update the binding.title of the manga.
-        binding.title.text = item.manga.manga.title.highlightText(item.filter, color)
+        val displayTitle = if (RemovedMangaStore.isRemoved(itemView.context, item.manga.manga.id)) {
+            "${item.manga.manga.title} (Not on source anymore)"
+        } else {
+            item.manga.manga.title
+        }
+        binding.title.text = displayTitle.highlightText(item.filter, color)
         setUnreadBadge(binding.unreadDownloadBadge.badgeView, item)
 
         val authorArtist =

@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.data.preference.MANGA_NON_READ
 import eu.kanade.tachiyomi.data.preference.changesIn
 import eu.kanade.tachiyomi.ui.category.CategoryController
 import eu.kanade.tachiyomi.ui.library.LibraryPresenter
+import eu.kanade.tachiyomi.ui.updateerrors.UpdateErrorsActivity
 import eu.kanade.tachiyomi.ui.library.display.TabbedLibraryDisplaySheet
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.setting.SettingsLegacyController
@@ -89,6 +90,16 @@ class SettingsLibraryController : SettingsLegacyController() {
 
                 onClick {
                     TabbedLibraryDisplaySheet(this@SettingsLibraryController).show()
+                }
+            }
+
+            preference {
+                key = "update_errors"
+                isPersistent = false
+                title = "Update errors"
+                summary = "View the last library update errors"
+                onClick {
+                    startActivity(android.content.Intent(context, UpdateErrorsActivity::class.java))
                 }
             }
         }
@@ -190,6 +201,16 @@ class SettingsLibraryController : SettingsLegacyController() {
                 )
                 entryValues = listOf(MANGA_HAS_UNREAD, MANGA_NON_READ, MANGA_NON_COMPLETED)
                 noSelectionRes = MR.strings.none
+            }
+
+            preference {
+                key = "update_errors"
+                isPersistent = false
+                title = "Update errors"
+                summary = "View the last library update errors"
+                onClick {
+                    startActivity(android.content.Intent(context, UpdateErrorsActivity::class.java))
+                }
             }
 
             triStateListPreference(activity) {
