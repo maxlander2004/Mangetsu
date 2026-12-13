@@ -28,7 +28,10 @@ import androidx.multidex.MultiDex
 import co.touchlab.kermit.LogWriter
 import co.touchlab.kermit.Logger
 import coil3.ImageLoader
+import coil3.disk.DiskCache
+import coil3.imageLoader
 import coil3.PlatformContext
+import okio.Path.Companion.toOkioPath
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -152,6 +155,26 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
 
         scope.launchIO {
             with(TachiyomiWidgetManager()) { this@App.init() }
+        }
+
+        // Warm the on-disk favicon cache in the background so source icons show up
+        // instantly (and offline) the next time the lists are opened.
+        scope.launchIO {
+            runCatching {
+                val sourceManager = Injekt.get<eu.kanade.tachiyomi.source.SourceManager>()
+                sourceManager.getAllKotatsuSources().forEach { source ->
+                    eu.kanade.tachiyomi.source.faviconUrlsFor(source.baseUrl).forEach { url ->
+                        runCatching {
+                            this@App.imageLoader.execute(
+                                coil3.request.ImageRequest.Builder(this@App)
+                                    .data(url)
+                                    .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
+                                    .build(),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Show notification to disable Incognito Mode when it's enabled
@@ -307,6 +330,15 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             memoryCache(
                 MemoryCache.Builder()
                     .maxSizePercent(context)
+                    .build(),
+            )
+
+            // Persist source/favicon images to disk so they load instantly and work offline
+            // after the first successful fetch instead of re-downloading on every bind.
+            diskCache(
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache").toOkioPath())
+                    .maxSizeBytes(64L * 1024 * 1024)
                     .build(),
             )
 

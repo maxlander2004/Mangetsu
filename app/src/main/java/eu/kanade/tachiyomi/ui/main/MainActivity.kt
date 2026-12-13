@@ -148,7 +148,6 @@ import yokai.domain.base.BasePreferences
 import yokai.domain.recents.interactor.GetRecents
 import yokai.i18n.MR
 import yokai.presentation.core.Constants
-import yokai.presentation.extension.repo.ExtensionRepoController
 import yokai.presentation.onboarding.OnboardingController
 import yokai.util.lang.getString
 import android.R as AR
@@ -1118,12 +1117,6 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
             }
             Intent.ACTION_VIEW -> {
                 if (router.backstack.isEmpty()) nav.selectedItemId = R.id.nav_library
-                if (intent.scheme == "tachiyomi" && intent.data?.host == "add-repo") {
-                    intent.data?.getQueryParameter("url")?.let { repoUrl ->
-                        router.popToRoot()
-                        router.pushController(ExtensionRepoController(repoUrl).withFadeTransaction())
-                    }
-                }
             }
             else -> return false
         }

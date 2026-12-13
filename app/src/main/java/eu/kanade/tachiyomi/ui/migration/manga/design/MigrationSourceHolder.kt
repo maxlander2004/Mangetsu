@@ -2,8 +2,11 @@ package eu.kanade.tachiyomi.ui.migration.manga.design
 
 import android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
 import android.view.View
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.databinding.MigrationSourceItemBinding
+import eu.kanade.tachiyomi.source.faviconUrls
 import eu.kanade.tachiyomi.source.icon
+import eu.kanade.tachiyomi.source.loadSourceIcon
 import eu.kanade.tachiyomi.source.nameBasedOnEnabledLanguages
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.holder.BaseFlexibleViewHolder
@@ -19,9 +22,14 @@ class MigrationSourceHolder(view: View, val adapter: MigrationSourceAdapter) :
     fun bind(source: HttpSource, sourceEnabled: Boolean) {
         binding.title.text = source.nameBasedOnEnabledLanguages(adapter.enabledLanguages, adapter.extensionManager)
         // Update circle letter image.
+        binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
         itemView.post {
             val icon = source.icon()
-            if (icon != null) binding.sourceImage.setImageDrawable(icon)
+            if (icon != null) {
+                binding.sourceImage.setImageDrawable(icon)
+            } else {
+                binding.sourceImage.loadSourceIcon(source.faviconUrls(), R.drawable.ic_language_24dp)
+            }
         }
 
         if (sourceEnabled) {

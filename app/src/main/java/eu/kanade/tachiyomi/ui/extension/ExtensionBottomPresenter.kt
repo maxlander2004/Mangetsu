@@ -121,6 +121,11 @@ class ExtensionBottomPresenter : BaseMigrationPresenter<ExtensionBottomSheet>() 
         // on/off switch, so the Extensions tab is never an empty screen.
         items += kotatsuSourceItems()
 
+        // Legacy extension APK repos/installed/available lists are removed; only
+        // the built-in Kotatsu sources (above) and the Migrate tab remain.
+        this.extensions = items
+        return items
+
         if (firstLoad) {
             val listOfExtensions = installed + untrusted + available
             listOfExtensions.forEach {

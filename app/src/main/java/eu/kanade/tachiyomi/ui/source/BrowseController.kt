@@ -72,7 +72,6 @@ import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
 import yokai.domain.base.BasePreferences.ExtensionInstaller
 import yokai.i18n.MR
-import yokai.presentation.extension.repo.ExtensionRepoController
 import yokai.util.lang.getString
 import java.util.*
 import kotlin.math.max
@@ -368,9 +367,6 @@ class BrowseController :
                 }
                 R.id.action_sources_settings -> {
                     router.pushController(SettingsBrowseController().withFadeTransaction())
-                }
-                R.id.action_extension_repos_settings -> {
-                    router.pushController(ExtensionRepoController().withFadeTransaction())
                 }
             }
             return@setOnMenuItemClickListener true

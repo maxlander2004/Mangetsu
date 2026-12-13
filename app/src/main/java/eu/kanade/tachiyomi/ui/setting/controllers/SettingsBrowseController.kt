@@ -39,7 +39,6 @@ import eu.kanade.tachiyomi.util.view.snack
 import eu.kanade.tachiyomi.util.view.withFadeTransaction
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences.ExtensionInstaller
-import yokai.presentation.extension.repo.ExtensionRepoController
 
 class SettingsBrowseController : SettingsLegacyController() {
 
@@ -60,10 +59,6 @@ class SettingsBrowseController : SettingsLegacyController() {
 
         preferenceCategory {
             titleRes = MR.strings.extensions
-            preference {
-                title = context.getString(MR.strings.source_repos).addBetaTag(context)
-                onClick { router.pushController(ExtensionRepoController().withFadeTransaction()) }
-            }
             switchPreference {
                 key = PreferenceKeys.automaticExtUpdates
                 titleRes = MR.strings.check_for_extension_updates
