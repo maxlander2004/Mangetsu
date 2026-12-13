@@ -191,6 +191,7 @@ class MangaBackupRestorer(
             // number when the original URL no longer exists), so Recents does not
             // keep stale/raw placeholder rows after sync.
             runCatching {
+                val allDbChapters = getChapter.awaitAll(manga, true)
                 val chapterNumbersByUrl = history.associate { historyEntry ->
                     historyEntry.url to chapters.firstOrNull { it.url == historyEntry.url }?.chapter_number
                 }
@@ -198,7 +199,7 @@ class MangaBackupRestorer(
                 for ((url, lastRead, readDuration) in history) {
                     val chapter = getChapter.awaitByUrl(url, false)
                         ?: chapterNumbersByUrl[url]?.takeIf { it > 0f }?.let { number ->
-                            getChapter.awaitAll(manga, true).firstOrNull { it.chapter_number == number }
+                            allDbChapters.firstOrNull { it.chapter_number == number }
                         }
                     if (chapter != null) {
                         val dbHistory = handler.awaitOneOrNull {
