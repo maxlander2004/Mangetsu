@@ -35,18 +35,11 @@ class KotatsuMangaLoaderContext(
 
     private val network: NetworkHelper = Injekt.get()
 
+    // Plain network client, as in the last known-good build. Do not rebuild a
+    // client per access or add body-peeking interceptors on the request path:
+    // parsers share this client, and a throwing interceptor breaks all sites.
     override val httpClient: OkHttpClient
-        get() = network.client.newBuilder().addInterceptor { chain ->
-            val request = chain.request()
-            val response = chain.proceed(request)
-            val snippet = runCatching { response.peekBody(512).string() }.getOrDefault("")
-            if (response.code !in 200..299 || snippet.trimStart().startsWith("<")) {
-                co.touchlab.kermit.Logger.e {
-                    "Kotatsu HTTP ${response.code} ${request.url} :: ${snippet.take(200)}"
-                }
-            }
-            response
-        }.build()
+        get() = network.client
 
     override val cookieJar: CookieJar = network.cookieJar
 

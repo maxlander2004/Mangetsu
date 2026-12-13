@@ -36,6 +36,7 @@ import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.kotatsu.detailMessage
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.pkgName
 import eu.kanade.tachiyomi.ui.base.controller.BaseCoroutineController
@@ -643,6 +644,7 @@ open class BrowseSourceController(bundle: Bundle) :
         snack?.dismiss()
 
         val message = getErrorMessage(error)
+        val detail = "Details: ${error.cause?.detailMessage() ?: error.detailMessage()}"
         val retryAction = {
             // If not the first page, show bottom binding.progress bar.
             if (adapter.mainItemCount > 0 && progressItem != null) {
@@ -676,11 +678,11 @@ open class BrowseSourceController(bundle: Bundle) :
                 } else {
                     CustomIcons.LocalSource
                 },
-                message,
+                "$message\n$detail",
                 actions,
             )
         } else {
-            snack = binding.sourceLayout.snack(message, Snackbar.LENGTH_INDEFINITE) {
+            snack = binding.sourceLayout.snack("$message\n$detail", Snackbar.LENGTH_INDEFINITE) {
                 setAction(MR.strings.retry) { retryAction() }
             }
         }

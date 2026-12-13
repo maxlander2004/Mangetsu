@@ -38,6 +38,7 @@ import eu.kanade.tachiyomi.network.PREF_DOH_QUAD9
 import eu.kanade.tachiyomi.network.PREF_DOH_SHECAN
 import eu.kanade.tachiyomi.ui.setting.controllers.database.ClearDatabaseController
 import eu.kanade.tachiyomi.ui.setting.controllers.debug.DebugController
+import eu.kanade.tachiyomi.source.kotatsu.SourceErrorLog
 import eu.kanade.tachiyomi.util.CrashLogUtil
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport
@@ -86,6 +87,7 @@ object SettingsAdvancedScreen : ComposableSettings() {
                 subtitle = stringResource(MR.strings.helps_fix_bugs),
             ))
             add(getDumpCrashLog())
+            add(getShareSourceErrorLog())
             add(Preference.PreferenceItem.SwitchPreference(
                 pref = networkPreferences.verboseLogging(),
                 title = stringResource(MR.strings.pref_verbose_logging),
@@ -117,6 +119,16 @@ object SettingsAdvancedScreen : ComposableSettings() {
                     CrashLogUtil(context.localeContext).dumpLogs()
                 }
             }
+        )
+    }
+
+    @Composable
+    private fun getShareSourceErrorLog(): Preference.PreferenceItem.TextPreference {
+        val context = LocalContext.current
+        return Preference.PreferenceItem.TextPreference(
+            title = "Share source error log",
+            subtitle = "Sends the last source errors as a text file",
+            onClick = { SourceErrorLog.share(context) },
         )
     }
 

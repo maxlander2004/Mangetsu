@@ -56,6 +56,7 @@ import eu.kanade.tachiyomi.ui.setting.preferenceCategory
 import eu.kanade.tachiyomi.ui.setting.summaryMRes
 import eu.kanade.tachiyomi.ui.setting.switchPreference
 import eu.kanade.tachiyomi.ui.setting.titleMRes
+import eu.kanade.tachiyomi.source.kotatsu.SourceErrorLog
 import eu.kanade.tachiyomi.util.CrashLogUtil
 import eu.kanade.tachiyomi.util.lang.addBetaTag
 import eu.kanade.tachiyomi.util.system.GLUtil
@@ -131,6 +132,13 @@ class SettingsAdvancedLegacyController : SettingsLegacyController() {
                     CrashLogUtil(context.localeContext).dumpLogs()
                 }
             }
+        }
+
+        preference {
+            key = "share_source_error_log"
+            title = "Share source error log"
+            summary = "Sends the last source errors as a text file"
+            onClick { SourceErrorLog.share(context) }
         }
 
         switchPreference {

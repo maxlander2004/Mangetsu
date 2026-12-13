@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.source.kotatsu
 
+import android.content.Context
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
 import eu.kanade.tachiyomi.network.awaitSuccess
@@ -49,6 +50,13 @@ class KotatsuCatalogueSource(
 
     private val publicUrlStore by lazy { KotatsuPublicUrlStore(Injekt.get()) }
 
+    private val appContext: Context? by lazy { runCatching { Injekt.get<Context>() }.getOrNull() }
+
+    private fun recordError(method: String, url: String, e: Throwable) {
+        Logger.e(e) { "Kotatsu source=$name method=$method url=$url" }
+        SourceErrorLog.log(appContext, name, method, url, e)
+    }
+
     /** Returns the Kotatsu chapter id stored for [url] across all manga, if known. */
     fun kotatsuChapterId(url: String): Long? {
         for (m in chapterIdMaps.values) {
@@ -77,9 +85,12 @@ class KotatsuCatalogueSource(
     override val headers: Headers by lazy { parser.getRequestHeaders() }
 
     override val client: OkHttpClient by lazy {
-        network.client.newBuilder()
-            .addInterceptor(parser as okhttp3.Interceptor)
-            .build()
+        runCatching {
+            network.client.newBuilder().apply {
+                (parser as? okhttp3.Interceptor)?.let { addInterceptor(it) }
+                    ?: Logger.w { "Kotatsu parser is not an interceptor: source=$name" }
+            }.build()
+        }.getOrElse { network.client }
     }
 
     override val baseUrl: String
@@ -98,7 +109,7 @@ class KotatsuCatalogueSource(
             val list = parser.getList(offset, SortOrder.POPULARITY, MangaListFilter.EMPTY)
             MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
         } catch (e: Throwable) {
-            Logger.e(e) { "Kotatsu source=$name method=getList url=$baseUrl" }
+            recordError("getList", baseUrl, e)
             throw Exception(e.toReadableMessage(), e)
         }
     }
@@ -109,7 +120,7 @@ class KotatsuCatalogueSource(
             val list = parser.getList(offset, SortOrder.NEWEST, MangaListFilter.EMPTY)
             MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
         } catch (e: Throwable) {
-            Logger.e(e) { "Kotatsu source=$name method=getList url=$baseUrl" }
+            recordError("getList", baseUrl, e)
             throw Exception(e.toReadableMessage(), e)
         }
     }
@@ -122,7 +133,7 @@ class KotatsuCatalogueSource(
             val list = parser.getList(offset, order, filter)
             MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
         } catch (e: Throwable) {
-            Logger.e(e) { "Kotatsu source=$name method=getList url=$baseUrl" }
+            recordError("getList", baseUrl, e)
             throw Exception(e.toReadableMessage(), e)
         }
     }
@@ -132,7 +143,7 @@ class KotatsuCatalogueSource(
             val parsed = fetchDetailsWithFallback(manga)
             toSManga(parsed).apply { initialized = true }
         } catch (e: Throwable) {
-            Logger.e(e) { "Kotatsu source=$name method=getDetails url=${manga.url}" }
+            recordError("getDetails", manga.url, e)
             val readable = if (name.contains("MangaDex", ignoreCase = true) &&
                 (e.message.orEmpty().trimStart().startsWith("<") || e.message.orEmpty().contains("<!doctype", ignoreCase = true))
             ) {
@@ -167,7 +178,7 @@ class KotatsuCatalogueSource(
                 )
             }
         } catch (e: Throwable) {
-            Logger.e(e) { "Kotatsu source=$name method=getChapterList url=${manga.url}" }
+            recordError("getChapterList", manga.url, e)
             throw Exception(e.toReadableMessage(), e)
         }
     }
@@ -192,11 +203,11 @@ class KotatsuCatalogueSource(
                 try {
                     parser.getDetails(resolved)
                 } catch (e2: Throwable) {
-                    Logger.e(e2) { "Kotatsu source=$name method=getDetails url=${resolved.url}" }
+                    recordError("getDetails", resolved.url, e2)
                     throw Exception(e2.toReadableMessage(), e2)
                 }
             } else {
-                Logger.e(e) { "Kotatsu source=$name method=getDetails url=${manga.url}" }
+                recordError("getDetails", manga.url, e)
                 throw Exception(e.toReadableMessage(), e)
             }
         }
@@ -230,7 +241,7 @@ class KotatsuCatalogueSource(
                 )
             }
         } catch (e: Throwable) {
-            Logger.e(e) { "Kotatsu source=$name method=getPages url=${chapter.url}" }
+            recordError("getPages", chapter.url, e)
             throw Exception(e.toReadableMessage(), e)
         }
     }
@@ -246,7 +257,7 @@ class KotatsuCatalogueSource(
         return try {
             parser.getPageUrl(mangaPage)
         } catch (e: Throwable) {
-            Logger.e(e) { "Kotatsu source=$name method=getPageUrl url=${page.url}" }
+            recordError("getPageUrl", page.url, e)
             page.imageUrl ?: page.url
         }
     }
@@ -271,14 +282,21 @@ class KotatsuCatalogueSource(
     override suspend fun getImage(page: Page): okhttp3.Response {
         val request = imageRequest(page)
         Logger.d { "Kotatsu image request: ${request.url} headers=${request.headers}" }
-        val response = client.newCachelessCallWithProgress(request, page).awaitSuccess()
-        if (response.body?.contentType()?.let { it.type == "image" } != true) {
-            val snippet = runCatching { response.peekBody(200).string() }.getOrDefault("")
-            Logger.e { "Kotatsu image non-image: source=$name code=${response.code} url=${request.url} body=${snippet.take(200)}" }
-        } else {
-            Logger.d { "Kotatsu image response: code=${response.code} url=${request.url}" }
+        return try {
+            val response = client.newCachelessCallWithProgress(request, page).awaitSuccess()
+            val contentType = response.body?.contentType()
+            if (contentType?.type != "image") {
+                val snippet = runCatching { response.peekBody(200).string() }.getOrDefault("")
+                Logger.e { "Kotatsu image non-image: source=$name code=${response.code} url=${request.url} body=${snippet.take(200)}" }
+                SourceErrorLog.log(appContext, name, "getImage", request.url.toString(), IllegalStateException("Non-image response code=${response.code} type=$contentType"))
+            } else {
+                Logger.d { "Kotatsu image response: code=${response.code} url=${request.url}" }
+            }
+            response
+        } catch (e: Throwable) {
+            recordError("getImage", request.url.toString(), e)
+            throw e
         }
-        return response
     }
 
     override suspend fun getMangaUpdate(

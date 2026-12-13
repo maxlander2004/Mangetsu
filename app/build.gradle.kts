@@ -27,7 +27,7 @@ fun runCommand(command: String): String {
 }
 
 @Suppress("PropertyName")
-val _versionName = "1.10.31"
+val _versionName = "1.10.32"
 val betaCount by lazy {
     val betaTags = runCommand("git tag -l --sort=refname v${_versionName}-b*")
 
@@ -50,7 +50,7 @@ val supportedAbis = setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
 android {
     defaultConfig {
         applicationId = "eu.kanade.tachiyomi"
-        versionCode = 178
+        versionCode = 179
         versionName = _versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
@@ -165,7 +165,7 @@ dependencies {
     implementation(projects.source.api)
 
     // Kotatsu parsers, built from the pinned commit by JitPack.
-    implementation("com.github.Kotatsu-Redo:kotatsu-parsers-redo:d036a84e") {
+    implementation("com.github.Kotatsu-Redo:kotatsu-parsers-redo:8a38d7bc") {
         exclude(group = "org.json", module = "json")
     }
 

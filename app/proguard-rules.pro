@@ -113,3 +113,18 @@
 -keep class org.json.** { *; }
 -keepclassmembers class org.json.** { *; }
 -dontwarn org.json.**
+
+# Kotatsu parsers: reflection, enum lookups, annotations and serialization models.
+# Without these rules R8 can strip or rename parser members and every source fails in release.
+-keep class org.koitharu.kotatsu.parsers.** { *; }
+-keep interface org.koitharu.kotatsu.parsers.** { *; }
+-keep enum org.koitharu.kotatsu.parsers.** { *; }
+-keepclassmembers class org.koitharu.kotatsu.parsers.** {
+    *** Companion;
+}
+-keepclasseswithmembers class org.koitharu.kotatsu.parsers.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class org.koitharu.kotatsu.parsers.**$$serializer { *; }
+-keep class * implements okhttp3.Interceptor { *; }
+-dontwarn org.koitharu.kotatsu.parsers.**

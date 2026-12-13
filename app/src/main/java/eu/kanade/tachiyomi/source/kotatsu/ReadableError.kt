@@ -30,6 +30,13 @@ fun Throwable.toReadableMessage(): String {
             message.contains("parser", ignoreCase = true) ->
             "Site changed (parser outdated)"
 
-        else -> "Unknown error"
+        else -> detailMessage()
     }
+}
+
+/** Real error text for the log and the error view. Never just "Unknown error". */
+fun Throwable.detailMessage(): String {
+    val name = this::class.simpleName ?: this::class.java.name
+    val text = message.orEmpty().replace('\n', ' ').trim()
+    return if (text.isBlank()) name.take(160) else "$name: $text".take(160)
 }

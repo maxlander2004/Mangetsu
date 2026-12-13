@@ -35,6 +35,14 @@ class DebugController : SettingsLegacyController() {
                 router.pushController(BackupSchemaController().withFadeTransaction())
             }
         }
+        if (BuildConfig.DEBUG) {
+            preference {
+                title = "Source self-test"
+                onClick {
+                    router.pushController(SourceSelfTestController().withFadeTransaction())
+                }
+            }
+        }
         preferenceCategory {
             title = "App Info"
             preference {
