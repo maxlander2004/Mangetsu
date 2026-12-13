@@ -35,7 +35,7 @@ class ExtensionInstallNotifier(private val context: Context) {
     val progressNotificationBuilder by lazy {
         context.notificationBuilder(Notifications.CHANNEL_EXT_PROGRESS) {
             setContentTitle(context.getString(MR.strings.app_name))
-            setSmallIcon(AR.drawable.stat_sys_download)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setLargeIcon(notificationBitmap)
             setContentTitle(context.getString(MR.strings.updating_extensions))
             setProgress(0, 0, true)
@@ -77,7 +77,7 @@ class ExtensionInstallNotifier(private val context: Context) {
                         extensions.size,
                     ),
                 )
-                .setSmallIcon(R.drawable.ic_extension_updated_24dp)
+                .setSmallIcon(R.drawable.ic_mangetsu)
                 .setOngoing(false)
                 .setContentIntent(NotificationReceiver.openExtensionsPendingActivity(context))
                 .clearActions()

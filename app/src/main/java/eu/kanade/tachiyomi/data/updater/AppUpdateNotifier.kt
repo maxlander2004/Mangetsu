@@ -32,7 +32,7 @@ internal class AppUpdateNotifier(private val context: Context) {
      */
     val notificationBuilder by lazy {
         context.notificationBuilder(Notifications.CHANNEL_COMMON).apply {
-            setSmallIcon(AR.drawable.stat_sys_download)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setContentTitle(context.getString(MR.strings.app_name))
         }
     }
@@ -71,7 +71,7 @@ internal class AppUpdateNotifier(private val context: Context) {
             )
             setContentIntent(pendingIntent)
             setAutoCancel(true)
-            setSmallIcon(AR.drawable.stat_sys_download_done)
+            setSmallIcon(R.drawable.ic_mangetsu)
             color = context.getResourceColor(R.attr.colorSecondary)
             clearActions()
             val isOnA12 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -108,7 +108,7 @@ internal class AppUpdateNotifier(private val context: Context) {
         with(notificationBuilder) {
             setContentTitle(context.getString(MR.strings.app_name))
             setContentText(context.getString(MR.strings.downloading))
-            setSmallIcon(AR.drawable.stat_sys_download)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setProgress(0, 0, true)
             setAutoCancel(false)
             setOngoing(true)
@@ -133,7 +133,7 @@ internal class AppUpdateNotifier(private val context: Context) {
         with(notificationBuilder) {
             setContentTitle(context.getString(MR.strings.app_name))
             setContentText(context.getString(MR.strings.downloading))
-            setSmallIcon(AR.drawable.stat_sys_download)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setProgress(100, progress, false)
             setOnlyAlertOnce(true)
             clearActions()
@@ -149,7 +149,7 @@ internal class AppUpdateNotifier(private val context: Context) {
     fun onInstalling() {
         with(NotificationCompat.Builder(context, Notifications.CHANNEL_INSTALLING)) {
             setContentTitle(context.getString(MR.strings.installing))
-            setSmallIcon(AR.drawable.stat_sys_download)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setProgress(0, 0, true)
             setOnlyAlertOnce(true)
             clearActions()
@@ -165,7 +165,7 @@ internal class AppUpdateNotifier(private val context: Context) {
     fun onDownloadFinished(uri: Uri) {
         with(notificationBuilder) {
             setContentText(context.getString(MR.strings.download_complete))
-            setSmallIcon(AR.drawable.stat_sys_download_done)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setAutoCancel(false)
             setOnlyAlertOnce(false)
             setProgress(0, 0, false)
@@ -223,7 +223,7 @@ internal class AppUpdateNotifier(private val context: Context) {
     fun onDownloadError(url: String) {
         with(notificationBuilder) {
             setContentText(context.getString(MR.strings.download_error))
-            setSmallIcon(AR.drawable.stat_sys_warning)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setOnlyAlertOnce(false)
             setAutoCancel(false)
             setProgress(0, 0, false)
@@ -250,7 +250,7 @@ internal class AppUpdateNotifier(private val context: Context) {
         with(notificationBuilder) {
             setContentTitle(context.getString(MR.strings.app_name))
             setContentText(context.getString(MR.strings.could_not_install_update))
-            setSmallIcon(AR.drawable.stat_sys_warning)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setOnlyAlertOnce(false)
             setAutoCancel(false)
             setProgress(0, 0, false)

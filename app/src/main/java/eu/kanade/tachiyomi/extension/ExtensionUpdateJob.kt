@@ -132,7 +132,7 @@ class ExtensionUpdateJob(private val context: Context, workerParams: WorkerParam
                     val extNames = extensions.joinToString(", ") { it.name }
                     setContentText(extNames)
                     setStyle(NotificationCompat.BigTextStyle().bigText(extNames))
-                    setSmallIcon(R.drawable.ic_extension_update_24dp)
+                    setSmallIcon(R.drawable.ic_mangetsu)
                     color = ContextCompat.getColor(context, R.color.secondaryTachiyomi)
                     setContentIntent(
                         NotificationReceiver.openExtensionsPendingActivity(

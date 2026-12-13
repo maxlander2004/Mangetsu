@@ -66,7 +66,7 @@ class LibraryUpdateNotifier(private val context: Context) {
     val progressNotificationBuilder by lazy {
         context.notificationBuilder(Notifications.CHANNEL_LIBRARY_PROGRESS) {
             setContentTitle(context.getString(MR.strings.updating_library))
-            setSmallIcon(R.drawable.ic_refresh_24dp)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setLargeIcon(notificationBitmap)
             setOngoing(true)
             setOnlyAlertOnce(true)
@@ -310,7 +310,7 @@ class LibraryUpdateNotifier(private val context: Context) {
     fun showQueueSizeWarningNotification() {
         val notification = context.notificationBuilder(Notifications.CHANNEL_LIBRARY_PROGRESS) {
             setContentTitle(context.getString(MR.strings.warning))
-            setSmallIcon(R.drawable.ic_warning_white_24dp)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(MR.strings.notification_size_warning)))
             setContentIntent(NotificationHandler.openUrl(context, HELP_WARNING_URL))
             setTimeoutAfter(30000)

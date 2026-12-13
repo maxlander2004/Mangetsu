@@ -109,12 +109,18 @@ class MangaBackupRestorer(
                         var anchorChapter: Chapter? = null
                         // Number match is the most reliable handle across the two chapter lists.
                         if (anchorChapter == null && anchor.kotatsuLastReadAnchorNumber > 0f) {
-                            anchorChapter = dbChapters.firstOrNull { it.chapter_number == anchor.kotatsuLastReadAnchorNumber }
+                            anchorChapter = dbChapters.firstOrNull {
+                                it.chapter_number > 0f && kotlin.math.abs(it.chapter_number - anchor.kotatsuLastReadAnchorNumber) < 0.001f
+                            }
                         }
                         if (anchorChapter == null) {
                             val target = normalizeChapterName(anchor.kotatsuLastReadAnchorName, manga.title)
                             if (target != null) {
                                 anchorChapter = dbChapters.firstOrNull { normalizeChapterName(it.name, manga.title) == target }
+                                    ?: dbChapters.firstOrNull {
+                                        val n = normalizeChapterName(it.name, manga.title)
+                                        n != null && (n.contains(target) || target.contains(n))
+                                    }
                             }
                         }
                         if (anchorChapter == null && anchor.kotatsuLastReadAnchorPositionFromOldest >= 0) {
@@ -124,17 +130,35 @@ class MangaBackupRestorer(
                         if (anchorChapter == null) {
                             anchor.kotatsuLastReadAnchorUrl?.let { u ->
                                 anchorChapter = dbChapters.firstOrNull { it.url == u }
+                                    ?: dbChapters.firstOrNull { it.url.endsWith(u) || u.endsWith(it.url) }
                             }
+                        }
+                        // Last resort: chapter with the highest number <= anchor number among read candidates.
+                        if (anchorChapter == null && anchor.kotatsuLastReadAnchorNumber > 0f) {
+                            anchorChapter = dbChapters
+                                .filter { it.chapter_number > 0f && it.chapter_number <= anchor.kotatsuLastReadAnchorNumber + 0.001f }
+                                .maxByOrNull { it.chapter_number }
                         }
                         if (anchorChapter != null) {
                             val anchorOrder = anchorChapter.source_order
+                            // Mark chapters at or older than the anchor as read, but keep
+                            // a partially read anchor unread so the reader can resume it.
+                            val anchorFullyRead = anchor.kotatsuLastReadPercent <= 0f ||
+                                anchor.kotatsuLastReadPercent >= 0.99f
                             val updates = dbChapters
                                 .filter { it.source_order >= anchorOrder }
                                 .map { ch ->
+                                    val isAnchor = ch.id == anchorChapter.id
                                     yokai.domain.chapter.models.ChapterUpdate(
                                         id = ch.id!!,
-                                        read = true,
-                                        lastPageRead = if (ch.id == anchorChapter.id && anchor.kotatsuLastReadPage > 0) anchor.kotatsuLastReadPage.toLong() else null,
+                                        read = if (isAnchor) anchorFullyRead else true,
+                                        lastPageRead = if (isAnchor && anchor.kotatsuLastReadPage > 0 && !anchorFullyRead) {
+                                            anchor.kotatsuLastReadPage.toLong()
+                                        } else if (isAnchor && anchor.kotatsuLastReadPage > 0 && anchorFullyRead) {
+                                            0L
+                                        } else {
+                                            null
+                                        },
                                     )
                                 }
                             if (updates.isNotEmpty()) {

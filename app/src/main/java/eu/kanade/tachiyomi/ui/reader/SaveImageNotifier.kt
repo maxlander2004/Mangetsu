@@ -61,7 +61,7 @@ class SaveImageNotifier(private val context: Context) {
     private fun showCompleteNotification(file: UniFile, image: Bitmap) {
         with(notificationBuilder) {
             setContentTitle(context.getString(MR.strings.picture_saved))
-            setSmallIcon(R.drawable.ic_photo_24dp)
+            setSmallIcon(R.drawable.ic_mangetsu)
             setStyle(NotificationCompat.BigPictureStyle().bigPicture(image))
             setLargeIcon(image)
             setAutoCancel(true)
@@ -108,7 +108,7 @@ class SaveImageNotifier(private val context: Context) {
         with(notificationBuilder) {
             setContentTitle(context.getString(MR.strings.download_error))
             setContentText(error ?: context.getString(MR.strings.unknown_error))
-            setSmallIcon(AR.drawable.ic_menu_report_image)
+            setSmallIcon(R.drawable.ic_mangetsu)
         }
         updateNotification()
     }
