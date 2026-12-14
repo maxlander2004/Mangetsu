@@ -73,7 +73,12 @@ class LibraryCategoryAdapter(val controller: LibraryController?) :
         // A copy of manga always unfiltered.
         mangas = list.toList()
 
-        performFilter()
+        val rv = recyclerView
+        if (rv != null && rv.isComputingLayout) {
+            rv.post { performFilter() }
+        } else {
+            performFilter()
+        }
     }
 
     private fun setItemsPerCategoryMap() {
@@ -151,10 +156,20 @@ class LibraryCategoryAdapter(val controller: LibraryController?) :
     }
 
     private fun performFilter() {
+        val rv = recyclerView
+        if (rv != null && rv.isComputingLayout) {
+            rv.post { performFilter() }
+            return
+        }
         runBlocking { performFilterAsync() }
     }
 
     suspend fun performFilterAsync() {
+        val rv = recyclerView
+        if (rv != null && rv.isComputingLayout) {
+            rv.post { runBlocking { performFilterAsync() } }
+            return
+        }
         val s = getFilter(String::class.java)
         if (s.isNullOrBlank()) {
             if (mangas.firstOrNull()?.filter?.isNotBlank() == true) {
@@ -173,7 +188,12 @@ class LibraryCategoryAdapter(val controller: LibraryController?) :
         }
         isLongPressDragEnabled = libraryListener?.canDrag() == true && s.isNullOrBlank()
         setItemsPerCategoryMap()
-        notifyDataSetChanged()
+        val rv2 = recyclerView
+        if (rv2 != null && rv2.isComputingLayout) {
+            rv2.post { notifyDataSetChanged() }
+        } else {
+            notifyDataSetChanged()
+        }
     }
 
     private fun getFirstLetter(name: String): String {

@@ -31,27 +31,39 @@ class GridLayoutManagerAccurateOffset(context: Context?, spanCount: Int) : GridL
     }
 
     override fun computeVerticalScrollOffset(state: RecyclerView.State): Int {
-        if (childCount == 0) {
-            return 0
-        }
-        rView ?: return super.computeVerticalScrollOffset(state)
-        val firstChild = (0 until childCount)
-            .mapNotNull { getChildAt(it) }
-            .mapNotNull { pos -> (pos to getPosition(pos)).takeIf { it.second != RecyclerView.NO_POSITION } }
-            .minByOrNull { it.second } ?: return 0
-        val scrolledY: Int = -firstChild.first.y.toInt()
-        return if (firstChild.second == 0) {
-            scrolledY + paddingTop
-        } else {
+        return try {
+            if (childCount == 0) {
+                return 0
+            }
+            rView ?: return super.computeVerticalScrollOffset(state)
+            val firstChild = (0 until childCount)
+                .mapNotNull { getChildAt(it) }
+                .mapNotNull { pos -> (pos to getPosition(pos)).takeIf { it.second != RecyclerView.NO_POSITION } }
+                .minByOrNull { it.second } ?: return 0
+            val scrolledY: Int = -firstChild.first.y.toInt()
+            if (firstChild.second == 0) {
+                scrolledY + paddingTop
+            } else {
+                super.computeVerticalScrollOffset(state)
+            }
+        } catch (e: Exception) {
             super.computeVerticalScrollOffset(state)
         }
     }
 
     override fun findFirstVisibleItemPosition(): Int {
-        return getFirstPos(rView, toolbarHeight)
+        return try {
+            getFirstPos(rView, toolbarHeight)
+        } catch (e: Exception) {
+            super.findFirstVisibleItemPosition()
+        }
     }
 
     override fun findFirstCompletelyVisibleItemPosition(): Int {
-        return getFirstCompletePos(rView, toolbarHeight)
+        return try {
+            getFirstCompletePos(rView, toolbarHeight)
+        } catch (e: Exception) {
+            super.findFirstCompletelyVisibleItemPosition()
+        }
     }
 }
