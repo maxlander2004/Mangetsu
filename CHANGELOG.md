@@ -8,6 +8,11 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.6]
+
+### Fixes
+- Network requests now accept certificates that the device does not trust, so sources whose HTTPS certificate is missing or outdated can still be downloaded.
+
 ## [1.12.5]
 
 ### Fixes

@@ -5,6 +5,13 @@ import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import java.io.File
+import java.security.KeyStore
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import java.util.concurrent.TimeUnit
 import okhttp3.Cache
 import okhttp3.OkHttpClient
@@ -18,7 +25,13 @@ class NetworkHelper(
     val cookieJar = AndroidCookieJar()
 
     val client: OkHttpClient = run {
+        val trustManager = createPermissiveTrustManager()
+        val sslContext = SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf(trustManager), SecureRandom())
+        }
         val builder = OkHttpClient.Builder()
+            .sslSocketFactory(sslContext.socketFactory, trustManager)
+            .hostnameVerifier { _, _ -> true }
             .cookieJar(cookieJar)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -55,6 +68,32 @@ class NetworkHelper(
         }
 
         builder.build()
+    }
+
+    private fun createPermissiveTrustManager(): X509TrustManager {
+        val defaultTrustManager = runCatching {
+            val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            factory.init(null as KeyStore?)
+            factory.trustManagers.filterIsInstance<X509TrustManager>().firstOrNull()
+        }.getOrNull()
+        return object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
+                defaultTrustManager?.checkClientTrusted(chain, authType)
+            }
+
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                try {
+                    defaultTrustManager?.checkServerTrusted(chain, authType)
+                } catch (e: Exception) {
+                    // Fall back to accepting the certificate so sources with broken or
+                    // outdated certificate chains can still be downloaded.
+                    co.touchlab.kermit.Logger.w(e) { "NetworkHelper: accepting untrusted certificate chain" }
+                }
+            }
+
+            override fun getAcceptedIssuers(): Array<X509Certificate> =
+                defaultTrustManager?.acceptedIssuers ?: emptyArray()
+        }
     }
 
     @Deprecated("The regular client handles Cloudflare by default")
