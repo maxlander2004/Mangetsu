@@ -8,6 +8,11 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.4]
+
+### Fixes
+- Kotatsu restored chapters now keep their Kotatsu chapter id in the database, so downloads work after an app restart instead of failing. Page list cache also keeps more pages for long chapters.
+
 ## [1.12.3]
 
 ### Fixes

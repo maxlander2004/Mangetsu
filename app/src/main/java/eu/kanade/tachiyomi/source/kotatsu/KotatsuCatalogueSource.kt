@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.safeMemo
 import eu.kanade.tachiyomi.source.model.SManga
 import co.touchlab.kermit.Logger
 import okhttp3.Headers
@@ -42,7 +43,7 @@ class KotatsuCatalogueSource(
 ) : HttpSource() {
 
     private val pageMangaMap = object : LinkedHashMap<String, org.koitharu.kotatsu.parsers.model.MangaPage>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, org.koitharu.kotatsu.parsers.model.MangaPage>?): Boolean = size > 128
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, org.koitharu.kotatsu.parsers.model.MangaPage>?): Boolean = size > 1024
     }
 
     // Kotatsu chapter ids keyed by manga url then chapter url, so a long series keeps
@@ -410,11 +411,22 @@ class KotatsuCatalogueSource(
         chapter_number = chapter.number
         scanlator = listOfNotNull(chapter.scanlator, chapter.branch)
             .joinToString(" / ").takeIf { it.isNotBlank() }
+        // Persist the Kotatsu chapter id so downloads keep working after an app
+        // restart, when the in-memory id map is empty.
+        memo = kotlinx.serialization.json.JsonObject(
+            mapOf("kotatsuChapterId" to kotlinx.serialization.json.JsonPrimitive(chapter.id)),
+        )
     }
 
     private fun toMangaChapter(chapter: SChapter): MangaChapter {
+        val memoId = runCatching {
+            chapter.safeMemo()["kotatsuChapterId"]?.let { element ->
+                (element as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()
+            }
+        }.getOrNull()
+        val resolvedId = memoId ?: kotatsuChapterId(chapter.url) ?: 0L
         return MangaChapter(
-            id = kotatsuChapterId(chapter.url) ?: 0L,
+            id = resolvedId,
             title = chapter.name,
             number = chapter.chapter_number,
             volume = 0,
