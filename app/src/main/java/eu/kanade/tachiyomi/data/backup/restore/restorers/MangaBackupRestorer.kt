@@ -99,15 +99,18 @@ class MangaBackupRestorer(
                 manga.id?.let { KotatsuPendingReadAnchors.put(it, backupManga) }
             }
 
-            // Pull the full chapter list from the source so a restored manga is not
-            // left with only the single/placeholder entry from the backup.
-            runCatching {
-                val source = sourceManager.get(manga.source)
-                if (source != null) {
-                    val fetched = source.getChapterList(manga)
-                    if (fetched.isNotEmpty()) {
-                        // Restore is a first import: these chapters are not updates.
-                        syncChaptersWithSource(fetched, manga, source, isInitialImport = true)
+            // Only fetch the full chapter list from the source when the backup did not
+            // already carry chapters. Backups normally include the full chapter list,
+            // so fetching again for every restored title makes large imports very slow.
+            if (chapters.isEmpty()) {
+                runCatching {
+                    val source = sourceManager.get(manga.source)
+                    if (source != null) {
+                        val fetched = source.getChapterList(manga)
+                        if (fetched.isNotEmpty()) {
+                            // Restore is a first import: these chapters are not updates.
+                            syncChaptersWithSource(fetched, manga, source, isInitialImport = true)
+                        }
                     }
                 }
             }
