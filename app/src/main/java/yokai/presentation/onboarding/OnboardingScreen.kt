@@ -22,8 +22,10 @@ import eu.kanade.tachiyomi.R
 import yokai.i18n.MR
 import yokai.util.lang.getString
 import dev.icerock.moko.resources.compose.stringResource
+import eu.kanade.tachiyomi.core.storage.preference.collectAsState
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
+import yokai.domain.storage.StoragePreferences
 import yokai.presentation.onboarding.steps.BackupStep
 import yokai.presentation.onboarding.steps.PermissionStep
 import yokai.presentation.onboarding.steps.ThemeStep
@@ -31,11 +33,15 @@ import yokai.presentation.theme.Size
 
 @Composable
 fun OnboardingScreen(
+    storagePreferences: StoragePreferences,
     onComplete: () -> Unit = {}
 ) {
     val slideDistance = rememberSlideDistance()
 
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
+    val storageDir by storagePreferences.baseStorageDirectory().collectAsState()
+    val folderChosen = storageDir != storagePreferences.baseStorageDirectory().defaultValue()
+
     val steps = remember {
         listOf(
             BackupStep(),
@@ -44,6 +50,11 @@ fun OnboardingScreen(
         )
     }
     val isLastStep = currentStep == steps.lastIndex
+
+    val canAccept = when (currentStep) {
+        0 -> folderChosen
+        else -> steps[currentStep].isComplete
+    }
 
     BackHandler(enabled = currentStep != 0, onBack = { currentStep-- })
 
@@ -59,7 +70,7 @@ fun OnboardingScreen(
                 MR.strings.next
             }
         ),
-        canAccept = steps[currentStep].isComplete,
+        canAccept = canAccept,
         onAcceptClick = {
             if (isLastStep) {
                 onComplete()

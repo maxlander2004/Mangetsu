@@ -8,6 +8,11 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.7]
+
+### Changes
+- First-run onboarding now requires choosing a storage folder before continuing.
+
 ## [1.12.6]
 
 ### Fixes

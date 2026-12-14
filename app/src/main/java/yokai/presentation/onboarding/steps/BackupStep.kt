@@ -30,16 +30,23 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uy.kohesive.injekt.injectLazy
+import yokai.domain.storage.StoragePreferences
 import yokai.i18n.MR
+import yokai.presentation.component.preference.storageLocationText
+import yokai.presentation.settings.screen.data.storageLocationPicker
 import yokai.presentation.theme.Size
 import yokai.util.lang.getString
 
 /**
  * First onboarding step: bring an existing library back, or start fresh.
+ * Also forces the user to pick a storage folder before continuing.
  */
 internal class BackupStep : OnboardingStep {
 
     override val isComplete: Boolean = true
+
+    private val storagePreferences: StoragePreferences by injectLazy()
 
     @Composable
     override fun Content() {
@@ -69,10 +76,34 @@ internal class BackupStep : OnboardingStep {
             }
         }
 
+        val storagePicker = storageLocationPicker(storagePreferences.baseStorageDirectory())
+
         Column(
             modifier = Modifier.padding(Size.medium).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(Size.medium),
         ) {
+            Text(
+                text = stringResource(
+                    MR.strings.onboarding_storage_info,
+                    context.getString(MR.strings.app_name),
+                    storageLocationText(storagePreferences.baseStorageDirectory()),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    try {
+                        storagePicker.launch(null)
+                    } catch (e: Exception) {
+                        context.toast(MR.strings.file_picker_error)
+                    }
+                },
+            ) {
+                Text(stringResource(MR.strings.onboarding_storage_action_select))
+            }
+
             Text(
                 text = stringResource(MR.strings.onboarding_backup_description),
                 style = MaterialTheme.typography.bodyMedium,

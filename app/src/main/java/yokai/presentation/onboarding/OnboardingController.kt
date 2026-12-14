@@ -7,11 +7,13 @@ import eu.kanade.tachiyomi.core.storage.preference.collectAsState
 import eu.kanade.tachiyomi.ui.base.controller.BaseComposeController
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
+import yokai.domain.storage.StoragePreferences
 
 class OnboardingController :
     BaseComposeController() {
 
     val basePreferences by injectLazy<BasePreferences>()
+    val storagePreferences by injectLazy<StoragePreferences>()
 
     @Composable
     override fun ScreenContent() {
@@ -31,7 +33,8 @@ class OnboardingController :
         )
 
         OnboardingScreen(
-            onComplete = finishOnboarding
+            storagePreferences = storagePreferences,
+            onComplete = finishOnboarding,
         )
     }
 }
