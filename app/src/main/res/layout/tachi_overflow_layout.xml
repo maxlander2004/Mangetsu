@@ -81,23 +81,13 @@
                     app:layout_constraintWidth_min="wrap"
                     android:layout_height="wrap_content"
                     app:layout_constraintTop_toBottomOf="@id/divider"
-                    app:layout_constraintBottom_toTopOf="@id/stats_item"
+                    app:layout_constraintBottom_toTopOf="@id/about_item"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     android:text="@string/settings"
                     app:icon="@drawable/ic_outline_settings_24dp" />
 
-                <eu.kanade.tachiyomi.widget.MenuSheetItemView
-                    android:id="@+id/stats_item"
-                    android:layout_width="0dp"
-                    app:layout_constraintWidth_min="wrap"
-                    android:layout_height="wrap_content"
-                    app:layout_constraintTop_toBottomOf="@id/settings_item"
-                    app:layout_constraintBottom_toTopOf="@+id/about_item"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintEnd_toEndOf="parent"
-                    android:text="@string/stats"
-                    app:icon="@drawable/ic_query_stats_24dp" />
+
 
 
                 <eu.kanade.tachiyomi.widget.MenuSheetItemView
@@ -105,24 +95,12 @@
                     android:layout_width="0dp"
                     app:layout_constraintWidth_min="wrap"
                     android:layout_height="wrap_content"
-                    app:layout_constraintTop_toBottomOf="@id/stats_item"
-                    app:layout_constraintBottom_toTopOf="@+id/help_item"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintEnd_toEndOf="parent"
-                    android:text="@string/about"
-                    app:icon="@drawable/ic_info_outline_24dp" />
-
-                <eu.kanade.tachiyomi.widget.MenuSheetItemView
-                    android:id="@+id/help_item"
-                    android:layout_width="0dp"
-                    app:layout_constraintWidth_min="wrap"
-                    android:layout_height="wrap_content"
-                    app:layout_constraintTop_toBottomOf="@id/about_item"
+                    app:layout_constraintTop_toBottomOf="@id/settings_item"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintBottom_toBottomOf="parent"
-                    android:text="@string/help"
-                    app:icon="@drawable/ic_help_outline_24dp" />
+                    android:text="@string/about"
+                    app:icon="@drawable/ic_info_outline_24dp" />
 
             </androidx.constraintlayout.widget.ConstraintLayout>
         </androidx.core.widget.NestedScrollView>

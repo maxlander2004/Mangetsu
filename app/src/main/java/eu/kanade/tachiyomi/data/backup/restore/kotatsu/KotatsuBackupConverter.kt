@@ -181,12 +181,12 @@ class KotatsuBackupConverter(
                     genre = manga.tagTitles,
                     status = statusOf(manga.state),
                     thumbnailUrl = (manga.coverUrl ?: manga.largeCoverUrl)?.takeIf { it.isNotBlank() },
-                    dateAdded = (
+                    dateAdded = epochMillis(
                         rows.firstOrNull()?.createdAt?.takeIf { it > 0 }
                             ?: historyEntry?.createdAt?.takeIf { it > 0 }
                             ?: bookmarksForManga.firstOrNull()?.createdAt?.takeIf { it > 0 }
-                            ?: System.currentTimeMillis() / 1000L
-                        ) * 1000L,
+                            ?: System.currentTimeMillis(),
+                    ),
                     chapters = chaptersFromIndex.mapIndexed { order, chapter ->
                         val url = chapter.url.ifBlank { chapter.id.toString() }
                         val isLastRead = chapter.id == lastReadChapterId
@@ -219,7 +219,7 @@ class KotatsuBackupConverter(
                             read = read,
                             bookmark = isBookmarked,
                             lastPageRead = if (isLastRead) lastPage else if (isBookmarked) bookmarkPage else 0,
-                            dateUpload = chapter.uploadDate * 1000L,
+                            dateUpload = epochMillis(chapter.uploadDate),
                             chapterNumber = chapter.number,
                             sourceOrder = yokaiSourceOrder,
                         )
@@ -229,7 +229,7 @@ class KotatsuBackupConverter(
                         listOf(
                             BackupHistory(
                                 url = lastReadChapter.url,
-                                lastRead = historyEntry.updatedAt * 1000L,
+                                lastRead = epochMillis(historyEntry.updatedAt),
                             ),
                         )
                     } else {
@@ -288,6 +288,13 @@ class KotatsuBackupConverter(
             .digest("kotatsu-unmatched:${sourceName.lowercase()}".toByteArray())
         val value = (0..7).fold(0L) { acc, i -> (acc shl 8) or (digest[i].toLong() and 0xff) }
         return -((value and Long.MAX_VALUE) or 1L)
+    }
+
+    /** Real Kotatsu backups store epoch milliseconds; a value in seconds is converted too. */
+    private fun epochMillis(value: Long): Long = when {
+        value <= 0L -> 0L
+        value < 100_000_000_000L -> value * 1000L
+        else -> value
     }
 
     private fun statusOf(state: String?): Int = when (state?.uppercase()) {

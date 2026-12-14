@@ -13,17 +13,12 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.main.FloatingSearchInterface
 import eu.kanade.tachiyomi.ui.more.AboutController
 import eu.kanade.tachiyomi.ui.setting.SettingsLegacyController
-import eu.kanade.tachiyomi.ui.setting.controllers.legacy.SettingsAdvancedLegacyController
-import eu.kanade.tachiyomi.ui.setting.controllers.legacy.SettingsDataLegacyController
 import eu.kanade.tachiyomi.ui.setting.controllers.search.SettingsSearchController
 import eu.kanade.tachiyomi.ui.setting.iconRes
 import eu.kanade.tachiyomi.ui.setting.iconTint
 import eu.kanade.tachiyomi.ui.setting.onClick
-import eu.kanade.tachiyomi.ui.setting.onLongClick
 import eu.kanade.tachiyomi.ui.setting.preference
-import eu.kanade.tachiyomi.ui.setting.preferenceLongClickable
 import eu.kanade.tachiyomi.util.system.getResourceColor
-import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.activityBinding
 import eu.kanade.tachiyomi.util.view.fadeTransactionHandler
 import eu.kanade.tachiyomi.util.view.openInBrowser
@@ -85,15 +80,11 @@ class SettingsMainController : SettingsLegacyController(), FloatingSearchInterfa
             titleRes = MR.strings.tracking
             onClick { navigateTo(SettingsTrackingController()) }
         }
-        preferenceLongClickable {
+        preference {
             iconRes = R.drawable.ic_storage_24dp
             iconTint = tintColor
             titleRes = MR.strings.data_and_storage
             onClick { navigateTo(SettingsDataController()) }
-            onLongClick {
-                navigateTo(SettingsDataLegacyController())
-                context.toast("You're entering legacy version of 'Data and storage'")
-            }
         }
         preference {
             iconRes = R.drawable.ic_security_24dp
@@ -101,15 +92,11 @@ class SettingsMainController : SettingsLegacyController(), FloatingSearchInterfa
             titleRes = MR.strings.security
             onClick { navigateTo(SettingsSecurityController()) }
         }
-        preferenceLongClickable {
+        preference {
             iconRes = R.drawable.ic_code_24dp
             iconTint = tintColor
             titleRes = MR.strings.advanced
-            onClick { navigateTo(SettingsAdvancedLegacyController()) }
-            onLongClick {
-                navigateTo(SettingsAdvancedController())
-                context.toast("You're entering experimental version of 'Advanced'")
-            }
+            onClick { navigateTo(SettingsAdvancedController()) }
         }
         preference {
             iconRes = R.drawable.ic_info_outline_24dp

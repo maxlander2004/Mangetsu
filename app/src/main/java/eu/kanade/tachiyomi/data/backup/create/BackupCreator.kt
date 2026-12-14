@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.backup.create.creators.CategoriesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.MangaBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.SourcesBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.kotatsu.KotatsuBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import java.io.FileOutputStream
@@ -29,12 +30,22 @@ import yokai.domain.manga.interactor.GetManga
 import yokai.i18n.MR
 import yokai.util.lang.getString
 
+/** The files one backup run wrote, with the counts shown to the user. */
+data class BackupResult(
+    val files: List<Uri>,
+    val mangaCount: Int,
+    val categoryCount: Int,
+    val readChapters: Int,
+    val skippedSources: Set<String> = emptySet(),
+)
+
 class BackupCreator(
     val context: Context,
     private val categoriesBackupCreator: CategoriesBackupCreator = CategoriesBackupCreator(),
     private val mangaBackupCreator: MangaBackupCreator = MangaBackupCreator(),
     private val preferenceBackupCreator: PreferenceBackupCreator = PreferenceBackupCreator(),
     private val sourcesBackupCreator: SourcesBackupCreator = SourcesBackupCreator(),
+    private val kotatsuBackupCreator: KotatsuBackupCreator = KotatsuBackupCreator(),
     private val getManga: GetManga = Injekt.get(),
 ) {
 
@@ -42,35 +53,28 @@ class BackupCreator(
     private val backupPreferences: BackupPreferences = Injekt.get()
 
     /**
-     * Create backup Json file from database
+     * Create a backup in the folder [uri] from database data.
      *
-     * @param uri path of Uri
+     * @param uri folder of the backup files
      * @param isAutoBackup backup called from scheduled backup job
+     * @param format which files to write, one or both
      */
-    suspend fun createBackup(uri: Uri, options: BackupOptions, isAutoBackup: Boolean): String {
-        var file: UniFile? = null
+    suspend fun createBackup(
+        uri: Uri,
+        options: BackupOptions,
+        isAutoBackup: Boolean,
+        format: BackupFormat = BackupFormat.BOTH,
+    ): BackupResult {
+        val createdFiles = mutableListOf<UniFile>()
         try {
-            file = if (isAutoBackup) {
-                // Get dir of file and create
-                val dir = UniFile.fromUri(context, uri)
-
-                // Delete older backups
-                val numberOfBackups = backupPreferences.numberOfBackups().get()
-                dir?.listFiles { _, filename -> Backup.filenameRegex.matches(filename) }
-                    .orEmpty()
-                    .sortedByDescending { it.name }
-                    .drop(numberOfBackups - 1)
-                    .forEach { it.delete() }
-
-                // Create new file to place backup
-                dir?.createFile(Backup.getBackupFilename())
-            } else {
-                UniFile.fromUri(context, uri)
-            } ?: throw IllegalStateException("Unable to retrieve backup destination")
-
-            if (!file.isFile) {
-                throw IllegalStateException("Invalid backup destination")
+            val dir = UniFile.fromUri(context, uri)
+                ?: throw IllegalStateException("Unable to retrieve backup destination")
+            if (!dir.isDirectory) {
+                throw IllegalStateException("Backup destination is not a folder")
             }
+
+            // Delete older backups of each format that this run writes.
+            if (isAutoBackup) deleteOldBackups(dir, format)
 
             val readNotFavorites = if (options.readManga) getManga.awaitReadNotFavorites() else emptyList()
             val backupManga = backupMangas(getManga.awaitFavorites() + readNotFavorites, options)
@@ -82,29 +86,73 @@ class BackupCreator(
                 backupSourcePreferences = backupSourcePreferences(options),
             )
 
-            val byteArray = parser.encodeToByteArray(Backup.serializer(), backup)
-            if (byteArray.isEmpty()) {
-                throw IllegalStateException(context.getString(MR.strings.empty_backup_error))
+            // Both files of a run share one timestamp, so they are easy to pair.
+            val timestamp = Backup.currentTimestamp()
+            var kotatsuStats: KotatsuBackupCreator.Stats? = null
+
+            if (format.includesTachiyomi) {
+                val file = dir.createFile(Backup.getBackupFilename(timestamp))
+                    ?: throw IllegalStateException("Unable to create backup file")
+                createdFiles += file
+
+                val byteArray = parser.encodeToByteArray(Backup.serializer(), backup)
+                if (byteArray.isEmpty()) {
+                    throw IllegalStateException(context.getString(MR.strings.empty_backup_error))
+                }
+
+                file.openOutputStream().also {
+                    // Force overwrite old file
+                    (it as? FileOutputStream)?.channel?.truncate(0)
+                }.sink().gzip().buffer().use { it.write(byteArray) }
+
+                // Make sure it's a valid backup file
+                BackupFileValidator().validate(context, file.uri)
             }
 
-            file.openOutputStream().also {
-                // Force overwrite old file
-                (it as? FileOutputStream)?.channel?.truncate(0)
-            }.sink().gzip().buffer().use { it.write(byteArray) }
-            val fileUri = file.uri
+            if (format.includesKotatsu) {
+                val file = dir.createFile(Backup.getKotatsuBackupFilename(timestamp))
+                    ?: throw IllegalStateException("Unable to create backup file")
+                createdFiles += file
 
-            // Make sure it's a valid backup file
-            BackupFileValidator().validate(context, fileUri)
+                file.openOutputStream().also {
+                    (it as? FileOutputStream)?.channel?.truncate(0)
+                }.use { out ->
+                    kotatsuStats = kotatsuBackupCreator.create(backup, out)
+                }
+            }
 
             if (isAutoBackup) {
                 backupPreferences.lastAutoBackupTimestamp().set(Instant.now().toEpochMilli())
             }
 
-            return fileUri.toString()
+            return BackupResult(
+                files = createdFiles.map(UniFile::getUri),
+                mangaCount = kotatsuStats?.mangas ?: backup.backupManga.size,
+                categoryCount = backup.backupCategories.size,
+                readChapters = kotatsuStats?.readChapters
+                    ?: backup.backupManga.sumOf { manga -> manga.chapters.count { it.read } },
+                skippedSources = kotatsuStats?.skippedSources.orEmpty(),
+            )
         } catch (e: Exception) {
             Logger.e(e) { "Backup failed: ${e.message}" }
-            file?.delete()
+            createdFiles.forEach { runCatching { it.delete() } }
             throw e
+        }
+    }
+
+    /** Keeps [numberOfBackups] files of each format this run writes. */
+    private fun deleteOldBackups(dir: UniFile, format: BackupFormat) {
+        val numberOfBackups = backupPreferences.numberOfBackups().get()
+        val regexes = buildList {
+            if (format.includesTachiyomi) add(Backup.filenameRegex)
+            if (format.includesKotatsu) add(Backup.kotatsuFilenameRegex)
+        }
+        regexes.forEach { regex ->
+            dir.listFiles { _, filename -> regex.matches(filename) }
+                .orEmpty()
+                .sortedByDescending { it.name }
+                .drop(numberOfBackups - 1)
+                .forEach { it.delete() }
         }
     }
 

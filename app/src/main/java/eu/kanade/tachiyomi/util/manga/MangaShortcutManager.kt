@@ -13,7 +13,6 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.SizeResolver
 import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.appwidget.TachiyomiWidgetManager
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.domain.manga.models.Manga
@@ -40,7 +39,6 @@ class MangaShortcutManager(
 
     fun updateShortcuts(context: Context) {
         launchIO {
-            with(TachiyomiWidgetManager()) { context.init() }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N_MR1) {
                 if (!preferences.showSeriesInShortcuts().get() && !preferences.showSourcesInShortcuts().get()) {
                     val shortcutManager = context.getSystemService(ShortcutManager::class.java)

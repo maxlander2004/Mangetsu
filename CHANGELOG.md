@@ -8,6 +8,27 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.11.0]
+
+### Additions
+- Dual backup export: Tachiyomi/Yokai (`.tachibk`) and Kotatsu (`.bk.zip`), one or both with the same timestamp. The format is picked in the backup dialog and used by automatic backups.
+- Kotatsu backups now include a `sources` section, real history, categories and stable ids.
+- Extensions: source icons are saved on the device and show offline. A letter placeholder shows while an icon loads, and each source is fetched once.
+- Language filter on the Extensions tab (All plus every language that is present).
+
+### Changes
+- New accent palette (indigo/violet) and a rounded pill on the selected bottom tab. Rounder covers, cards and dialogs.
+- Onboarding starts with "Restore backup". The empty library offers Restore backup and Browse.
+
+### Fixes
+- Kotatsu exporter: correct manga and chapter ids, history, source names, timestamps, categories, tags and `publicUrl`.
+
+### Removals
+- Statistics screen, home-screen updates widget, hidden legacy/experimental settings entries, dead Help link and the storage onboarding step.
+
+### Other
+- Kotatsu import accepts epoch seconds as well as milliseconds.
+
 ## [Unreleased]
 
 ### Other

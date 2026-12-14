@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.extension
 
 import android.view.View
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.databinding.KotatsuSourceItemBinding
 import eu.kanade.tachiyomi.source.faviconUrlsFor
 import eu.kanade.tachiyomi.source.loadSourceIcon
@@ -32,13 +31,13 @@ class KotatsuSourceHolder(view: View, val adapter: ExtensionAdapter) :
         binding.sourceSwitch.isChecked = item.enabled
 
         binding.sourceImage.dispose()
-        binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
         itemView.post {
             runCatching {
-                val urls = faviconUrlsFor(item.baseUrl)
-                if (urls.isNotEmpty()) {
-                    binding.sourceImage.loadSourceIcon(urls, R.drawable.ic_language_24dp)
-                }
+                binding.sourceImage.loadSourceIcon(
+                    item.sourceId,
+                    item.name,
+                    faviconUrlsFor(item.baseUrl),
+                )
             }
         }
     }

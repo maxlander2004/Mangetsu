@@ -5,8 +5,10 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
@@ -29,7 +31,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.view.ActionMode
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.HeartBroken
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.animation.doOnEnd
 import androidx.core.view.ViewCompat
@@ -61,6 +63,8 @@ import eu.davidea.flexibleadapter.items.IHeader
 import eu.davidea.flexibleadapter.items.ISectionable
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.preference.Preference
+import eu.kanade.tachiyomi.data.backup.BackupFileValidator
+import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.database.models.Category
 import eu.kanade.tachiyomi.data.database.models.LibraryManga
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
@@ -107,6 +111,7 @@ import eu.kanade.tachiyomi.util.system.launchUI
 import eu.kanade.tachiyomi.util.system.materialAlertDialog
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.rootWindowInsetsCompat
+import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.activityBinding
 import eu.kanade.tachiyomi.util.view.collapse
 import eu.kanade.tachiyomi.util.view.compatToolTipText
@@ -1127,6 +1132,59 @@ open class LibraryController(
         super.onDestroyView(view)
     }
 
+    /** Lets the user pick a backup file straight from the empty library. */
+    private fun startRestoreBackup() {
+        val context = binding.root.context
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try {
+            startActivityForResult(
+                Intent.createChooser(intent, context.getString(MR.strings.select_backup_file)),
+                REQUEST_RESTORE_BACKUP,
+            )
+        } catch (e: ActivityNotFoundException) {
+            context.toast(MR.strings.file_picker_error)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_RESTORE_BACKUP || resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        val context = binding.root.context
+        viewScope.launchIO {
+            val results = try {
+                BackupFileValidator().validate(context, uri)
+            } catch (e: Exception) {
+                null
+            }
+            viewScope.launchUI { showRestoreConfirmDialog(context, uri, results) }
+        }
+    }
+
+    private fun showRestoreConfirmDialog(context: Context, uri: Uri, results: BackupFileValidator.Results?) {
+        if (results == null) {
+            context.toast(MR.strings.invalid_backup_file)
+            return
+        }
+        var message = context.getString(MR.strings.restore_content_full)
+        if (results.missingSources.isNotEmpty()) {
+            message += "\n\n" + context.getString(MR.strings.restore_missing_sources) + "\n" +
+                results.missingSources.joinToString("\n") { "- $it" }
+        }
+        context.materialAlertDialog()
+            .setTitle(MR.strings.restore_backup)
+            .setMessage(message)
+            .setPositiveButton(MR.strings.restore) { _, _ ->
+                context.toast(MR.strings.restoring_backup)
+                BackupRestoreJob.start(context, uri)
+            }
+            .setNegativeButton(AR.string.cancel, null)
+            .show()
+    }
+
     open fun onNextLibraryUpdate(mangaMap: List<LibraryItem>, freshStart: Boolean = false) {
         if (isPoppingIn) {
             tempItems = mangaMap
@@ -1141,7 +1199,7 @@ open class LibraryController(
             binding.emptyView.hide()
         } else {
             binding.emptyView.show(
-                Icons.Filled.HeartBroken,
+                Icons.Outlined.AutoStories,
                 if (hasActiveFilters) {
                     MR.strings.no_matches_for_filters
                 } else {
@@ -1149,8 +1207,9 @@ open class LibraryController(
                 },
                 if (!hasActiveFilters) {
                     listOf(
-                        EmptyView.Action(MR.strings.getting_started_guide) {
-                            activity?.openInBrowser("https://tachiyomi.org/docs/guides/getting-started#_2-adding-sources")
+                        EmptyView.Action(MR.strings.restore_backup) { startRestoreBackup() },
+                        EmptyView.Action(MR.strings.browse) {
+                            (activity as? MainActivity)?.goToTab(R.id.nav_browse)
                         },
                     )
                 } else {
@@ -2204,3 +2263,5 @@ open class LibraryController(
         }
     }
 }
+
+private const val REQUEST_RESTORE_BACKUP = 4171

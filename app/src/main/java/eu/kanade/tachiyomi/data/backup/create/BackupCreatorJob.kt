@@ -50,10 +50,14 @@ class BackupCreatorJob(private val context: Context, workerParams: WorkerParamet
 
         val options = inputData.getBooleanArray(BACKUP_FLAGS_KEY)?.let { BackupOptions.fromBooleanArray(it) }
             ?: BackupOptions()
+        val format = inputData.getInt(BACKUP_FORMAT_KEY, -1)
+            .takeIf { it >= 0 }
+            ?.let(BackupFormat::fromId)
+            ?: BackupFormat.fromId(Injekt.get<BackupPreferences>().backupFormat().get())
 
         return try {
-            val location = BackupCreator(context).createBackup(uri, options, isAutoBackup)
-            if (!isAutoBackup) notifier.showBackupComplete(UniFile.fromUri(context, location.toUri())!!)
+            val result = BackupCreator(context).createBackup(uri, options, isAutoBackup, format)
+            if (!isAutoBackup) notifier.showBackupComplete(result)
             Result.success()
         } catch (e: Exception) {
             Logger.e(e) { "Unable to create backup" }
@@ -114,11 +118,12 @@ class BackupCreatorJob(private val context: Context, workerParams: WorkerParamet
             }
         }
 
-        fun startNow(context: Context, uri: Uri, options: BackupOptions) {
+        fun startNow(context: Context, uri: Uri, options: BackupOptions, format: BackupFormat = BackupFormat.BOTH) {
             val inputData = workDataOf(
                 IS_AUTO_BACKUP_KEY to false,
                 LOCATION_URI_KEY to uri.toString(),
                 BACKUP_FLAGS_KEY to options.asBooleanArray(),
+                BACKUP_FORMAT_KEY to format.id,
             )
             val request = OneTimeWorkRequestBuilder<BackupCreatorJob>()
                 .addTag(TAG_MANUAL)
@@ -134,4 +139,5 @@ private const val TAG_MANUAL = "$TAG_AUTO:manual"
 
 private const val IS_AUTO_BACKUP_KEY = "is_auto_backup" // Boolean
 private const val LOCATION_URI_KEY = "location_uri" // String
-private const val BACKUP_FLAGS_KEY = "backup_flags" // Int
+private const val BACKUP_FLAGS_KEY = "backup_flags" // Boolean array
+private const val BACKUP_FORMAT_KEY = "backup_format" // Int

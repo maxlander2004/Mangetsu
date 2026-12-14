@@ -72,7 +72,6 @@ class SourceHolder(view: View, val adapter: SourceAdapter) :
         // Set source icon after layout. Loading Coil requests during bind can throw if the
         // row is recycled mid-layout, so run it later and never let one bad icon crash the list.
         binding.sourceImage.dispose()
-        binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
         itemView.post {
             runCatching {
                 val icon = source.icon()
@@ -83,8 +82,9 @@ class SourceHolder(view: View, val adapter: SourceAdapter) :
                         // One icon pipeline for all sources: try the site favicon, fall back to
                         // the generic language icon if it cannot be loaded.
                         binding.sourceImage.loadSourceIcon(
+                            source.id,
+                            source.name,
                             source.faviconUrls(),
-                            R.drawable.ic_language_24dp,
                         )
                     }
                 }

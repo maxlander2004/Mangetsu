@@ -24,8 +24,8 @@ import yokai.util.lang.getString
 import dev.icerock.moko.resources.compose.stringResource
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
+import yokai.presentation.onboarding.steps.BackupStep
 import yokai.presentation.onboarding.steps.PermissionStep
-import yokai.presentation.onboarding.steps.StorageStep
 import yokai.presentation.onboarding.steps.ThemeStep
 import yokai.presentation.theme.Size
 
@@ -38,8 +38,8 @@ fun OnboardingScreen(
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
     val steps = remember {
         listOf(
+            BackupStep(),
             ThemeStep(),
-            StorageStep(),
             PermissionStep(),
         )
     }

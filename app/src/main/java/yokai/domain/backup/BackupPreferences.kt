@@ -10,5 +10,7 @@ class BackupPreferences(private val preferenceStore: PreferenceStore) {
 
     fun backupInterval() = preferenceStore.getInt(PreferenceKeys.backupInterval, 0)
 
+    fun backupFormat() = preferenceStore.getInt(PreferenceKeys.backupFormat, 0)
+
     fun lastAutoBackupTimestamp() = preferenceStore.getLong(Preference.appStateKey("last_auto_backup_timestamp"), 0L)
 }

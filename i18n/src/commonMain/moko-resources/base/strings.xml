@@ -8,7 +8,10 @@
     <string name="action_bar_up_description">Navigate up</string>
 
     <string name="onboarding_heading">Welcome!</string>
-    <string name="onboarding_description">Let\'s pick some defaults. You can always change these things later in the settings.</string>
+    <string name="onboarding_description">Restore your backup to start reading right away. You can change everything later in the settings.</string>
+    <string name="onboarding_backup_description">Already read on another app? Choose your backup file and your manga, history and categories come back.</string>
+    <string name="onboarding_backup_action">Choose backup file</string>
+    <string name="onboarding_backup_note">The file stays on this device. You can also skip this and browse for series.</string>
     <string name="onboarding_finish">Get started</string>
     <string name="onboarding_storage_info">Select a folder where %1$s will store chapter downloads, backups, and more.\n\nA dedicated folder is recommended.\n\nSelected folder: %2$s</string>
     <string name="onboarding_storage_action_select">Select a folder</string>
@@ -771,6 +774,11 @@
     <string name="backup_location">Backup location</string>
     <string name="automatic_backups">Automatic backups</string>
     <string name="backup_frequency">Backup frequency</string>
+    <string name="backup_format">Backup format</string>
+    <string name="format_both">Both (Tachiyomi and Kotatsu)</string>
+    <string name="format_tachiyomi">Tachiyomi / Yokai only</string>
+    <string name="format_kotatsu">Kotatsu only</string>
+    <string name="backup_created_counts">Library: %1$d, categories: %2$d, read chapters: %3$d</string>
     <string name="max_auto_backups">Max automatic backups</string>
     <string name="invalid_backup_file">Invalid backup file</string>
     <string name="invalid_backup_file_type">Invalid backup file type: %1$s\nIt should end with ".proto.gz" or ".json".</string>

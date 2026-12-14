@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import androidx.core.app.NotificationCompat
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.backup.create.BackupResult
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
@@ -62,21 +63,35 @@ class BackupNotifier(private val context: Context) {
         }
     }
 
-    fun showBackupComplete(unifile: UniFile) {
+    /** Shows one message for the whole run, with the counts and a Share action for every file. */
+    fun showBackupComplete(result: BackupResult) {
         context.notificationManager.cancel(Notifications.ID_BACKUP_PROGRESS)
 
         with(completeNotificationBuilder) {
             setContentTitle(context.getString(MR.strings.backup_created))
-            setContentText(unifile.filePath ?: unifile.name)
+            setContentText(
+                context.getString(
+                    MR.strings.backup_created_counts,
+                    result.mangaCount,
+                    result.categoryCount,
+                    result.readChapters,
+                ),
+            )
 
             // Clear old actions if they exist
             clearActions()
 
-            addAction(
-                R.drawable.ic_share_24dp,
-                context.getString(MR.strings.share),
-                NotificationReceiver.shareBackupPendingBroadcast(context, unifile.uri, Notifications.ID_BACKUP_COMPLETE),
-            )
+            if (result.files.isNotEmpty()) {
+                addAction(
+                    R.drawable.ic_share_24dp,
+                    context.getString(MR.strings.share),
+                    NotificationReceiver.shareBackupsPendingBroadcast(
+                        context,
+                        result.files,
+                        Notifications.ID_BACKUP_COMPLETE,
+                    ),
+                )
+            }
 
             show(Notifications.ID_BACKUP_COMPLETE)
         }

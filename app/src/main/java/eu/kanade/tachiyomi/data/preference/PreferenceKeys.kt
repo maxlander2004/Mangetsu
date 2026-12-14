@@ -118,6 +118,7 @@ object PreferenceKeys {
     const val librarySearchSuggestion = "library_search_suggestion"
 
     const val numberOfBackups = "backup_slots"
+    const val backupFormat = "backup_format"
 
     const val backupInterval = "backup_interval"
 

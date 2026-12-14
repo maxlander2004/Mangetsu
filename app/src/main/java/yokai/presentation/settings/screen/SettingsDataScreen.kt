@@ -32,6 +32,7 @@ import dev.icerock.moko.resources.compose.stringResource
 import eu.kanade.tachiyomi.core.storage.preference.collectAsState
 import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.create.BackupCreatorJob
+import eu.kanade.tachiyomi.data.backup.create.BackupFormat
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.cache.CoverCache
@@ -235,6 +236,15 @@ object SettingsDataScreen : ComposableSettings() {
                         BackupCreatorJob.setupTask(context, it)
                         true
                     },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    pref = backupPreferences.backupFormat(),
+                    title = stringResource(MR.strings.backup_format),
+                    entries = persistentMapOf(
+                        BackupFormat.BOTH.id to stringResource(MR.strings.format_both),
+                        BackupFormat.TACHIYOMI.id to stringResource(MR.strings.format_tachiyomi),
+                        BackupFormat.KOTATSU.id to stringResource(MR.strings.format_kotatsu),
+                    ),
                 ),
                 Preference.PreferenceItem.ListPreference(
                     pref = backupPreferences.numberOfBackups(),

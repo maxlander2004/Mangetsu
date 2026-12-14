@@ -14,14 +14,13 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import yokai.i18n.MR
-import yokai.presentation.StatsScreenState
 import yokai.util.lang.getString
 
 class WebViewScreenModel(
     val sourceId: Long?,
     private val sourceManager: SourceManager = Injekt.get(),
     private val network: NetworkHelper = Injekt.get(),
-) : StateScreenModel<StatsScreenState>(StatsScreenState.Loading) {
+) : StateScreenModel<Unit>(Unit) {
 
     var headers = emptyMap<String, String>()
 

@@ -13,3 +13,7 @@ kls_database.db
 weblate.conf
 
 /releases/
+
+# Kotatsu backup samples stay local: they hold real reading data.
+*.bk.zip
+docs/golden/

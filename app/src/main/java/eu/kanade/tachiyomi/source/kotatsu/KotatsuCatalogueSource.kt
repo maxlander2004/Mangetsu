@@ -80,6 +80,9 @@ class KotatsuCatalogueSource(
     val kotatsuSource: ParserMangaSource
         get() = parser.source
 
+    /** The Kotatsu id of the manga or chapter with this source-relative [url]. */
+    fun kotatsuUid(url: String): Long = KotatsuUid.generate(kotatsuSource.name, url)
+
     override val name: String
         get() = parser.source.title
 

@@ -26,10 +26,19 @@ data class Backup(
 
     companion object {
         val filenameRegex = """(${BuildConfig.APPLICATION_ID}|tachiyomi)?_\d+-\d+-\d+_\d+-\d+\.(tachibk|proto\.gz)""".toRegex()
+        val kotatsuFilenameRegex =
+            """(${BuildConfig.APPLICATION_ID}|tachiyomi)?_\d+-\d+-\d+_\d+-\d+\.bk\.zip""".toRegex()
 
-        fun getBackupFilename(): String {
-            val date = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.getDefault()).format(Date())
-            return "${BuildConfig.APPLICATION_ID}_$date.tachibk"
-        }
+        fun getBackupFilename(): String = getBackupFilename(currentTimestamp())
+
+        fun getBackupFilename(timestamp: String): String =
+            "${BuildConfig.APPLICATION_ID}_$timestamp.tachibk"
+
+        fun getKotatsuBackupFilename(timestamp: String): String =
+            "${BuildConfig.APPLICATION_ID}_$timestamp.bk.zip"
+
+        /** The date part of a backup file name, the same for every file of one run. */
+        fun currentTimestamp(): String =
+            SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.getDefault()).format(Date())
     }
 }

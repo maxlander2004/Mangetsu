@@ -24,18 +24,19 @@
     <color name="tachiyomi_primaryInverse">#0057CE</color>
 
     <!-- Application Colors -->
-    <color name="primaryVariantTachiyomi">#202125</color>
+    <color name="primaryVariantTachiyomi">#1D1A29</color>
     <color name="colorPrimaryInactive">@color/md_white_1000_76</color>
-    <color name="onPrimaryTachiyomi">#071D39</color>
-    <color name="primaryTachiyomi">#78bcff</color>
-    <color name="primaryInverseTachiyomi">#2c517f</color>
+    <color name="onPrimaryTachiyomi">#16132B</color>
+    <color name="primaryTachiyomi">#B9B6FF</color>
+    <color name="primaryInverseTachiyomi">#3A2E80</color>
     <color name="legacyRippleColor">@color/md_white_1000_20</color>
     <color name="colorOnSurface">@color/md_white_1000</color>
     <color name="colorOnBackground">@color/md_white_1000</color>
 
-    <color name="rippleColorTachiyomi">#1F3399FF</color>
-    <color name="secondaryTachiyomi">#3399FF</color>
-    <color name="secondaryVariantTachiyomi">#cce5ff</color>
+    <color name="rippleColorTachiyomi">#249C8CFF</color>
+    <color name="secondaryTachiyomi">#9C8CFF</color>
+    <color name="secondaryVariantTachiyomi">#DAD4FF</color>
+    <color name="bottom_nav_indicator">#339C8CFF</color>
     <color name="actionModeShadow">@color/md_white_1000_38</color>
 
     <color name="textColorPrimaryInverse">@color/md_black_1000_87</color>
@@ -48,7 +49,7 @@
     <color name="downloadBadgeDayNightInverse">@color/pale_green</color>
     <color name="colorOnDownloadBadgeDayNight">@color/md_white_1000</color>
 
-    <color name="background">#1C1C1D</color>
+    <color name="background">#131119</color>
     <color name="dialog">#212121</color>
     <color name="gray_button">#BFBFBF</color>
 

@@ -354,16 +354,24 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
 
     fun drawExtensions() {
         val query = controller.extQuery
-        if (query.isBlank()) {
+        val lang = controller.extLang
+        val matched = extensions.filter { item ->
+            val textMatches = when {
+                query.isBlank() -> true
+                item is ExtensionItem -> item.extension.name.contains(query, ignoreCase = true)
+                item is KotatsuSourceItem -> item.name.contains(query, ignoreCase = true)
+                else -> false
+            }
+            if (!textMatches) return@filter false
+            when {
+                lang == null -> true
+                item is KotatsuSourceItem -> item.lang == lang
+                else -> true
+            }
+        }
+        if (matched.size == extensions.size) {
             extAdapter?.updateDataSet(extensions)
         } else {
-            val matched = extensions.filter { item ->
-                when (item) {
-                    is ExtensionItem -> item.extension.name.contains(query, ignoreCase = true)
-                    is KotatsuSourceItem -> item.name.contains(query, ignoreCase = true)
-                    else -> false
-                }
-            }
             // Keep the group header of each visible row so sections still render.
             val visibleHeaders = matched.mapNotNull {
                 when (it) {
@@ -380,6 +388,14 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
         }
         updateExtUpdateAllButton()
     }
+
+    /** The languages used by the listed sources, for the language filter. */
+    fun availableLanguages(): List<String> = extensions
+        .filterIsInstance<KotatsuSourceItem>()
+        .map(KotatsuSourceItem::lang)
+        .filter { it.isNotBlank() }
+        .distinct()
+        .sorted()
 
     /** The user toggled a built-in source, so the Browse list must follow. */
     fun onKotatsuSourceToggled() {

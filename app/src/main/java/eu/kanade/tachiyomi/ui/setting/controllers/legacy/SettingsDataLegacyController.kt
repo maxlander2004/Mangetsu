@@ -17,6 +17,7 @@ import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.create.BackupCreatorJob
+import eu.kanade.tachiyomi.data.backup.create.BackupFormat
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
@@ -62,6 +63,7 @@ class SettingsDataLegacyController : SettingsLegacyController() {
      * Flags containing information of what to backup.
      */
     private var backupFlags: BackupOptions = BackupOptions()
+    private var pendingFormat: BackupFormat = BackupFormat.BOTH
     internal val storagePreferences: StoragePreferences by injectLazy()
     internal val storageManager: StorageManager by injectLazy()
     internal val extensionManager: ExtensionManager by injectLazy()
@@ -250,7 +252,7 @@ class SettingsDataLegacyController : SettingsLegacyController() {
                 }
 
                 CODE_BACKUP_CREATE -> {
-                    doBackup(backupFlags, uri, true)
+                    doBackup(backupFlags, uri, pendingFormat, true)
                 }
 
                 CODE_BACKUP_RESTORE -> {
@@ -261,44 +263,37 @@ class SettingsDataLegacyController : SettingsLegacyController() {
         }
     }
 
-    private fun doBackup(options: BackupOptions, uri: Uri, requirePersist: Boolean = false) {
+    private fun doBackup(
+        options: BackupOptions,
+        uri: Uri,
+        format: BackupFormat,
+        requirePersist: Boolean = false,
+    ) {
         val activity = activity ?: return
 
-        val actualUri =
-            if (requirePersist) {
-                val intentFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        if (requirePersist) {
+            val intentFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
-                activity.tryTakePersistableUriPermission(uri, intentFlags)
-                uri
-            } else {
-                UniFile.fromUri(activity, uri)?.createFile(Backup.getBackupFilename())?.uri
-            } ?: return
+            activity.tryTakePersistableUriPermission(uri, intentFlags)
+        }
+
+        if (UniFile.fromUri(activity, uri)?.isDirectory != true) {
+            activity.toast(MR.strings.invalid_location_generic)
+            return
+        }
+
         activity.toast(MR.strings.creating_backup)
-        BackupCreatorJob.startNow(activity, actualUri, options)
+        BackupCreatorJob.startNow(activity, uri, options, format)
     }
 
-    private fun createBackup(options: BackupOptions, picker: Boolean = false) {
+    /** Asks for a folder, then writes the chosen format or formats there. */
+    private fun createBackup(options: BackupOptions, format: BackupFormat) {
         backupFlags = options
-
-        val dir = storageManager.getBackupsDirectory()
-        if (dir == null) {
-            activity?.toast(MR.strings.invalid_location_generic)
-            return
-        }
-
-        if (!picker) {
-            doBackup(backupFlags, dir.uri)
-            return
-        }
+        pendingFormat = format
 
         try {
-            // Use Android's built-in file creator
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/*")
-                .putExtra(Intent.EXTRA_TITLE, Backup.getBackupFilename())
-
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
             startActivityForResult(intent, CODE_BACKUP_CREATE)
         } catch (e: ActivityNotFoundException) {
             activity?.toast(MR.strings.file_picker_error)
@@ -327,12 +322,31 @@ class SettingsDataLegacyController : SettingsLegacyController() {
                 for (i in 1 until listView.count) {  // skip 0, since 0 is always enabled
                     booleanArrayList.add(listView.isItemChecked(i))
                 }
-                createBackup(BackupOptions.fromBooleanArray(booleanArrayList.toBooleanArray()), picker = true)
+                showBackupFormatDialog(BackupOptions.fromBooleanArray(booleanArrayList.toBooleanArray()))
             }
             .setNegativeButton(AR.string.cancel, null)
             .show().apply {
                 disableItems(arrayOf(options.first()))
             }
+    }
+
+    private fun showBackupFormatDialog(options: BackupOptions) {
+        val activity = activity ?: return
+        val formats = BackupFormat.entries
+        val labels = formats.map { activity.getString(it.label) }.toTypedArray()
+        var selected = formats.indexOf(BackupFormat.fromId(backupPreferences.backupFormat().get()))
+            .coerceAtLeast(0)
+
+        activity.materialAlertDialog()
+            .setTitle(MR.strings.backup_format)
+            .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
+            .setPositiveButton(MR.strings.create) { _, _ ->
+                val format = formats[selected]
+                backupPreferences.backupFormat().set(format.id)
+                createBackup(options, format)
+            }
+            .setNegativeButton(AR.string.cancel, null)
+            .show()
     }
 
     private fun showBackupRestoreDialog(uri: Uri) {

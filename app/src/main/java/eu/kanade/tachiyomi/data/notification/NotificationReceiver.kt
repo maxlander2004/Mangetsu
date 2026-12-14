@@ -75,11 +75,13 @@ class NotificationReceiver : BroadcastReceiver() {
             ACTION_CANCEL_UPDATE_DOWNLOAD -> cancelDownloadUpdate(context)
             ACTION_START_APP_UPDATE -> startAppUpdate(context, intent)
             ACTION_CANCEL_RESTORE -> cancelRestoreUpdate(context)
-            // Share backup file
+            // Share backup files
             ACTION_SHARE_BACKUP ->
-                shareBackup(
+                shareBackups(
                     context,
-                    intent.getParcelableCompat(EXTRA_URI, Uri::class.java)!!,
+                    intent.getStringArrayListExtra(EXTRA_URIS)
+                        ?.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+                        ?: listOfNotNull(intent.getParcelableCompat(EXTRA_URI, Uri::class.java)),
                     intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1),
                 )
             ACTION_MARK_AS_READ -> {
@@ -123,12 +125,26 @@ class NotificationReceiver : BroadcastReceiver() {
      * @param path path of file
      * @param notificationId id of notification
      */
-    private fun shareBackup(context: Context, uri: Uri, notificationId: Int) {
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            putExtra(Intent.EXTRA_STREAM, uri)
-            type = "application/x-protobuf+gzip"
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+    private fun shareBackups(context: Context, uris: List<Uri>, notificationId: Int) {
+        if (uris.isEmpty()) {
+            dismissNotification(context, notificationId)
+            return
         }
+
+        val sendIntent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                putExtra(Intent.EXTRA_STREAM, uris.first())
+                type = "application/octet-stream"
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                type = "application/octet-stream"
+            }
+        }
+        sendIntent.clipData = ClipData.newRawUri(null, uris.first())
+        sendIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+
         // Dismiss notification
         dismissNotification(context, notificationId)
         // Launch share activity
@@ -281,6 +297,7 @@ class NotificationReceiver : BroadcastReceiver() {
 
         // Value containing uri.
         private const val EXTRA_URI = "$ID.$NAME.URI"
+        private const val EXTRA_URIS = "$ID.$NAME.URIS"
 
         // Value containing notification id.
         private const val EXTRA_NOTIFICATION_ID = "$ID.$NAME.NOTIFICATION_ID"
@@ -606,9 +623,14 @@ class NotificationReceiver : BroadcastReceiver() {
          * @return [PendingIntent]
          */
         internal fun shareBackupPendingBroadcast(context: Context, uri: Uri, notificationId: Int): PendingIntent {
+            return shareBackupsPendingBroadcast(context, listOf(uri), notificationId)
+        }
+
+        /** Same as [shareBackupPendingBroadcast] but for every file of one backup run. */
+        internal fun shareBackupsPendingBroadcast(context: Context, uris: List<Uri>, notificationId: Int): PendingIntent {
             val intent = Intent(context, NotificationReceiver::class.java).apply {
                 action = ACTION_SHARE_BACKUP
-                putExtra(EXTRA_URI, uri)
+                putStringArrayListExtra(EXTRA_URIS, ArrayList(uris.map(Uri::toString)))
                 putExtra(EXTRA_NOTIFICATION_ID, notificationId)
             }
             return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

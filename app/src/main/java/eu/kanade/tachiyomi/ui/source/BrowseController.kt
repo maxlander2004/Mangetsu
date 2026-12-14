@@ -41,7 +41,9 @@ import eu.kanade.tachiyomi.ui.setting.controllers.SettingsBrowseController
 import eu.kanade.tachiyomi.ui.setting.controllers.SettingsSourcesController
 import eu.kanade.tachiyomi.ui.source.browse.BrowseSourceController
 import eu.kanade.tachiyomi.ui.source.globalsearch.GlobalSearchController
+import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.dpToPx
+import eu.kanade.tachiyomi.util.system.materialAlertDialog
 import eu.kanade.tachiyomi.util.system.getBottomGestureInsets
 import eu.kanade.tachiyomi.util.system.getResourceColor
 import eu.kanade.tachiyomi.util.system.openInBrowser
@@ -57,6 +59,7 @@ import eu.kanade.tachiyomi.util.view.isControllerVisible
 import eu.kanade.tachiyomi.util.view.onAnimationsFinished
 import eu.kanade.tachiyomi.util.view.scrollViewWith
 import eu.kanade.tachiyomi.util.view.setAction
+import eu.kanade.tachiyomi.util.view.setTitle
 import eu.kanade.tachiyomi.util.view.setOnQueryTextChangeListener
 import eu.kanade.tachiyomi.util.view.snack
 import eu.kanade.tachiyomi.util.view.toolbarHeight
@@ -101,6 +104,10 @@ class BrowseController :
     private var adapter: SourceAdapter? = null
 
     var extQuery = ""
+        private set
+
+    /** Language filter of the Extensions tab. Null shows every language. */
+    var extLang: String? = null
         private set
 
     var headerHeight = 0
@@ -364,6 +371,7 @@ class BrowseController :
                 R.id.action_sources_settings -> {
                     router.pushController(SettingsBrowseController().withFadeTransaction())
                 }
+                R.id.action_filter -> showLanguageFilter()
             }
             return@setOnMenuItemClickListener true
         }
@@ -371,6 +379,25 @@ class BrowseController :
             binding.bottomSheet.root.sheetBehavior?.collapse()
         }
         updateSheetMenu()
+    }
+
+    /** Lets the user show all sources, or only the sources of one language. */
+    private fun showLanguageFilter() {
+        val activity = activity ?: return
+        val languages = binding.bottomSheet.root.availableLanguages()
+        val values: List<String?> = listOf(null) + languages
+        val labels = values.map { lang ->
+            if (lang == null) activity.getString(MR.strings.all) else LocaleHelper.getLocalizedDisplayName(lang)
+        }
+        activity.materialAlertDialog()
+            .setTitle(MR.strings.filter_languages)
+            .setSingleChoiceItems(labels.toTypedArray(), values.indexOf(extLang).coerceAtLeast(0)) { dialog, which ->
+                extLang = values[which]
+                binding.bottomSheet.root.drawExtensions()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     fun updateTitleAndMenu() {

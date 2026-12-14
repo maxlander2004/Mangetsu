@@ -23,7 +23,6 @@ import eu.kanade.tachiyomi.util.lang.addBetaTag
 import eu.kanade.tachiyomi.util.lang.withSubtitle
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.getResourceColor
-import eu.kanade.tachiyomi.util.system.openInBrowser
 import uy.kohesive.injekt.injectLazy
 import android.R as AR
 
@@ -93,11 +92,6 @@ class OverflowDialog(activity: MainActivity) : Dialog(activity, R.style.Overflow
             dismiss()
         }
 
-        binding.helpItem.setOnClickListener {
-            activity.openInBrowser(URL_HELP)
-            dismiss()
-        }
-
         val vName = "v${BuildConfig.VERSION_NAME}".substringBefore("-")
         val newVName = buildSpannedString {
             color(context.getResourceColor(AR.attr.textColorSecondary)) {
@@ -115,11 +109,6 @@ class OverflowDialog(activity: MainActivity) : Dialog(activity, R.style.Overflow
             dismiss()
         }
 
-        binding.statsItem.setOnClickListener {
-            activity.showStats()
-            dismiss()
-        }
-
         binding.overflowCardView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = activity.toolbarHeight - 2.dpToPx
         }
@@ -132,7 +121,4 @@ class OverflowDialog(activity: MainActivity) : Dialog(activity, R.style.Overflow
         }
     }
 
-    private companion object {
-        private const val URL_HELP = "https://tachiyomi.org/docs/guides/troubleshooting/"
-    }
 }

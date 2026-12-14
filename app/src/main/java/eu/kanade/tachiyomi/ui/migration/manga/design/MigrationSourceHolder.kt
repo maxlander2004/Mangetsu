@@ -22,13 +22,12 @@ class MigrationSourceHolder(view: View, val adapter: MigrationSourceAdapter) :
     fun bind(source: HttpSource, sourceEnabled: Boolean) {
         binding.title.text = source.nameBasedOnEnabledLanguages(adapter.enabledLanguages)
         // Update circle letter image.
-        binding.sourceImage.setImageResource(R.drawable.ic_language_24dp)
         itemView.post {
             val icon = source.icon()
             if (icon != null) {
                 binding.sourceImage.setImageDrawable(icon)
             } else {
-                binding.sourceImage.loadSourceIcon(source.faviconUrls(), R.drawable.ic_language_24dp)
+                binding.sourceImage.loadSourceIcon(source.id, source.name, source.faviconUrls())
             }
         }
 
