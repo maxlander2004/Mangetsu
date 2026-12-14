@@ -234,14 +234,25 @@ suspend fun syncChaptersWithSource(
     // Date fetch is set in such a way that the upper ones will have bigger value than the lower ones
     // Sources MUST return the chapters from most to less recent, which is common.
     var itemCount = toAdd.size
-    var updatedToAdd = toAdd.map { toAddItem ->
+    // On a first import (restore / empty library) most chapters are treated as
+    // old so they do not flood Updates. But the newest chapter of each manga
+    // (the first one returned by the source) must line up in Updates, so it keeps
+    // a "new" fetch date. Sources return chapters from most to less recent.
+    var updatedToAdd = toAdd.mapIndexed { index, toAddItem ->
         val chapter: Chapter = toAddItem.copy()
 
-        chapter.date_fetch = if (initialImport) {
-            ChapterFetchDates.initialFetch(initialFetchBase, itemCount--)
+        // On a first import, chapters the user has already read (or all but the
+        // newest when there is no read progress) stay old so they do not flood
+        // Updates. Chapters newer than the last read one keep a "new" fetch date
+        // so they line up in Updates.
+        val importedOld = initialImport && index > 0 &&
+            (maxReadChapterNumber == null || chapter.chapter_number <= maxReadChapterNumber)
+        chapter.date_fetch = if (importedOld) {
+            ChapterFetchDates.initialFetch(initialFetchBase, itemCount)
         } else {
-            now + itemCount--
+            now + itemCount
         }
+        itemCount--
 
         if (chapter.chapter_number in readChapterNumbers && markDuplicateAsRead) {
             changedOrDuplicateReadUrls.add(chapter.url)
@@ -255,7 +266,7 @@ suspend fun syncChaptersWithSource(
             chapter.read = true
         }
 
-        if (!chapter.isRecognizedNumber || chapter.chapter_number !in deletedChapterNumbers) return@map chapter
+        if (!chapter.isRecognizedNumber || chapter.chapter_number !in deletedChapterNumbers) return@mapIndexed chapter
 
         chapter.read = chapter.chapter_number in deletedReadChapterNumbers
         chapter.bookmark = chapter.chapter_number in deletedBookmarkedChapterNumbers

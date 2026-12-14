@@ -8,6 +8,11 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.3]
+
+### Fixes
+- After a Kotatsu restore, refreshing the library now looks up the newest chapter of each manga, so the newest chapters line up in the Updates area instead of none of them.
+
 ## [1.12.2]
 
 ### Fixes
