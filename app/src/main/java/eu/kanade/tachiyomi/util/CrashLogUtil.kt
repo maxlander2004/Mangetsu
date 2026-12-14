@@ -14,8 +14,6 @@ import eu.kanade.tachiyomi.util.system.notificationManager
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.withNonCancellableContext
 import eu.kanade.tachiyomi.util.system.withUIContext
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 import yokai.i18n.MR
 import yokai.util.lang.getString
 import java.io.IOException
@@ -26,18 +24,65 @@ class CrashLogUtil(private val context: Context) {
         setSmallIcon(R.drawable.ic_mangetsu)
     }
 
-    suspend fun dumpLogs(exception: Throwable? = null) = withNonCancellableContext {
+    /**
+     * Writes the device info, the stack trace and the current logcat to a file in the
+     * cache folder. Returns the file [Uri], or null when the file could not be written.
+     */
+    suspend fun dumpLogs(exception: Throwable? = null): Uri? = withNonCancellableContext {
         try {
-            val file = context.createFileInCacheDir("yokai_crash_logs.txt")
-            file.appendText(getDebugInfo() + "\n\n")
-            exception?.let { file.appendText("$it\n\n") }
+            val file = context.createFileInCacheDir(CRASH_LOG_FILE_NAME)
+            val logcat = readLogcat()
 
-            Runtime.getRuntime().exec("logcat *:E -d -f ${file.absolutePath}")
+            file.writeText(
+                buildString {
+                    append(getDebugInfo())
+                    append("\n\n")
+                    exception?.let {
+                        append(it.stackTraceToString())
+                        append("\n\n")
+                    }
+                    append("----- logcat -----\n")
+                    append(logcat)
+                },
+            )
 
-            showNotification(file.getUriCompat(context))
+            val uri = file.getUriCompat(context)
+            showNotification(uri)
+            uri
         } catch (e: IOException) {
-            withUIContext { context.toast("Failed to get logs") }
+            withUIContext { context.toast(context.getString(MR.strings.crash_log_failed)) }
+            null
         }
+    }
+
+    /**
+     * Runs logcat and returns its output. It never blocks longer than [LOGCAT_TIMEOUT_MS],
+     * so the file is written only after logcat finished (or timed out).
+     */
+    private fun readLogcat(): String {
+        val process = try {
+            ProcessBuilder("logcat", "-d", "*:E").redirectErrorStream(true).start()
+        } catch (e: Exception) {
+            return "logcat could not start: ${e.message}\n"
+        }
+
+        val output = StringBuilder()
+        try {
+            val reader = process.inputStream.bufferedReader()
+            val deadline = System.currentTimeMillis() + LOGCAT_TIMEOUT_MS
+            while (System.currentTimeMillis() < deadline) {
+                while (reader.ready()) {
+                    output.append(reader.readLine() ?: break).append('\n')
+                }
+                if (!process.isAlive) break
+                Thread.sleep(LOGCAT_POLL_MS)
+            }
+        } catch (e: IOException) {
+            output.append("Reading logcat failed: ${e.message}\n")
+        } finally {
+            process.destroy()
+        }
+        return output.toString()
     }
 
     fun getDebugInfo(): String {
@@ -52,7 +97,6 @@ class CrashLogUtil(private val context: Context) {
             Device product name: ${Build.PRODUCT}
         """.trimIndent()
     }
-
 
     private fun showNotification(uri: Uri) {
         context.notificationManager.cancel(Notifications.ID_CRASH_LOGS)
@@ -76,5 +120,11 @@ class CrashLogUtil(private val context: Context) {
 
             context.notificationManager.notify(Notifications.ID_CRASH_LOGS, build())
         }
+    }
+
+    companion object {
+        const val CRASH_LOG_FILE_NAME = "mangetsu_crash_logs.txt"
+        private const val LOGCAT_TIMEOUT_MS = 5_000L
+        private const val LOGCAT_POLL_MS = 50L
     }
 }

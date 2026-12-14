@@ -823,7 +823,12 @@
     <string name="dump_crash_logs">Dump crash logs</string>
     <string name="saves_error_logs">Saves error logs to a file for sharing with the developers</string>
     <string name="about_dont_kill_my_app">Some manufacturers have additional app restrictions that kill background services. This website has more info on how to fix it.</string>
-    <string name="crash_log_saved">Crash logs saved</string>
+    <string name="crash_log_saved">Crash log saved</string>
+    <string name="crash_log_failed">Failed to get logs</string>
+    <string name="crash_report_on_github">Report on GitHub</string>
+    <string name="pref_test_crash">Test crash screen</string>
+    <string name="about_credit">Mangetsu is based on Yokai and Kotatsu. Thanks to their developers.</string>
+    <string name="crash_report_copied">Crash report copied to the clipboard</string>
     <string name="pref_verbose_logging">Verbose logging</string>
     <string name="pref_verbose_logging_summary">Print verbose logs to system log (may reduces app performance)</string>
     <string name="pref_reader_debug_mode">Debug mode</string>
@@ -1210,7 +1215,7 @@
 
     <!-- Crash screen -->
     <string name="crash_screen_title">An Unexpected Error Occurred</string>
-    <string name="crash_screen_description">%s ran into an unexpected error. We suggest you screenshot this message, dump the crash logs, and then share it to a GitHub Issue.</string>
+    <string name="crash_screen_description">%s ran into an unexpected error. Dump the crash logs, then attach them to a new GitHub issue.</string>
     <string name="crash_screen_restart_application">Restart the application</string>
 
     <string name="refresh">Refresh</string>

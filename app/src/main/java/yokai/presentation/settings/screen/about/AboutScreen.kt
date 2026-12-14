@@ -59,6 +59,7 @@ import java.util.TimeZone
 import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import yokai.core.AppLinks
 import yokai.domain.DialogHostState
 import yokai.i18n.MR
 import yokai.presentation.AppBarType
@@ -225,9 +226,15 @@ class AboutScreen : Screen() {
                             LinkIcon(
                                 label = "GitHub",
                                 icon = CustomIcons.GitHub,
-                                url = "https://github.com/null2264/yokai",
+                                url = AppLinks.GITHUB_URL,
                             )
                         }
+                    }
+
+                    item {
+                        TextPreferenceWidget(
+                            title = stringResource(MR.strings.about_credit),
+                        )
                     }
                 }
             },
@@ -297,4 +304,4 @@ fun getFormattedBuildTime(dateFormat: DateFormat): String {
     }
 }
 
-private const val SOURCE_URL = "https://github.com/null2264/yokai/commits/master"
+private const val SOURCE_URL = AppLinks.COMMITS_URL

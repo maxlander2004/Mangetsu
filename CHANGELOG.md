@@ -8,6 +8,17 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.1]
+
+### Fixes
+- Crash on opening a manga from a shortcut, widget, notification or deep link: the chapter sorter is now built before any chapter is read.
+- "Dump crash logs" now saves the log, copies the report to the clipboard, opens the Mangetsu issue page, and offers a share sheet. Works on Android 13+ without notification permission.
+- Crash screen no longer crashes on a half-initialised app (theme fallback).
+
+### Changes
+- Source icons: bundled logos for 385 sources (instant, offline); better network fallback (home-page icon link, Google favicon with globe rejection, bitmap validation); 24-hour failure cache; prefetch missing icons in the background.
+- About screen links now point to the Mangetsu repository; credit line for Yokai and Kotatsu kept.
+
 ## [1.12.0]
 
 ### Fixes

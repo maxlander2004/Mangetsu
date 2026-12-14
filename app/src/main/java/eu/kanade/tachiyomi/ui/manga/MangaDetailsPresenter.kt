@@ -189,15 +189,22 @@ class MangaDetailsPresenter(
     override val progressJobs: MutableMap<Download, Job> = mutableMapOf()
     override val queueListenerScope get() = presenterScope
 
+    /**
+     * Ordering rule: the manga, the chapter sorter and the scanlator filter must exist
+     * before any code reads chapters. Reading the excluded scanlators reloads the
+     * chapters, so it must run after [syncData] created the sorter. A manga opened from
+     * a shortcut, widget, notification or deep link enters here without a loaded manga.
+     */
     override fun onCreate() {
         val controller = view ?: return
 
         isLockedFromSearch = controller.shouldLockIfNeeded && SecureActivityDelegate.shouldBeLocked()
-        if (!::manga.isInitialized) runBlocking {
-            setCurrentExcludedScanlators(getExcludedScanlators.await(mangaId))
-            refreshMangaFromDb()
+        runBlocking {
+            val mangaWasLoaded = ::manga.isInitialized
+            if (!mangaWasLoaded) refreshMangaFromDb()
+            syncData()
+            if (!mangaWasLoaded) setCurrentExcludedScanlators(getExcludedScanlators.await(mangaId))
         }
-        syncData()
 
         presenterScope.launchUI {
             downloadManager.statusFlow()
@@ -295,7 +302,23 @@ class MangaDetailsPresenter(
         return chapters
     }
 
+    /**
+     * Makes sure the manga and the chapter sorter exist. An entry point can reach the
+     * chapter code before [onCreate] finished, so this is the safety net.
+     */
+    private suspend fun ensureState() {
+        if (!::manga.isInitialized) refreshMangaFromDb()
+        if (!::chapterSort.isInitialized) syncData()
+    }
+
+    /** Non-suspending variant for the callers that already run after [onCreate]. */
+    private fun currentChapterSort(): ChapterSort {
+        if (!::chapterSort.isInitialized) syncData()
+        return chapterSort
+    }
+
     private suspend fun getChapters(queue: List<Download> = downloadManager.queueState.value) {
+        ensureState()
         val chapters = getChapter.awaitAll(mangaId, isScanlatorFiltered()).map { it.toModel() }
         allChapters = if (!isScanlatorFiltered()) chapters else getChapter.awaitAll(mangaId, false).map { it.toModel() }
 
@@ -361,7 +384,7 @@ class MangaDetailsPresenter(
             return chapterList
         }
         getScrollType(chapterList)
-        return chapterSort.getChaptersSorted(chapterList)
+        return currentChapterSort().getChaptersSorted(chapterList)
     }
 
     fun getChapterUrl(chapter: Chapter): String? {
@@ -384,7 +407,7 @@ class MangaDetailsPresenter(
      * Returns the next unread chapter or null if everything is read.
      */
     fun getNextUnreadChapter(): ChapterItem? {
-        return chapterSort.getNextUnreadChapter(chapters)
+        return currentChapterSort().getNextUnreadChapter(chapters)
     }
 
     fun anyRead(): Boolean = allChapters.any { it.read }
@@ -393,7 +416,7 @@ class MangaDetailsPresenter(
 
     fun getUnreadChaptersSorted() =
         chapters.filter { !it.read && it.status == Download.State.NOT_DOWNLOADED }.distinctBy { it.name }
-            .sortedWith(chapterSort.sortComparator(true))
+            .sortedWith(currentChapterSort().sortComparator(true))
 
     fun startDownloadingNow(chapter: Chapter) {
         downloadManager.startDownloadNow(chapter)

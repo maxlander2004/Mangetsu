@@ -447,6 +447,13 @@ object SettingsAdvancedScreen : ComposableSettings() {
                 title = "Storybook",
                 onClick = { navigator.push(StoryBookScreen()) },
             ))
+            // Debug builds only: throws on purpose so the crash screen can be tried.
+            if (BuildConfig.DEBUG) {
+                add(Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_test_crash),
+                    onClick = { throw RuntimeException("test crash") },
+                ))
+            }
         }.toPersistentList()
 
         return Preference.PreferenceGroup(
