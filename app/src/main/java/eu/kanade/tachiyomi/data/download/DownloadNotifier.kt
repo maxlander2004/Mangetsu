@@ -81,7 +81,7 @@ internal class DownloadNotifier(private val context: Context) {
         with(notification) {
             // Check if first call.
             if (!isDownloading) {
-                setSmallIcon(R.drawable.ic_mangetsu)
+                setSmallIcon(R.drawable.ic_mangetsu_notification)
                 setAutoCancel(false)
                 clearActions()
                 setOngoing(true)
@@ -128,7 +128,7 @@ internal class DownloadNotifier(private val context: Context) {
         with(notification) {
             // Check if first call.
             if (!isDownloading) {
-                setSmallIcon(R.drawable.ic_mangetsu)
+                setSmallIcon(R.drawable.ic_mangetsu_notification)
                 setAutoCancel(false)
                 clearActions()
                 setOngoing(true)
@@ -177,7 +177,7 @@ internal class DownloadNotifier(private val context: Context) {
         with(notification) {
             setContentTitle(context.getString(MR.strings.paused))
             setContentText(context.getString(MR.strings.download_paused))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setAutoCancel(false)
             setOngoing(false)
             setProgress(0, 0, false)
@@ -215,7 +215,7 @@ internal class DownloadNotifier(private val context: Context) {
             setContentTitle(context.getString(MR.strings.downloads))
             setContentText(reason)
             color = ContextCompat.getColor(context, R.color.secondaryTachiyomi)
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setOngoing(false)
             setAutoCancel(true)
             clearActions()
@@ -236,7 +236,7 @@ internal class DownloadNotifier(private val context: Context) {
         val context = context.localeContext
         val notification = context.notificationBuilder(Notifications.CHANNEL_DOWNLOADER) {
             setContentTitle(context.getString(MR.strings.warning))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setStyle(
                 NotificationCompat.BigTextStyle()
                     .bigText(context.getString(MR.strings.download_queue_size_warning)),
@@ -282,7 +282,7 @@ internal class DownloadNotifier(private val context: Context) {
                     error ?: context.getString(MR.strings.could_not_download_unexpected_error),
                 ),
             )
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setCategory(NotificationCompat.CATEGORY_ERROR)
             setOngoing(false)
             clearActions()

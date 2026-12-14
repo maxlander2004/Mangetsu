@@ -163,7 +163,7 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
                         val incogText = nContext.getString(MR.strings.incognito_mode)
                         setContentTitle(incogText)
                         setContentText(nContext.getString(MR.strings.turn_off_, incogText))
-                        setSmallIcon(R.drawable.ic_mangetsu)
+                        setSmallIcon(R.drawable.ic_mangetsu_notification)
                         setOngoing(true)
 
                         val pendingIntent = PendingIntent.getBroadcast(

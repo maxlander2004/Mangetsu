@@ -67,7 +67,7 @@ class LibraryUpdateNotifier(private val context: Context) {
     val progressNotificationBuilder by lazy {
         context.notificationBuilder(Notifications.CHANNEL_LIBRARY_PROGRESS) {
             setContentTitle(context.getString(MR.strings.updating_library))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setLargeIcon(notificationBitmap)
             setOngoing(true)
             setOnlyAlertOnce(true)
@@ -127,7 +127,7 @@ class LibraryUpdateNotifier(private val context: Context) {
                     ),
                 )
                 setContentIntent(pendingIntent)
-                setSmallIcon(R.drawable.ic_mangetsu)
+                setSmallIcon(R.drawable.ic_mangetsu_notification)
                 addAction(
                     R.drawable.ic_file_open_24dp,
                     context.getString(MR.strings.open_log),
@@ -162,7 +162,7 @@ class LibraryUpdateNotifier(private val context: Context) {
                     ),
                 )
                 setContentIntent(NotificationHandler.openUrl(context, HELP_SKIPPED_URL))
-                setSmallIcon(R.drawable.ic_mangetsu)
+                setSmallIcon(R.drawable.ic_mangetsu_notification)
                 addAction(
                     R.drawable.ic_file_open_24dp,
                     context.getString(MR.strings.open_log),
@@ -199,7 +199,7 @@ class LibraryUpdateNotifier(private val context: Context) {
                     notifications.add(
                         Pair(
                             context.notification(Notifications.CHANNEL_NEW_CHAPTERS) {
-                                setSmallIcon(R.drawable.ic_mangetsu)
+                                setSmallIcon(R.drawable.ic_mangetsu_notification)
                                 try {
                                     val request = ImageRequest.Builder(context).data(manga.manga.cover())
                                         .networkCachePolicy(CachePolicy.DISABLED)
@@ -273,7 +273,7 @@ class LibraryUpdateNotifier(private val context: Context) {
                 notify(
                     Notifications.ID_NEW_CHAPTERS,
                     context.notification(Notifications.CHANNEL_NEW_CHAPTERS) {
-                        setSmallIcon(R.drawable.ic_mangetsu)
+                        setSmallIcon(R.drawable.ic_mangetsu_notification)
                         setLargeIcon(notificationBitmap)
                         setContentTitle(context.getString(MR.strings.new_chapters_found))
                         color = ContextCompat.getColor(context, R.color.secondaryTachiyomi)
@@ -317,7 +317,7 @@ class LibraryUpdateNotifier(private val context: Context) {
     fun showQueueSizeWarningNotification() {
         val notification = context.notificationBuilder(Notifications.CHANNEL_LIBRARY_PROGRESS) {
             setContentTitle(context.getString(MR.strings.warning))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(MR.strings.notification_size_warning)))
             setContentIntent(NotificationHandler.openUrl(context, HELP_WARNING_URL))
             setTimeoutAfter(30000)

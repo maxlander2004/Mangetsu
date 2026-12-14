@@ -32,7 +32,7 @@ internal class AppUpdateNotifier(private val context: Context) {
      */
     val notificationBuilder by lazy {
         context.notificationBuilder(Notifications.CHANNEL_COMMON).apply {
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setContentTitle(context.getString(MR.strings.app_name))
         }
     }
@@ -71,7 +71,7 @@ internal class AppUpdateNotifier(private val context: Context) {
             )
             setContentIntent(pendingIntent)
             setAutoCancel(true)
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             color = context.getResourceColor(R.attr.colorSecondary)
             clearActions()
             val isOnA12 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -108,7 +108,7 @@ internal class AppUpdateNotifier(private val context: Context) {
         with(notificationBuilder) {
             setContentTitle(context.getString(MR.strings.app_name))
             setContentText(context.getString(MR.strings.downloading))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setProgress(0, 0, true)
             setAutoCancel(false)
             setOngoing(true)
@@ -133,7 +133,7 @@ internal class AppUpdateNotifier(private val context: Context) {
         with(notificationBuilder) {
             setContentTitle(context.getString(MR.strings.app_name))
             setContentText(context.getString(MR.strings.downloading))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setProgress(100, progress, false)
             setOnlyAlertOnce(true)
             clearActions()
@@ -149,7 +149,7 @@ internal class AppUpdateNotifier(private val context: Context) {
     fun onInstalling() {
         with(NotificationCompat.Builder(context, Notifications.CHANNEL_INSTALLING)) {
             setContentTitle(context.getString(MR.strings.installing))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setProgress(0, 0, true)
             setOnlyAlertOnce(true)
             clearActions()
@@ -165,7 +165,7 @@ internal class AppUpdateNotifier(private val context: Context) {
     fun onDownloadFinished(uri: Uri) {
         with(notificationBuilder) {
             setContentText(context.getString(MR.strings.download_complete))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setAutoCancel(false)
             setOnlyAlertOnce(false)
             setProgress(0, 0, false)
@@ -193,7 +193,7 @@ internal class AppUpdateNotifier(private val context: Context) {
         with(NotificationCompat.Builder(context, Notifications.CHANNEL_UPDATED)) {
             setContentTitle(context.getString(MR.strings.update_completed))
             setContentText(context.getString(MR.strings.updated_to_, BuildConfig.VERSION_NAME))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setAutoCancel(true)
             setOngoing(false)
             setProgress(0, 0, false)
@@ -223,7 +223,7 @@ internal class AppUpdateNotifier(private val context: Context) {
     fun onDownloadError(url: String) {
         with(notificationBuilder) {
             setContentText(context.getString(MR.strings.download_error))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setOnlyAlertOnce(false)
             setAutoCancel(false)
             setProgress(0, 0, false)
@@ -250,7 +250,7 @@ internal class AppUpdateNotifier(private val context: Context) {
         with(notificationBuilder) {
             setContentTitle(context.getString(MR.strings.app_name))
             setContentText(context.getString(MR.strings.could_not_install_update))
-            setSmallIcon(R.drawable.ic_mangetsu)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
             setOnlyAlertOnce(false)
             setAutoCancel(false)
             setProgress(0, 0, false)
