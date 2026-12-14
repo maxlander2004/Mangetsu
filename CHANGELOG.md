@@ -8,6 +8,14 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.5]
+
+### Fixes
+- Downloads no longer fail with "unexpected error": real cause is shown (missing folder, storage permission, non-image response, HTTP 403/404).
+- Kotatsu image requests now throw on non-image responses, log 403 details, and use the site base URL as Referer.
+- HTTP 404 sources are marked "not working right now" and try alternate domains.
+- Default download folder falls back to app storage when none is chosen.
+
 ## [1.12.4]
 
 ### Fixes

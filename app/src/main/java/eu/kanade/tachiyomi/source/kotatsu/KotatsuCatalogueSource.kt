@@ -63,6 +63,9 @@ class KotatsuCatalogueSource(
         if (isHostResolution && isNetworkAvailable(appContext)) {
             runCatching { SourceHealthStore.setUnhealthy(appContext ?: Injekt.get<Application>(), id, true) }
         }
+        if (isHttp404(e)) {
+            runCatching { SourceHealthStore.setUnhealthy(appContext ?: Injekt.get<Application>(), id, true) }
+        }
     }
 
     /** Returns the Kotatsu chapter id stored for [url] across all manga, if known. */
@@ -115,82 +118,90 @@ class KotatsuCatalogueSource(
     override fun getFilterList(): FilterList = FilterList()
 
     override suspend fun getPopularManga(page: Int): MangasPage {
-        val offset = (page - 1) * PAGE_SIZE
-        return try {
-            val list = parser.getList(offset, SortOrder.POPULARITY, MangaListFilter.EMPTY)
-            MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
-        } catch (e: Throwable) {
-            recordError("getList", baseUrl, e)
-            throw Exception(e.toReadableMessage(), e)
+        return tryDomainFallback(baseUrl) {
+            val offset = (page - 1) * PAGE_SIZE
+            try {
+                val list = parser.getList(offset, SortOrder.POPULARITY, MangaListFilter.EMPTY)
+                MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+            } catch (e: Throwable) {
+                recordError("getList", baseUrl, e)
+                throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
+            }
         }
     }
 
     override suspend fun getLatestUpdates(page: Int): MangasPage {
-        val offset = (page - 1) * PAGE_SIZE
-        return try {
-            val list = parser.getList(offset, SortOrder.NEWEST, MangaListFilter.EMPTY)
-            MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
-        } catch (e: Throwable) {
-            recordError("getList", baseUrl, e)
-            throw Exception(e.toReadableMessage(), e)
+        return tryDomainFallback(baseUrl) {
+            val offset = (page - 1) * PAGE_SIZE
+            try {
+                val list = parser.getList(offset, SortOrder.NEWEST, MangaListFilter.EMPTY)
+                MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+            } catch (e: Throwable) {
+                recordError("getList", baseUrl, e)
+                throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
+            }
         }
     }
 
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
-        val offset = (page - 1) * PAGE_SIZE
-        val filter = MangaListFilter(query = query.takeIf { it.isNotBlank() })
-        val order = if (query.isBlank()) SortOrder.POPULARITY else SortOrder.RELEVANCE
-        return try {
-            val list = parser.getList(offset, order, filter)
-            MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
-        } catch (e: Throwable) {
-            recordError("getList", baseUrl, e)
-            throw Exception(e.toReadableMessage(), e)
+        return tryDomainFallback(baseUrl) {
+            val offset = (page - 1) * PAGE_SIZE
+            val filter = MangaListFilter(query = query.takeIf { it.isNotBlank() })
+            val order = if (query.isBlank()) SortOrder.POPULARITY else SortOrder.RELEVANCE
+            try {
+                val list = parser.getList(offset, order, filter)
+                MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+            } catch (e: Throwable) {
+                recordError("getList", baseUrl, e)
+                throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
+            }
         }
     }
 
     override suspend fun getMangaDetails(manga: SManga): SManga {
-        return try {
-            val parsed = fetchDetailsWithFallback(manga)
-            toSManga(parsed).apply { initialized = true }
-        } catch (e: Throwable) {
-            recordError("getDetails", manga.url, e)
-            val readable = if (name.contains("MangaDex", ignoreCase = true) &&
-                (e.message.orEmpty().trimStart().startsWith("<") || e.message.orEmpty().contains("<!doctype", ignoreCase = true))
-            ) {
-                "MangaDex could not be reached from your network"
-            } else {
-                e.toReadableMessage()
+        return tryDomainFallback(manga.url) {
+            try {
+                val parsed = fetchDetailsWithFallback(manga)
+                toSManga(parsed).apply { initialized = true }
+            } catch (e: Throwable) {
+                recordError("getDetails", manga.url, e)
+                val readable = if (name.contains("MangaDex", ignoreCase = true) &&
+                    (e.message.orEmpty().trimStart().startsWith("<") || e.message.orEmpty().contains("<!doctype", ignoreCase = true))
+                ) {
+                    "MangaDex could not be reached from your network"
+                } else if (isHttp404(e)) {
+                    "HTTP 404 on ${manga.url}. The site may have moved or the parser is out of date"
+                } else {
+                    e.toReadableMessage()
+                }
+                throw Exception(readable, e)
             }
-            throw Exception(readable, e)
         }
     }
 
     override suspend fun getChapterList(manga: SManga): List<SChapter> {
-        return try {
-            val parsed = fetchDetailsWithFallback(manga)
-            val parsedChapters = parsed.chapters.orEmpty()
-            val idMap = chapterIdMaps.getOrPut(manga.url) { java.util.concurrent.ConcurrentHashMap() }
-            parsedChapters.forEach { idMap[it.url] = it.id }
-            co.touchlab.kermit.Logger.d { "Kotatsu chapter ids (first 5): ${idMap.entries.take(5)}" }
-            val chapters = parsedChapters.map(::toSChapter)
-            // Yokai expects the newest chapter first (source_order 0 = newest). Kotatsu
-            // parsers may return either order, so normalise to newest-first by upload
-            // date, then by chapter number. When neither is available, parsers usually
-            // return oldest-first, so reverse to avoid an inverted source_order.
-            val hasDates = chapters.any { it.date_upload > 0L }
-            val hasNumbers = chapters.any { it.chapter_number > 0f }
-            if (!hasDates && !hasNumbers) {
-                chapters.reversed()
-            } else {
-                chapters.sortedWith(
-                    compareByDescending<SChapter> { it.date_upload }
-                        .thenByDescending { it.chapter_number },
-                )
+        return tryDomainFallback(manga.url) {
+            try {
+                val parsed = fetchDetailsWithFallback(manga)
+                val parsedChapters = parsed.chapters.orEmpty()
+                val idMap = chapterIdMaps.getOrPut(manga.url) { java.util.concurrent.ConcurrentHashMap() }
+                parsedChapters.forEach { idMap[it.url] = it.id }
+                co.touchlab.kermit.Logger.d { "Kotatsu chapter ids (first 5): ${idMap.entries.take(5)}" }
+                val chapters = parsedChapters.map(::toSChapter)
+                val hasDates = chapters.any { it.date_upload > 0L }
+                val hasNumbers = chapters.any { it.chapter_number > 0f }
+                if (!hasDates && !hasNumbers) {
+                    chapters.reversed()
+                } else {
+                    chapters.sortedWith(
+                        compareByDescending<SChapter> { it.date_upload }
+                            .thenByDescending { it.chapter_number },
+                    )
+                }
+            } catch (e: Throwable) {
+                recordError("getChapterList", manga.url, e)
+                throw Exception(if (isHttp404(e)) "HTTP 404 on ${manga.url}. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
             }
-        } catch (e: Throwable) {
-            recordError("getChapterList", manga.url, e)
-            throw Exception(e.toReadableMessage(), e)
         }
     }
 
@@ -269,19 +280,20 @@ class KotatsuCatalogueSource(
             parser.getPageUrl(mangaPage)
         } catch (e: Throwable) {
             recordError("getPageUrl", page.url, e)
-            page.imageUrl ?: page.url
+            val fallback = page.imageUrl ?: page.url
+            if (looksLikeImageUrl(fallback)) {
+                fallback
+            } else {
+                throw Exception("Could not resolve image URL: ${e.toReadableMessage()}", e)
+            }
         }
     }
 
     override fun imageRequest(page: Page): Request {
         val url = page.imageUrl ?: page.url
-        val imageHost = try { java.net.URL(url).host } catch (e: Exception) { null }
-        val baseUrlHost = try { java.net.URL(baseUrl).host } catch (e: Exception) { null }
-        val referer = if (imageHost != null && imageHost != baseUrlHost) {
-            "https://$imageHost/"
-        } else {
-            "$baseUrl/"
-        }
+        // Use the site base URL as Referer first: some CDNs reject a Referer that
+        // points at the image host.
+        val referer = "$baseUrl/"
         val builder = parser.getRequestHeaders().newBuilder()
         builder.set("Referer", referer)
         if (builder["User-Agent"].isNullOrBlank()) {
@@ -295,11 +307,24 @@ class KotatsuCatalogueSource(
         Logger.d { "Kotatsu image request: ${request.url} headers=${request.headers}" }
         return try {
             val response = client.newCachelessCallWithProgress(request, page).awaitSuccess()
+            if (response.code == 403) {
+                val reqHeaders = request.headers.names().joinToString { "$it=${if (it.equals("Cookie", true)) "[redacted]" else request.header(it)}" }
+                val respHeaders = "Server=${response.header("Server")}, cf-ray=${response.header("cf-ray")}, cf-mitigated=${response.header("cf-mitigated")}, Content-Type=${response.header("Content-Type")}"
+                val body = runCatching { response.peekBody(200).string() }.getOrDefault("")
+                Logger.e { "Kotatsu 403: url=${request.url} requestHeaders=$reqHeaders responseHeaders=$respHeaders body=${body.take(200)}" }
+                SourceErrorLog.log(appContext, name, "getImage", request.url.toString(), IllegalStateException("HTTP 403 url=${request.url} cf-mitigated=${response.header("cf-mitigated")}"))
+                val cfMitigated = response.header("cf-mitigated")
+                if (cfMitigated == "challenge" || body.contains("Just a moment", ignoreCase = true)) {
+                    Logger.e { "Kotatsu 403 Cloudflare challenge: ${request.url}" }
+                }
+            }
             val contentType = response.body?.contentType()
             if (contentType?.type != "image") {
                 val snippet = runCatching { response.peekBody(200).string() }.getOrDefault("")
-                Logger.e { "Kotatsu image non-image: source=$name code=${response.code} url=${request.url} body=${snippet.take(200)}" }
+                Logger.e { "Kotatsu image non-image: source=$name code=${response.code} url=${request.url} type=$contentType body=${snippet.take(200)}" }
                 SourceErrorLog.log(appContext, name, "getImage", request.url.toString(), IllegalStateException("Non-image response code=${response.code} type=$contentType"))
+                response.close()
+                throw java.io.IOException("Source returned ${response.code} $contentType instead of an image: ${snippet.take(100)}")
             } else {
                 Logger.d { "Kotatsu image response: code=${response.code} url=${request.url}" }
             }
@@ -436,6 +461,49 @@ class KotatsuCatalogueSource(
             branch = null,
             source = parser.source,
         )
+    }
+
+    private fun looksLikeImageUrl(url: String): Boolean {
+        val path = url.substringBefore('?').substringBefore('#')
+        val ext = path.substringAfterLast('.', "").lowercase()
+        return ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif")
+    }
+
+    private fun isHttp404(e: Throwable): Boolean {
+        val msg = e.message.orEmpty()
+        if (msg.contains("404")) return true
+        return e.cause?.let { isHttp404(it) } == true
+    }
+
+    private fun setDomainPref(domain: String) {
+        appContext?.getSharedPreferences("kotatsu_source_config", android.content.Context.MODE_PRIVATE)
+            ?.edit()?.putString(parser.source.name + ":domain", domain)?.apply()
+    }
+
+    private suspend fun <T> tryDomainFallback(url: String, action: suspend () -> T): T {
+        val presets = parser.configKeyDomain.presetValues.toList()
+        val original = parser.domain
+        // First try the current domain.
+        try {
+            return action()
+        } catch (e: Throwable) {
+            if (!isHttp404(e) || presets.size <= 1) throw e
+        }
+        // Try each alternate domain.
+        for (candidate in presets) {
+            if (candidate == original) continue
+            setDomainPref(candidate)
+            try {
+                return action()
+            } catch (e: Throwable) {
+                if (!isHttp404(e)) {
+                    setDomainPref(original)
+                    throw e
+                }
+            }
+        }
+        setDomainPref(original)
+        throw Exception("HTTP 404 on $url. The site may have moved or the parser is out of date")
     }
 
     companion object {

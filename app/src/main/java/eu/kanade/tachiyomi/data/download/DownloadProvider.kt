@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.util.storage.DiskUtil
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,14 +35,20 @@ class DownloadProvider(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private fun fallbackDownloadsDir(): UniFile? {
+        val dir = context.getExternalFilesDir("downloads") ?: File(context.filesDir, "downloads")
+        dir.mkdirs()
+        return UniFile.fromFile(dir)
+    }
+
     /**
      * The root directory for downloads.
      */
-    private var downloadsDir = storageManager.getDownloadsDirectory()
+    private var downloadsDir: UniFile? = storageManager.getDownloadsDirectory() ?: fallbackDownloadsDir()
 
     init {
         storageManager.changes.onEach {
-            downloadsDir = storageManager.getDownloadsDirectory()
+            downloadsDir = storageManager.getDownloadsDirectory() ?: fallbackDownloadsDir()
         }.launchIn(scope)
     }
 

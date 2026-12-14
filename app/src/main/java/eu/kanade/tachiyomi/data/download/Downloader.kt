@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.SourceManager
+import eu.kanade.tachiyomi.source.kotatsu.SourceErrorLog
 import eu.kanade.tachiyomi.source.UnmeteredSource
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -113,6 +114,9 @@ class Downloader(
     @Volatile
     var isPaused: Boolean = false
 
+    @Volatile
+    private var downloadFolderInvalid: Boolean = false
+
     init {
         launchNow {
             val chapters = async { store.restore() }
@@ -135,6 +139,7 @@ class Downloader(
         pending.forEach { if (it.status != Download.State.QUEUE) it.status = Download.State.QUEUE }
 
         isPaused = false
+        downloadFolderInvalid = false
         notifier.dismissPaused()
 
         launchDownloaderJob()
@@ -248,7 +253,10 @@ class Downloader(
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             Logger.e(e)
-            notifier.onError(e.message)
+            SourceErrorLog.log(context, "Downloader", "launchDownloadJob", "", e)
+            val base = e.message ?: e::class.simpleName ?: "Unknown error"
+            val cause = e.cause?.let { " (caused by ${it::class.simpleName}: ${it.message})" } ?: ""
+            notifier.onError("$base$cause")
             stop()
         }
     }
@@ -322,7 +330,20 @@ class Downloader(
      * @param download the chapter to be downloaded.
      */
     private suspend fun downloadChapter(download: Download) {
+        if (downloadFolderInvalid) {
+            download.status = Download.State.ERROR
+            return
+        }
+
         val mangaDir = provider.getMangaDir(download.manga, download.source)
+
+        if (!isDownloadFolderWritable(mangaDir)) {
+            downloadFolderInvalid = true
+            download.status = Download.State.ERROR
+            notifier.onWarning("Mangetsu cannot write to the download folder. Tap to choose it again")
+            stop()
+            return
+        }
 
         val availSpace = DiskUtil.getAvailableStorageSpace(mangaDir)
         val chapName = download.chapter.preferredChapterName(context, download.manga, preferences)
@@ -332,7 +353,8 @@ class Downloader(
             return
         }
         val chapterDirname = provider.getChapterDirName(download.chapter, includeId = downloadPreferences.downloadWithId().get())
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)
+            ?: throw IllegalStateException("Cannot create folder ${mangaDir.uri}/${chapterDirname}${TMP_DIR_SUFFIX}. Check Settings > Downloads > Download location and storage permission.")
 
         try {
             // If the page list already exists, start from the file
@@ -370,6 +392,7 @@ class Downloader(
                     page.imageUrl = download.source.getImageUrl(page)
                 } catch (e: Throwable) {
                     page.status = Page.State.Error
+                    page.error = e
                 }
             }
 
@@ -390,7 +413,12 @@ class Downloader(
             // Do after download completes
 
             if (!isDownloadSuccessful(download, tmpDir)) {
+                val total = download.pages?.size ?: 0
+                val failed = (total - download.downloadedImages).coerceAtLeast(0)
+                val firstError = download.pages?.firstOrNull { it.status == Page.State.Error }?.error
+                val firstMessage = firstError?.let { it.message ?: it::class.simpleName } ?: "unknown error"
                 download.status = Download.State.ERROR
+                notifier.onError("$failed of $total pages failed: $firstMessage", chapName, download.manga.title)
                 return
             }
 
@@ -416,8 +444,11 @@ class Downloader(
             if (error is CancellationException) throw error
             // If the page list threw, it will resume here
             Logger.e(error)
+            SourceErrorLog.log(context, download.source.name, "downloadChapter", download.chapter.url, error)
             download.status = Download.State.ERROR
-            notifier.onError(error.message, chapName, download.manga.title)
+            val base = error.message ?: error::class.simpleName ?: "Unknown error"
+            val cause = error.cause?.let { " (caused by ${it::class.simpleName}: ${it.message})" } ?: ""
+            notifier.onError("$base$cause", chapName, download.manga.title)
         }
     }
 
@@ -500,7 +531,8 @@ class Downloader(
             // Mark this page as error and allow to download the remaining
             page.progress = 0
             page.status = Page.State.Error
-            notifier.onError(e.message, chapName, download.manga.title)
+            page.error = e
+            notifier.onError(e.message ?: e::class.simpleName, chapName, download.manga.title)
         }
     }
 
@@ -523,21 +555,25 @@ class Downloader(
         return flow {
             val response = source.getImage(page)
             val file = tmpDir.createFile("$filename.tmp")
+                ?: throw IllegalStateException("Cannot create file $filename.tmp in ${tmpDir.uri}")
             try {
-                response.body.source().saveTo(file!!.openOutputStream())
+                response.body.source().saveTo(file.openOutputStream())
                 val extension = getImageExtension(response, file)
                 file.renameTo("$filename.$extension")
             } catch (e: Exception) {
                 response.close()
-                file?.delete()
+                file.delete()
                 throw e
             }
             emit(file)
         }
-            // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
-            .retryWhen { _, attempt ->
+            // Retry 3 times. Wait longer on 403/429 to avoid rate limits.
+            .retryWhen { cause, attempt ->
                 if (attempt < 3) {
-                    delay((2L shl attempt.toInt()) * 1000)
+                    val msg = cause.message.orEmpty()
+                    val isRateLimited = msg.contains("403") || msg.contains("429") || msg.contains("Forbidden")
+                    val base = if (isRateLimited) 5L else 2L
+                    delay((base shl attempt.toInt()) * 1000)
                     true
                 } else {
                     false
@@ -554,7 +590,8 @@ class Downloader(
      * @param filename the filename of the image.
      */
     private fun moveImageFromCache(cacheFile: File, tmpDir: UniFile, filename: String): UniFile {
-        val tmpFile = tmpDir.createFile("$filename.tmp")!!
+        val tmpFile = tmpDir.createFile("$filename.tmp")
+            ?: throw IllegalStateException("Cannot create file $filename.tmp in ${tmpDir.uri}")
         cacheFile.inputStream().use { input ->
             tmpFile.openOutputStream().use { output ->
                 input.copyTo(output)
@@ -658,6 +695,13 @@ class Downloader(
     /**
      * Returns true if all the queued downloads are in DOWNLOADED or ERROR state.
      */
+    private fun isDownloadFolderWritable(dir: UniFile): Boolean = runCatching {
+        val test = dir.createFile(".mangetsu_write_test")
+        val ok = test != null
+        test?.delete()
+        ok && dir.exists()
+    }.getOrDefault(false)
+
     private fun areAllDownloadsFinished(): Boolean {
         return queueState.value.none { it.status <= Download.State.DOWNLOADING }
     }
