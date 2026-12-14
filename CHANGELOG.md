@@ -8,6 +8,16 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.2]
+
+### Fixes
+- Library-update notifications no longer announce restored chapter lists as "new chapters". A first import (restore or empty library) keeps its chapters in the DB but does not notify, auto-download, or count them in "new chapters". Only truly new chapters notify.
+- Guard: a title that simply had zero chapters because an earlier fetch failed is no longer treated as an import unless it was added/restored within the last 30 days or has a pending Kotatsu anchor.
+
+### Changes
+- Settings > Advanced now has "Last library update report" showing per-title results.
+- Debug log prints date_added/date_fetch/date_upload for each synced title.
+
 ## [1.12.1]
 
 ### Fixes

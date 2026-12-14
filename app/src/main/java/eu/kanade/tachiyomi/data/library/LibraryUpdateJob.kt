@@ -126,6 +126,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     // List containing new updates
     private val newUpdates = mutableMapOf<LibraryManga, Array<Chapter>>()
 
+    // Count of titles whose chapter list was imported (not new chapters).
+    private val importedChapterListsCount = AtomicInteger(0)
+
     // List containing failed updates
     private val failedUpdates = mutableMapOf<Manga, String?>()
 
@@ -179,6 +182,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         tryToSetForeground()
 
         instance = WeakReference(this)
+        importedChapterListsCount.set(0)
+        LibraryUpdateReport.clear()
 
         val target = inputData.getString(KEY_TARGET)?.let { Target.valueOf(it) } ?: Target.CHAPTERS
 
@@ -378,6 +383,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
         }
         newUpdates.clear()
+        val importedCount = importedChapterListsCount.get()
+        if (importedCount > 0) {
+            Logger.i { "Library update: imported chapter lists for $importedCount titles (not new)" }
+        }
         val updateErrorEntries = mutableListOf<UpdateErrorStore.Entry>()
         skippedUpdates.forEach { (manga, reason) ->
             updateErrorEntries.add(
@@ -478,6 +487,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             val manga = list[count]
             if (isRemovedManga(manga.manga.id)) {
                 skippedUpdates[manga.manga] = "Not on source anymore"
+                LibraryUpdateReport.record(manga.manga.title, "skipped: not on source anymore")
                 count++
                 continue
             }
@@ -529,22 +539,40 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             if (lastError != null) throw lastError!!
 
             if (fetchedChapters.isNotEmpty()) {
-                val newChapters = syncChaptersWithSource(fetchedChapters, manga.manga, source)
-                if (newChapters.first.isNotEmpty()) {
-                    if (shouldDownload) {
-                        downloadChapters(
-                            manga.manga,
-                            newChapters.first.sortedBy { it.chapter_number },
-                        )
-                        hasDownloads = true
+                val syncResult = syncChaptersWithSource(fetchedChapters, manga.manga, source)
+                val newChaptersAdded = syncResult.added
+                val newChaptersRemoved = syncResult.removed
+                // A first import (restore / empty library) is NOT a batch of new
+                // chapters: keep the chapters in the DB but do not notify, do not
+                // auto-download, and do not count them in "new chapters".
+                if (syncResult.wasInitialImport) {
+                    importedChapterListsCount.incrementAndGet()
+                    LibraryUpdateReport.record(
+                        title = manga.manga.title,
+                        result = "initial import (${newChaptersAdded.size} chapters)",
+                    )
+                    Logger.d { "LibraryUpdate: ${manga.manga.title} initial import of ${newChaptersAdded.size} chapters (not new)" }
+                } else {
+                    if (newChaptersAdded.isNotEmpty()) {
+                        if (shouldDownload) {
+                            downloadChapters(
+                                manga.manga,
+                                newChaptersAdded.sortedBy { it.chapter_number },
+                            )
+                            hasDownloads = true
+                        }
+                        newUpdates[manga] =
+                            newChaptersAdded.sortedBy { it.chapter_number }.toTypedArray()
                     }
-                    newUpdates[manga] =
-                        newChapters.first.sortedBy { it.chapter_number }.toTypedArray()
+                    LibraryUpdateReport.record(
+                        title = manga.manga.title,
+                        result = "new chapters ${newChaptersAdded.size}",
+                    )
                 }
-                if (deleteRemoved && newChapters.second.isNotEmpty()) {
-                    val removedChapters = newChapters.second.filter {
+                if (deleteRemoved && newChaptersRemoved.isNotEmpty()) {
+                    val removedChapters = newChaptersRemoved.filter {
                         downloadManager.isChapterDownloaded(it, manga.manga) &&
-                            newChapters.first.none { newChapter ->
+                            newChaptersAdded.none { newChapter ->
                                 newChapter.chapter_number == it.chapter_number && it.scanlator.isNullOrBlank()
                             }
                     }
@@ -552,7 +580,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                         downloadManager.deleteChapters(removedChapters, manga.manga, source)
                     }
                 }
-                if (newChapters.first.size + newChapters.second.size > 0) {
+                if (newChaptersAdded.size + newChaptersRemoved.size > 0) {
                     sendUpdate(manga.manga.id)
                 }
             }
@@ -560,6 +588,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         } catch (e: Exception) {
             if (e !is CancellationException) {
                 failedUpdates[manga.manga] = e.message
+                LibraryUpdateReport.record(manga.manga.title, "error: ${e.message}")
                 sourceFailureCounts[manga.manga.source] = (sourceFailureCounts[manga.manga.source] ?: 0) + 1
                 handleDeadManga(manga, source, e)
                 Logger.e { "Failed updating: ${manga.manga.title}: $e" }
@@ -624,15 +653,19 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             when {
                 MANGA_NON_COMPLETED in restrictions && manga.manga.status == SManga.COMPLETED -> {
                     skippedUpdates[manga.manga] = context.getString(MR.strings.skipped_reason_completed)
+                    LibraryUpdateReport.record(manga.manga.title, "skipped: completed")
                 }
                 MANGA_HAS_UNREAD in restrictions && manga.unread != 0 -> {
                     skippedUpdates[manga.manga] = context.getString(MR.strings.skipped_reason_not_caught_up)
+                    LibraryUpdateReport.record(manga.manga.title, "skipped: has unread")
                 }
                 MANGA_NON_READ in restrictions && manga.totalChapters > 0 && !manga.hasRead -> {
                     skippedUpdates[manga.manga] = context.getString(MR.strings.skipped_reason_not_started)
+                    LibraryUpdateReport.record(manga.manga.title, "skipped: not started")
                 }
                 manga.manga.update_strategy != UpdateStrategy.ALWAYS_UPDATE -> {
                     skippedUpdates[manga.manga] = context.getString(MR.strings.skipped_reason_not_always_update)
+                    LibraryUpdateReport.record(manga.manga.title, "skipped: not always update")
                 }
                 else -> {
                     return@filter true

@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.encodeMemo
 import eu.kanade.tachiyomi.source.model.safeMemo
+import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.source.online.HttpSource
 import java.util.*
 import uy.kohesive.injekt.Injekt
@@ -24,6 +25,20 @@ import yokai.domain.library.LibraryPreferences
 import yokai.domain.manga.interactor.GetExcludedScanlators
 import yokai.domain.manga.interactor.UpdateManga
 import yokai.domain.manga.models.MangaUpdate
+
+/**
+ * Result of a chapter sync with the source.
+ *
+ * @param added chapters newly inserted.
+ * @param removed chapters deleted.
+ * @param wasInitialImport true when this sync was a first import (restore or
+ *   empty library) and the chapters must not count as "new".
+ */
+data class SyncResult(
+    val added: List<Chapter>,
+    val removed: List<Chapter>,
+    val wasInitialImport: Boolean,
+)
 
 /**
  * Helper method for syncing the list of chapters from the source with the ones from the database.
@@ -49,7 +64,7 @@ suspend fun syncChaptersWithSource(
     // True for a restore or another first import: the chapters are not "new",
     // so they must not appear in Updates.
     isInitialImport: Boolean = false,
-): Pair<List<Chapter>, List<Chapter>> {
+): SyncResult {
     if (rawSourceChapters.isEmpty()) {
         throw Exception("No chapters found")
     }
@@ -130,7 +145,7 @@ suspend fun syncChaptersWithSource(
     // Return if there's nothing to add, delete or change, avoid unnecessary db transactions.
     if (toAdd.isEmpty() && toDelete.isEmpty() && toChange.isEmpty()) {
         // TODO: Predict when the next chapter gonna release
-        return Pair(emptyList(), emptyList())
+        return SyncResult(emptyList(), emptyList(), false)
     }
 
     val changedOrDuplicateReadUrls = mutableSetOf<String>()
@@ -201,7 +216,18 @@ suspend fun syncChaptersWithSource(
     val pendingAnchor = manga.id?.let {
         eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.get(it)
     }
-    val initialImport = isInitialImport || dbChapters.isEmpty() || pendingAnchor != null
+    // Guard against treating an old title that simply had zero chapters (e.g. a
+    // fetch that failed long ago) as an initial import: only dbChapters.isEmpty()
+    // counts as an import when the title was added/restored within the last 30
+    // days, or when a pending Kotatsu anchor exists. Otherwise the chapters are
+    // real new chapters.
+    val initialImport = ChapterImportPolicy.isInitialImport(
+        isInitialImport = isInitialImport,
+        dbEmpty = dbChapters.isEmpty(),
+        pendingAnchor = pendingAnchor != null,
+        dateAdded = manga.date_added,
+        now = now,
+    )
     val dateAdded = manga.date_added
     val initialFetchBase = ChapterFetchDates.initialBase(now, dateAdded)
 
@@ -433,11 +459,18 @@ suspend fun syncChaptersWithSource(
 
     val filteredScanlators = manga.id?.let { getExcludedScanlators.await(it) }.orEmpty()
 
-    return Pair(
-        updatedToAdd.filterNot {
+    Logger.d {
+        "ChapterSync manga=${manga.id} date_added=${manga.date_added} wasInitialImport=$initialImport " +
+            "added=${updatedToAdd.size} removed=${toDelete.size} " +
+            updatedToAdd.take(3).joinToString("; ") { "fetch=${it.date_fetch} upload=${it.date_upload}" }
+    }
+
+    return SyncResult(
+        added = updatedToAdd.filterNot {
             it.url in changedOrDuplicateReadUrls || it.scanlator in filteredScanlators
         },
-        toDelete.filterNot { it.url in changedOrDuplicateReadUrls },
+        removed = toDelete.filterNot { it.url in changedOrDuplicateReadUrls },
+        wasInitialImport = initialImport,
     )
 }
 

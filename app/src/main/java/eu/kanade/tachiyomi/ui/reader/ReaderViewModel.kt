@@ -422,7 +422,7 @@ class ReaderViewModel(
                         chapters,
                         manga,
                         delegatedSource.delegate!!,
-                    ).first
+                    ).added
                     chapterId = newChapters.find { it.url == chapter.url }?.id
                         ?: error(context.getString(MR.strings.chapter_not_found))
                 } else {

@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.core.storage.preference.collectAsState
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
+import eu.kanade.tachiyomi.data.library.LibraryUpdateReport
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.extension.installer.ShizukuInstaller
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -88,6 +89,7 @@ object SettingsAdvancedScreen : ComposableSettings() {
             ))
             add(getDumpCrashLog())
             add(getShareSourceErrorLog())
+            add(getLastLibraryUpdateReport())
             add(Preference.PreferenceItem.SwitchPreference(
                 pref = networkPreferences.verboseLogging(),
                 title = stringResource(MR.strings.pref_verbose_logging),
@@ -129,6 +131,24 @@ object SettingsAdvancedScreen : ComposableSettings() {
             title = "Share source error log",
             subtitle = "Sends the last source errors as a text file",
             onClick = { SourceErrorLog.share(context) },
+        )
+    }
+
+    @Composable
+    private fun getLastLibraryUpdateReport(): Preference.PreferenceItem.TextPreference {
+        val scope = rememberCoroutineScope()
+        val alertDialog = LocalDialogHostState.currentOrThrow
+        return Preference.PreferenceItem.TextPreference(
+            title = "Last library update report",
+            subtitle = "Shows per-title results of the last library update",
+            onClick = {
+                scope.launch {
+                    alertDialog.simple {
+                        title = "Last library update report"
+                        text = LibraryUpdateReport.text()
+                    }
+                }
+            },
         )
     }
 
