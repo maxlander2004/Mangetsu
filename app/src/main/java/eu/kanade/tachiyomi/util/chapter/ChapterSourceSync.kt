@@ -46,6 +46,9 @@ suspend fun syncChaptersWithSource(
     handler: DatabaseHandler = Injekt.get(),
     libraryPreferences: LibraryPreferences = Injekt.get(),
     getExcludedScanlators: GetExcludedScanlators = Injekt.get(),
+    // True for a restore or another first import: the chapters are not "new",
+    // so they must not appear in Updates.
+    isInitialImport: Boolean = false,
 ): Pair<List<Chapter>, List<Chapter>> {
     if (rawSourceChapters.isEmpty()) {
         throw Exception("No chapters found")
@@ -190,13 +193,29 @@ suspend fun syncChaptersWithSource(
     val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead().get()
         .contains(LibraryPreferences.MARK_DUPLICATE_READ_CHAPTER_READ_NEW)
 
+    // A first import (restore, or a title that had no chapters yet) must not look
+    // like a batch of new chapters in Updates. Keep those chapters older than the
+    // date the title entered the library, and keep their relative order.
+    // A pending Kotatsu anchor means the title was restored but not synced yet, so
+    // the first sync after a restore counts as an import too.
+    val pendingAnchor = manga.id?.let {
+        eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.get(it)
+    }
+    val initialImport = isInitialImport || dbChapters.isEmpty() || pendingAnchor != null
+    val dateAdded = manga.date_added
+    val initialFetchBase = ChapterFetchDates.initialBase(now, dateAdded)
+
     // Date fetch is set in such a way that the upper ones will have bigger value than the lower ones
     // Sources MUST return the chapters from most to less recent, which is common.
     var itemCount = toAdd.size
     var updatedToAdd = toAdd.map { toAddItem ->
         val chapter: Chapter = toAddItem.copy()
 
-        chapter.date_fetch = now + itemCount--
+        chapter.date_fetch = if (initialImport) {
+            ChapterFetchDates.initialFetch(initialFetchBase, itemCount--)
+        } else {
+            now + itemCount--
+        }
 
         if (chapter.chapter_number in readChapterNumbers && markDuplicateAsRead) {
             changedOrDuplicateReadUrls.add(chapter.url)
@@ -296,7 +315,7 @@ suspend fun syncChaptersWithSource(
     // pending and is retried on the next refresh.
     val mangaId = manga.id
     if (mangaId != null) {
-        val pending = eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.get(mangaId)
+        val pending = pendingAnchor
         // Clean up stale pending entries for manga that no longer exist, once.
         eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.cleanupStaleIfNeeded()
         if (pending != null) {
@@ -365,7 +384,8 @@ suspend fun syncChaptersWithSource(
                                 historyQueries.getByChapterUrl(anchorDb.url, History::mapper)
                             }
                             if (existing == null) {
-                                val lastReadAt = pending.historyLastRead.takeIf { it > 0 }
+                                val lastReadAt = pending.kotatsuLastReadAt.takeIf { it > 0 }
+                                    ?: pending.historyLastRead.takeIf { it > 0 }
                                     ?: anchorDb.date_upload.takeIf { it > 0 }
                                     ?: System.currentTimeMillis()
                                 handler.await { historyQueries.upsert(anchorDb.id!!, lastReadAt, 0L) }
@@ -419,6 +439,17 @@ suspend fun syncChaptersWithSource(
         },
         toDelete.filterNot { it.url in changedOrDuplicateReadUrls },
     )
+}
+
+/**
+ * The fetch date a first import gives its chapters. They must be older than the
+ * date the title entered the library, so they never show up in Updates.
+ */
+object ChapterFetchDates {
+    fun initialBase(now: Long, dateAdded: Long): Long = if (dateAdded in 1..now) dateAdded else now
+
+    /** Every value stays below [base], and stays unique so the order is stable. */
+    fun initialFetch(base: Long, remaining: Int): Long = base - remaining
 }
 
 private fun normalizeName(name: String): String =

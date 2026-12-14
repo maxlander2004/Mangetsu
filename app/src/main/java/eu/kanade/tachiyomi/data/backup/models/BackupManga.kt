@@ -73,6 +73,8 @@ data class BackupManga(
     @Transient var kotatsuLastReadPage: Int = 0,
     @Transient var kotatsuLastReadPercent: Float = 0f,
     @Transient var kotatsuLastReadChaptersCount: Int = 0,
+    // Real last-read time from the Kotatsu backup (`updated_at`, epoch milliseconds).
+    @Transient var kotatsuLastReadAt: Long = 0L,
 ) {
     fun getMangaImpl(): MangaImpl {
         return MangaImpl(

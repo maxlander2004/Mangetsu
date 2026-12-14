@@ -172,6 +172,9 @@ class KotatsuBackupConverter(
                 -1
             }
             val lastPage = historyEntry?.page ?: 0
+            // Kotatsu stores the real last-read time in `updated_at` (milliseconds),
+            // independent of whether the anchor chapter is in the backup index.
+            val lastReadTime = toEpochMillis(historyEntry?.updatedAt ?: 0L)
 
             val backupMangaEntry = BackupManga(
                     source = candidate.id,
@@ -181,7 +184,7 @@ class KotatsuBackupConverter(
                     genre = manga.tagTitles,
                     status = statusOf(manga.state),
                     thumbnailUrl = (manga.coverUrl ?: manga.largeCoverUrl)?.takeIf { it.isNotBlank() },
-                    dateAdded = epochMillis(
+                    dateAdded = toEpochMillis(
                         rows.firstOrNull()?.createdAt?.takeIf { it > 0 }
                             ?: historyEntry?.createdAt?.takeIf { it > 0 }
                             ?: bookmarksForManga.firstOrNull()?.createdAt?.takeIf { it > 0 }
@@ -219,17 +222,17 @@ class KotatsuBackupConverter(
                             read = read,
                             bookmark = isBookmarked,
                             lastPageRead = if (isLastRead) lastPage else if (isBookmarked) bookmarkPage else 0,
-                            dateUpload = epochMillis(chapter.uploadDate),
+                            dateUpload = toEpochMillis(chapter.uploadDate),
                             chapterNumber = chapter.number,
                             sourceOrder = yokaiSourceOrder,
                         )
                     },
                     categories = rows.mapNotNull { categoryOrders[it.categoryId] }.distinct().sorted(),
-                    history = if (historyEntry != null && lastReadChapter != null && lastReadChapter.url.isNotBlank()) {
+                    history = if (lastReadTime > 0L && lastReadChapter != null && lastReadChapter.url.isNotBlank()) {
                         listOf(
                             BackupHistory(
                                 url = lastReadChapter.url,
-                                lastRead = epochMillis(historyEntry.updatedAt),
+                                lastRead = lastReadTime,
                             ),
                         )
                     } else {
@@ -245,6 +248,7 @@ class KotatsuBackupConverter(
                     kotatsuLastReadPage = lastPage
                     kotatsuLastReadPercent = lastReadPercent
                     kotatsuLastReadChaptersCount = lastReadChaptersCount
+                    kotatsuLastReadAt = lastReadTime
                 }
             mangas.add(backupMangaEntry)
         }
@@ -290,12 +294,7 @@ class KotatsuBackupConverter(
         return -((value and Long.MAX_VALUE) or 1L)
     }
 
-    /** Real Kotatsu backups store epoch milliseconds; a value in seconds is converted too. */
-    private fun epochMillis(value: Long): Long = when {
-        value <= 0L -> 0L
-        value < 100_000_000_000L -> value * 1000L
-        else -> value
-    }
+    private fun toEpochMillis(value: Long): Long = KotatsuTimestamps.toEpochMillis(value)
 
     private fun statusOf(state: String?): Int = when (state?.uppercase()) {
         "ONGOING" -> SManga.ONGOING

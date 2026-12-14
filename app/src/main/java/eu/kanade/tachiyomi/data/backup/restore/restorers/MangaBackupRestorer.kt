@@ -88,7 +88,8 @@ class MangaBackupRestorer(
             // Persist the Kotatsu read anchor so a later chapter refresh can apply it
             // even if the source was down during this restore. Register before fetching
             // so syncChaptersWithSource can apply and remove it on success.
-            val hasAnchor = backupManga.kotatsuLastReadAnchorChapterId != 0L ||
+            val hasAnchor = backupManga.kotatsuLastReadAt > 0L ||
+                backupManga.kotatsuLastReadAnchorChapterId != 0L ||
                 backupManga.kotatsuLastReadAnchorUrl != null ||
                 backupManga.kotatsuLastReadAnchorName != null ||
                 backupManga.kotatsuLastReadAnchorNumber > 0f ||
@@ -105,7 +106,8 @@ class MangaBackupRestorer(
                 if (source != null) {
                     val fetched = source.getChapterList(manga)
                     if (fetched.isNotEmpty()) {
-                        syncChaptersWithSource(fetched, manga, source)
+                        // Restore is a first import: these chapters are not updates.
+                        syncChaptersWithSource(fetched, manga, source, isInitialImport = true)
                     }
                 }
             }

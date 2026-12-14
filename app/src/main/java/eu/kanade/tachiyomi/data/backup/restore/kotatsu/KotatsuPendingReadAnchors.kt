@@ -27,6 +27,10 @@ data class PendingReadAnchor(
     val kotatsuLastReadPercent: Float = 0f,
     val chaptersCount: Int = 0,
     val historyLastRead: Long = 0L,
+    // Real last-read time from the Kotatsu backup (`updated_at`, in milliseconds).
+    // Kept apart from historyLastRead so it is written even when the anchor
+    // chapter was not found in the backup index.
+    val kotatsuLastReadAt: Long = 0L,
     val attempts: Int = 0,
     val lastFailureReason: String? = null,
 )
@@ -45,6 +49,7 @@ object KotatsuPendingReadAnchors {
 
     fun put(mangaId: Long, anchor: BackupManga) {
         val historyLastRead = anchor.history.firstOrNull { it.lastRead > 0 }?.lastRead ?: 0L
+        val lastReadAt = anchor.kotatsuLastReadAt.takeIf { it > 0 } ?: historyLastRead
         put(
             PendingReadAnchor(
                 mangaId = mangaId,
@@ -57,6 +62,7 @@ object KotatsuPendingReadAnchors {
                 kotatsuLastReadPercent = anchor.kotatsuLastReadPercent,
                 chaptersCount = if (anchor.kotatsuLastReadChaptersCount > 0) anchor.kotatsuLastReadChaptersCount else anchor.chapters.size,
                 historyLastRead = historyLastRead,
+                kotatsuLastReadAt = lastReadAt,
             ),
         )
     }

@@ -8,6 +8,17 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.0]
+
+### Fixes
+- Updates tab after a Kotatsu restore: restored chapters no longer flood it. A first chapter sync now records the chapters older than the date the title entered the library.
+- Recents > History shows the real last-read time of a restored Kotatsu title.
+- Kotatsu dates are read as epoch milliseconds everywhere, with epoch seconds still accepted.
+- One-time repair for libraries already restored with the broken dates: fixes "Date added", old chapter dates and history times.
+
+### Changes
+- Added a short help line under "Skip updating titles": skipped titles are never checked, so they cannot appear in Updates.
+
 ## [1.11.0]
 
 ### Additions

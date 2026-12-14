@@ -91,10 +91,15 @@ class ReadAnchorResolverTest {
             ch("a", number = 2f, date = 20L),
             ch("b", number = 2f, date = 10L),
         )
-        val anchor = ReadAnchorInput(number = 2f, percent = 0.5f)
-        val result = ReadAnchorResolver.resolve(anchor, chapters)
-        // duplicate number -> cannot resolve by number; no other info -> fail
-        assertTrue(result is ReadAnchorResult.Failed)
+        // A duplicate number must not be picked arbitrarily: with no other info it fails.
+        val noPercent = ReadAnchorResolver.resolve(ReadAnchorInput(number = 2f), chapters)
+        assertTrue(noPercent is ReadAnchorResult.Failed)
+        // With a progress value the position rule resolves it instead.
+        val withPercent = ReadAnchorResolver.resolve(
+            ReadAnchorInput(number = 2f, percent = 0.5f),
+            chapters,
+        )
+        assertTrue(withPercent is ReadAnchorResult.Resolved)
     }
 
     @Test
