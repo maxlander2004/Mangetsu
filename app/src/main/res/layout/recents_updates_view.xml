@@ -40,5 +40,13 @@
             android:layout_marginTop="16dp"
             android:text="@string/collapse_grouped_chapters"
             android:textColor="?attr/colorOnBackground" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/group_by_release_date"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Group by release date"
+            android:textColor="?attr/colorOnBackground" />
     </LinearLayout>
 </eu.kanade.tachiyomi.ui.recents.options.RecentsUpdatesView>
