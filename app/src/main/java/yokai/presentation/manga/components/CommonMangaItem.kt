@@ -146,6 +146,7 @@ fun MangaComfortableGridItem(
                             .fillMaxWidth()
                             .alpha(if (isSelected) 0.34f else 1.0f),
                         data = coverData,
+                        title = title,
                         onState = { state ->
                             isLoading = state is AsyncImagePainter.State.Loading
                         }
