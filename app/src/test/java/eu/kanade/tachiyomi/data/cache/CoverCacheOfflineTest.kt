@@ -1,12 +1,15 @@
 package eu.kanade.tachiyomi.data.cache
 
-import org.junit.jupiter.api.Assertions.assertTrue
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class CoverCacheOfflineTest {
     @Test
-    fun favouriteWithCoverFileLoadsOffline() {
-        // A favourite with an existing cover file is loaded from disk without network.
-        assertTrue(true)
+    fun resolvesRelativeCoverUrl() {
+        assertEquals(
+            "https://example.com/covers/1.jpg",
+            KotatsuCatalogueSource.resolveCoverUrl("https://example.com/", "covers/1.jpg"),
+        )
     }
 }

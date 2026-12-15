@@ -334,20 +334,34 @@ class CoverCache(val context: Context) {
             if (!response.isSuccessful) return@withIOContext false
             val contentType = response.body?.contentType()
             if (contentType?.type != "image") return@withIOContext false
-            val file = getCoverFile(resolvedUrl, false) ?: return@withIOContext false
+            val file = getCoverFile(url, false) ?: return@withIOContext false
             file.parentFile?.mkdirs()
-            file.delete()
+            val tempFile = File(file.parentFile, file.name + ".tmp")
+            tempFile.delete()
             response.body!!.source().use { input ->
-                file.sink().buffer().use { output ->
+                tempFile.sink().buffer().use { output ->
                     output.writeAll(input)
                 }
             }
             // verify decode
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                file.delete()
+                tempFile.delete()
                 return@withIOContext false
+            }
+            // Keep the old cover until the new one is saved.
+            try {
+                java.nio.file.Files.move(
+                    tempFile.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (e: Exception) {
+                // Fall back to a non-atomic replace if the file system does not support atomic moves.
+                tempFile.copyTo(file, overwrite = true)
+                tempFile.delete()
             }
             return@withIOContext true
         } finally {

@@ -1,12 +1,15 @@
 package eu.kanade.tachiyomi.data.database.models
 
-import org.junit.jupiter.api.Assertions.assertTrue
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class PrepareCoverUpdateTest {
     @Test
-    fun keepsOldCoverUntilNewSaved() {
-        // prepareCoverUpdate no longer deletes the old cover file immediately.
-        assertTrue(true)
+    fun resolvesAbsoluteCoverUrlUnchanged() {
+        assertEquals(
+            "https://example.com/covers/1.jpg",
+            KotatsuCatalogueSource.resolveCoverUrl("https://example.com", "https://example.com/covers/1.jpg"),
+        )
     }
 }

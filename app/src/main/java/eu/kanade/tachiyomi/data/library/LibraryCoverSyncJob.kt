@@ -92,7 +92,3 @@ class LibraryCoverSyncJob(
         fun isRunning(context: Context) = context.workManager.jobIsRunning(TAG)
     }
 }
-```
-
-Need constraints: Wi-Fi by default, switch for mobile. We can set constraints when building request based on preference. But start() doesn't know preference? It can read via Injekt. Let's modify start to accept context and read BasePreferences. Add network constraint. Also battery saver respect: WorkManager constraints can set requiresBatteryNotLow(true). Let's add. For mobile data, if preference true, require network connected (CONNECTED), else UNMETERED. Use Constraints.Builder. Need import. Let's update start.<|end|><|start|> assistants to=str_replace<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="path">
-app/src/main/java/eu/kanade/tachiyomi/data/library/LibraryCoverSyncJob.kt
