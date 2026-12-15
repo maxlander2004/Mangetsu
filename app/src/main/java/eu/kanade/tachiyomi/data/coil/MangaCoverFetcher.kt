@@ -196,8 +196,7 @@ class MangaCoverFetcher(
         val resolvedUrl = if (url!!.startsWith("http", ignoreCase = true)) {
             url!!
         } else if (source is KotatsuCatalogueSource) {
-            val base = source.baseUrl.trimEnd('/')
-            if (url!!.startsWith("/")) "$base$url" else "$base/$url"
+            KotatsuCatalogueSource.resolveCoverUrl(source.baseUrl, url!!)
         } else {
             url!!
         }

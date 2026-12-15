@@ -291,13 +291,14 @@ class KotatsuCatalogueSource(
 
     /** Builds a cover request with the same headers/Referer logic as page images. */
     fun coverRequest(url: String): Request {
+        val resolved = Companion.resolveCoverUrl(baseUrl, url)
         val referer = "$baseUrl/"
         val builder = parser.getRequestHeaders().newBuilder()
         builder.set("Referer", referer)
         if (builder["User-Agent"].isNullOrBlank()) {
             builder.set("User-Agent", network.defaultUserAgent)
         }
-        return GET(url, builder.build())
+        return GET(resolved, builder.build())
     }
 
     override fun imageRequest(page: Page): Request {
@@ -519,6 +520,13 @@ class KotatsuCatalogueSource(
 
     companion object {
         private const val PAGE_SIZE = 30
+
+        /** Resolves a possibly relative cover URL against the source base URL. */
+        fun resolveCoverUrl(baseUrl: String, url: String): String {
+            if (url.startsWith("http", ignoreCase = true)) return url
+            val base = baseUrl.trimEnd('/')
+            return if (url.startsWith("/")) "$base$url" else "$base/$url"
+        }
 
         private fun generateId(name: String, lang: String): Long {
             val key = "${name.lowercase()}/$lang/1"

@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -36,6 +37,8 @@ import eu.kanade.tachiyomi.data.backup.create.BackupFormat
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.cache.CoverCache
+import eu.kanade.tachiyomi.source.SourceManager
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.compose.LocalDialogHostState
 import eu.kanade.tachiyomi.util.compose.currentOrThrow
 import eu.kanade.tachiyomi.util.relativeTimeSpanString
@@ -43,16 +46,20 @@ import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.launchNonCancellableIO
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.util.system.withIOContext
 import eu.kanade.tachiyomi.util.system.withUIContext
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.backup.BackupPreferences
 import yokai.domain.storage.StorageManager
+import yokai.domain.manga.interactor.GetManga
 import yokai.domain.storage.StoragePreferences
 import yokai.i18n.MR
 import yokai.presentation.component.ToolTipButton
@@ -268,7 +275,29 @@ object SettingsDataScreen : ComposableSettings() {
         // val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
 
         val coverCache = remember { Injekt.get<CoverCache>() }
+        val getManga = remember { Injekt.get<GetManga>() }
+        val sourceManager = remember { Injekt.get<SourceManager>() }
         val chapterCache = remember { Injekt.get<ChapterCache>() }
+        var coverSyncDone by remember { mutableIntStateOf(0) }
+        var coverSyncTotal by remember { mutableIntStateOf(0) }
+        var missingCovers by remember { mutableIntStateOf(0) }
+        LaunchedEffect(Unit) {
+            withIOContext {
+                val favs = getManga.awaitFavorites()
+                val missing = favs.count { manga ->
+                    val url = manga.thumbnail_url
+                    if (url.isNullOrBlank()) false else {
+                        val file = coverCache.getCoverFile(url, false)
+                        if (file?.exists() != true) true else {
+                            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                            bounds.outWidth <= 0 || bounds.outHeight <= 0
+                        }
+                    }
+                }
+                withUIContext { missingCovers = missing }
+            }
+        }
         var cacheReadableSizeSema by remember { mutableIntStateOf(0) }
         val cacheReadableSize = remember(cacheReadableSizeSema) { chapterCache.readableSize }
         var onlineCoverCacheSizeSema by remember { mutableIntStateOf(0) }
@@ -326,6 +355,36 @@ object SettingsDataScreen : ComposableSettings() {
                             withUIContext { onlineCoverCacheSizeSema++ }
                         }
                     }
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = "Download all library covers",
+                    subtitle = if (coverSyncTotal > 0) "$coverSyncDone / $coverSyncTotal" else "Covers missing: $missingCovers",
+                    onClick = {
+                        context.toast("Starting cover download")
+                        scope.launchNonCancellableIO {
+                            val favs = getManga.awaitFavorites()
+                            val missing = favs.filter { manga ->
+                                val url = manga.thumbnail_url
+                                if (url.isNullOrBlank()) false else {
+                                    val file = coverCache.getCoverFile(url, false)
+                                    if (file?.exists() != true) true else {
+                                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                                        bounds.outWidth <= 0 || bounds.outHeight <= 0
+                                    }
+                                }
+                            }
+                            withUIContext { coverSyncTotal = missing.size; coverSyncDone = 0 }
+                            val semaphore = Semaphore(3)
+                            missing.forEach { manga ->
+                                semaphore.withPermit {
+                                    val source = sourceManager.get(manga.source) as? HttpSource
+                                    coverCache.downloadAndStore(manga, source)
+                                    withUIContext { coverSyncDone++ }
+                                }
+                            }
+                        }
+                    },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.clean_up_cached_covers),
