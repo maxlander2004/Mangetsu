@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
 import eu.kanade.tachiyomi.util.manga.MangaCoverMetadata
 import java.io.File
 import java.net.HttpURLConnection
@@ -180,14 +181,36 @@ class MangaCoverFetcher(
             response.close()
             throw IOException(response.message)
         }
+        val contentType = response.body?.contentType()
+        if (contentType?.type != "image") {
+            val snippet = runCatching { response.peekBody(200).string() }.getOrDefault("")
+            response.close()
+            throw IOException("Non-image cover response: $contentType ${snippet.take(100)}")
+        }
         return response
     }
 
     private fun newRequest(): Request {
-        val request = Request.Builder().apply {
-            url(url!!)
+        val source = sourceLazy.value
+        // Resolve relative cover URLs against the source base URL.
+        val resolvedUrl = if (url!!.startsWith("http", ignoreCase = true)) {
+            url!!
+        } else if (source is KotatsuCatalogueSource) {
+            val base = source.baseUrl.trimEnd('/')
+            if (url!!.startsWith("/")) "$base$url" else "$base/$url"
+        } else {
+            url!!
+        }
 
-            val sourceHeaders = sourceLazy.value?.headers
+        // Kotatsu sources need the same Referer logic as page images.
+        if (source is KotatsuCatalogueSource) {
+            return source.coverRequest(resolvedUrl)
+        }
+
+        val request = Request.Builder().apply {
+            url(resolvedUrl)
+
+            val sourceHeaders = source?.headers
             if (sourceHeaders != null)
                 headers(sourceHeaders)
         }

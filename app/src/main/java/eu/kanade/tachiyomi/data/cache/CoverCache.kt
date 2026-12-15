@@ -8,6 +8,10 @@ import android.text.format.Formatter
 import co.touchlab.kermit.Logger
 import coil3.imageLoader
 import eu.kanade.tachiyomi.data.database.models.updateCoverLastModified
+import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.await
+import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.system.toast
@@ -16,6 +20,8 @@ import eu.kanade.tachiyomi.util.system.withUIContext
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import okio.buffer
+import okio.sink
 import java.util.concurrent.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,6 +47,7 @@ class CoverCache(val context: Context) {
     }
 
     private val getManga: GetManga by injectLazy()
+    private val network: NetworkHelper by injectLazy()
 
     /** Cache directory used for cache management.*/
     private val cacheDir = getCacheDir(COVERS_DIR)
@@ -71,13 +78,16 @@ class CoverCache(val context: Context) {
 
     suspend fun deleteOldCovers() {
         var deletedSize = 0L
-        val urls = getManga.awaitFavorites().mapNotNull {
+        val favorites = runCatching { getManga.awaitFavorites() }.getOrNull() ?: return
+        if (favorites.isEmpty()) return
+        val urls = favorites.mapNotNull {
             it.thumbnail_url?.let { url ->
                 it.updateCoverLastModified()
                 return@mapNotNull DiskUtil.hashKeyForDisk(url)
             }
             null
         }
+        if (urls.isEmpty()) return
         val files = cacheDir.listFiles()?.iterator() ?: return
         while (files.hasNext()) {
             val file = files.next()
@@ -295,6 +305,55 @@ class CoverCache(val context: Context) {
             if (it.exists()) it.delete()
         }
         if (deleteCustom) deleteCustomCover(manga)
+    }
+
+    /**
+     * Downloads the cover for [manga] and stores it in the library cover folder.
+     * Returns true on success.
+     */
+    suspend fun downloadAndStore(manga: Manga, source: HttpSource?): Boolean = withIOContext {
+        val url = manga.thumbnail_url ?: return@withIOContext false
+        val resolvedUrl = if (url.startsWith("http", ignoreCase = true)) {
+            url
+        } else if (source is KotatsuCatalogueSource) {
+            val base = source.baseUrl.trimEnd('/')
+            if (url.startsWith("/")) "$base$url" else "$base/$url"
+        } else {
+            url
+        }
+        val client = source?.client ?: network.client
+        val request = if (source is KotatsuCatalogueSource) {
+            source.coverRequest(resolvedUrl)
+        } else {
+            okhttp3.Request.Builder().apply {
+                url(resolvedUrl)
+                source?.headers?.let { headers(it) }
+            }.build()
+        }
+        val response = runCatching { client.newCall(request).await() }.getOrNull() ?: return@withIOContext false
+        try {
+            if (!response.isSuccessful) return@withIOContext false
+            val contentType = response.body?.contentType()
+            if (contentType?.type != "image") return@withIOContext false
+            val file = getCoverFile(resolvedUrl, false) ?: return@withIOContext false
+            file.parentFile?.mkdirs()
+            file.delete()
+            response.body!!.source().use { input ->
+                file.sink().buffer().use { output ->
+                    output.writeAll(input)
+                }
+            }
+            // verify decode
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                file.delete()
+                return@withIOContext false
+            }
+            return@withIOContext true
+        } finally {
+            response.close()
+        }
     }
 
     private fun getCacheDir(dir: String): File {

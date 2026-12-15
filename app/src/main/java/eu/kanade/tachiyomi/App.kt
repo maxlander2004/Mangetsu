@@ -47,6 +47,7 @@ import eu.kanade.tachiyomi.core.preference.PreferenceStore
 import eu.kanade.tachiyomi.data.coil.BufferedSourceFetcher
 import eu.kanade.tachiyomi.data.coil.MangaCoverFetcher
 import eu.kanade.tachiyomi.data.coil.MangaCoverKeyer
+import eu.kanade.tachiyomi.data.library.LibraryCoverSyncJob
 import eu.kanade.tachiyomi.data.coil.MangaKeyer
 import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -141,6 +142,9 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         setupNotificationChannels()
 
         MangaCoverMetadata.load()
+
+        // Rebuild missing library covers in the background.
+        LibraryCoverSyncJob.start(this)
         preferences.nightMode().changes()
             .onEach { AppCompatDelegate.setDefaultNightMode(it) }
             .launchIn(scope)

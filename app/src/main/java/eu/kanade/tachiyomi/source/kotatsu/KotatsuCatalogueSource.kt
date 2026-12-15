@@ -289,6 +289,17 @@ class KotatsuCatalogueSource(
         }
     }
 
+    /** Builds a cover request with the same headers/Referer logic as page images. */
+    fun coverRequest(url: String): Request {
+        val referer = "$baseUrl/"
+        val builder = parser.getRequestHeaders().newBuilder()
+        builder.set("Referer", referer)
+        if (builder["User-Agent"].isNullOrBlank()) {
+            builder.set("User-Agent", network.defaultUserAgent)
+        }
+        return GET(url, builder.build())
+    }
+
     override fun imageRequest(page: Page): Request {
         val url = page.imageUrl ?: page.url
         // Use the site base URL as Referer first: some CDNs reject a Referer that

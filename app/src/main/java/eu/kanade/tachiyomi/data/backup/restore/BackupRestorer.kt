@@ -11,6 +11,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesBackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaBackupRestorer
+import eu.kanade.tachiyomi.data.library.LibraryCoverSyncJob
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceBackupRestorer
 import eu.kanade.tachiyomi.util.BackupUtil
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
@@ -54,6 +55,8 @@ class BackupRestorer(
 
         val hasLog = errors.isNotEmpty() || eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.allEntries().isNotEmpty()
         notifier.showRestoreComplete(time, errors.size, logFile.parent, logFile.name, hasLog)
+        // Rebuild library covers in the background after a restore.
+        LibraryCoverSyncJob.start(context)
     }
 
     private suspend fun performRestore(uri: Uri) {

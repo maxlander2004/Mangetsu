@@ -253,11 +253,11 @@ fun Manga.prepareCoverUpdate(coverCache: CoverCache, remoteManga: SManga, refres
             cover_last_modified = System.currentTimeMillis()
         }
         hasCustomCover(coverCache) -> {
-            coverCache.deleteFromCache(this, false)
+            // Keep the old cover file until the new one is saved.
         }
         else -> {
             cover_last_modified = System.currentTimeMillis()
-            coverCache.deleteFromCache(this, false)
+            // Do not delete the old cover file here; deleteOldCovers cleans it up later.
         }
     }
 }

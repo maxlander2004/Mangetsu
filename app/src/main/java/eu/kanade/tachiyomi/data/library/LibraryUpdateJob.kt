@@ -226,6 +226,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 instance = null
                 sendUpdate(null)
                 notifier.cancelProgressNotification()
+                LibraryCoverSyncJob.start(context)
             }
         }
     }
