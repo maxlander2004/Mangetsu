@@ -57,6 +57,10 @@ class KotatsuCatalogueSource(
 
     private val appContext: Context? by lazy { runCatching { Injekt.get<Application>() }.getOrNull() }
 
+    private fun recordSuccess() {
+        runCatching { SourceHealthStore.setUnhealthy(appContext ?: Injekt.get<Application>(), id, false) }
+    }
+
     private fun recordError(method: String, url: String, e: Throwable) {
         Logger.e(e) { "Kotatsu source=$name method=$method url=$url" }
         SourceErrorLog.log(appContext, name, method, url, e)
@@ -165,6 +169,7 @@ class KotatsuCatalogueSource(
                             } else if (order == SortOrder.POPULARITY) {
                                 popularFallbackNotes.remove(id)
                             }
+                            recordSuccess()
                             return@tryDomainFallback MangasPage(mangas, mangas.size >= PAGE_SIZE)
                         }
                     } catch (e: Throwable) {
@@ -175,6 +180,7 @@ class KotatsuCatalogueSource(
                 lastError?.let { e ->
                     throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
                 }
+                recordSuccess()
                 MangasPage(emptyList(), false)
             } catch (e: Throwable) {
                 recordError("getList", baseUrl, e)
@@ -199,6 +205,7 @@ class KotatsuCatalogueSource(
                         true
                     }
                 }
+                recordSuccess()
                 MangasPage(mangas, mangas.size >= PAGE_SIZE)
             } catch (e: Throwable) {
                 recordError("getList", baseUrl, e)
@@ -225,6 +232,7 @@ class KotatsuCatalogueSource(
                         true
                     }
                 }
+                recordSuccess()
                 MangasPage(mangas, mangas.size >= PAGE_SIZE)
             } catch (e: Throwable) {
                 recordError("getList", baseUrl, e)
@@ -237,6 +245,7 @@ class KotatsuCatalogueSource(
         return tryDomainFallback(manga.url) {
             try {
                 val parsed = fetchDetailsWithFallback(manga)
+                recordSuccess()
                 toSManga(parsed).apply { initialized = true }
             } catch (e: Throwable) {
                 recordError("getDetails", manga.url, e)
@@ -265,6 +274,7 @@ class KotatsuCatalogueSource(
                 val chapters = parsedChapters.map(::toSChapter)
                 val hasDates = chapters.any { it.date_upload > 0L }
                 val hasNumbers = chapters.any { it.chapter_number > 0f }
+                recordSuccess()
                 if (!hasDates && !hasNumbers) {
                     chapters.reversed()
                 } else {

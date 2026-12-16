@@ -52,48 +52,91 @@ class KotatsuMangaLoaderContext(
     override suspend fun evaluateJs(baseUrl: String, script: String, timeout: Long): String? {
         val latch = CountDownLatch(1)
         val holder = arrayOf<String?>(null)
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val deadline = System.currentTimeMillis() + timeout
         var webView: WebView? = null
-        try {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                try {
-                    val wv = WebView(appContext)
-                    webView = wv
-                    wv.settings.javaScriptEnabled = true
-                    wv.webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView, url: String) {
-                            view.evaluateJavascript(script) { result ->
-                                holder[0] = result
-                                latch.countDown()
-                            }
-                        }
 
-                        override fun onReceivedError(
-                            view: WebView,
-                            errorCode: Int,
-                            description: String?,
-                            failingUrl: String?,
-                        ) {
-                            latch.countDown()
-                        }
-                    }
-                    if (baseUrl.isNotBlank()) {
-                        wv.loadUrl(baseUrl)
-                    } else {
-                        wv.evaluateJavascript(script) { result ->
-                            holder[0] = result
-                            latch.countDown()
-                        }
-                    }
-                } catch (e: Exception) {
+        mainHandler.post {
+            try {
+                val wv = WebView(appContext)
+                webView = wv
+                wv.settings.javaScriptEnabled = true
+                wv.settings.domStorageEnabled = true
+                network.defaultUserAgent.takeIf { it.isNotBlank() }?.let {
+                    wv.settings.userAgentString = it
+                }
+
+                var polling = false
+                var done = false
+                lateinit var poll: Runnable
+
+                fun finish(result: String?) {
+                    if (done) return
+                    done = true
+                    holder[0] = result
                     latch.countDown()
                 }
+
+                fun startPolling() {
+                    if (polling || done) return
+                    polling = true
+                    mainHandler.postDelayed(poll, 300L)
+                }
+
+                poll = Runnable {
+                    if (done) return@Runnable
+                    if (System.currentTimeMillis() >= deadline) {
+                        finish(null)
+                        return@Runnable
+                    }
+                    wv.evaluateJavascript(script) { raw ->
+                        val value = raw?.trim()
+                        val ready = !value.isNullOrEmpty() && value != "null" && value != "\"\""
+                        if (ready) {
+                            finish(raw)
+                        } else {
+                            mainHandler.postDelayed(poll, 400L)
+                        }
+                    }
+                }
+
+                wv.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) {
+                        startPolling()
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView,
+                        request: android.webkit.WebResourceRequest,
+                        error: android.webkit.WebResourceError,
+                    ) {
+                        if (request.isForMainFrame) finish(null)
+                    }
+                }
+                if (baseUrl.isNotBlank()) {
+                    wv.loadUrl(baseUrl)
+                    // Start polling even if onPageFinished is late or never arrives.
+                    mainHandler.postDelayed({
+                        if (!polling && !done) startPolling()
+                    }, 500L)
+                } else {
+                    startPolling()
+                }
+            } catch (e: Exception) {
+                latch.countDown()
             }
+        }
+        try {
             latch.await(timeout, TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
             // ignored
         } finally {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                webView?.destroy()
+            mainHandler.post {
+                mainHandler.removeCallbacksAndMessages(null)
+                runCatching {
+                    webView?.stopLoading()
+                    webView?.destroy()
+                }
             }
         }
         return holder[0]

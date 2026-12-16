@@ -175,11 +175,39 @@ class MangaCoverFetcher(
     }
 
     private suspend fun executeNetworkRequest(): Response {
-        val client = sourceLazy.value?.client ?: callFactoryLazy.value
-        val response = client.newCall(newRequest()).await()
+        val source = sourceLazy.value
+        val client = source?.client ?: callFactoryLazy.value
+        val request = newRequest()
+        val first = runCatching { execute(client, request) }
+        if (first.isSuccess) return first.getOrThrow()
+
+        // Kotatsu cover requests carry the parser's Referer/Origin. Some CDNs reject
+        // another site's Origin, so retry once with a plain image request.
+        if (source is KotatsuCatalogueSource) {
+            val resolvedUrl = if (url!!.startsWith("http", ignoreCase = true)) {
+                url!!
+            } else {
+                KotatsuCatalogueSource.resolveCoverUrl(source.baseUrl, url!!)
+            }
+            val plain = Request.Builder()
+                .url(resolvedUrl)
+                .header("Referer", source.baseUrl.trimEnd('/') + "/")
+                .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                .build()
+            val second = runCatching { execute(callFactoryLazy.value, plain) }
+            if (second.isSuccess) return second.getOrThrow()
+            Logger.e(second.exceptionOrNull() ?: first.exceptionOrNull()!!) {
+                "Cover request failed for ${request.url} and plain retry"
+            }
+        }
+        throw first.exceptionOrNull() ?: IOException("Cover request failed")
+    }
+
+    private suspend fun execute(client: Call.Factory, request: Request): Response {
+        val response = client.newCall(request).await()
         if (!response.isSuccessful && response.code != HttpURLConnection.HTTP_NOT_MODIFIED) {
             response.close()
-            throw IOException(response.message)
+            throw IOException("HTTP ${response.code} ${response.message} for ${request.url}")
         }
         val contentType = response.body?.contentType()
         if (contentType?.type != "image") {

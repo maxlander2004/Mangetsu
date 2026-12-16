@@ -46,6 +46,7 @@ fun faviconUrlsFor(baseUrl: String?): List<String> {
             // Home page first, so we can read its <link rel="icon"> tag.
             add(base)
             add("$base/favicon.ico")
+            add("https://icons.duckduckgo.com/ip3/$host.ico")
             add("https://www.google.com/s2/favicons?sz=128&domain=$host")
         }
     }
@@ -58,8 +59,8 @@ fun sourceIconFile(context: Context, sourceId: Long): File =
 private const val ICON_DIR = "source_icons"
 private const val BUNDLED_DIR = "source_icons"
 private const val FAILURE_PREFS = "source_icon_failures"
-private const val FAILURE_TTL_MS = 24L * 60 * 60 * 1000
-private const val MIN_ICON_SIZE = 32
+private const val FAILURE_TTL_MS = 60L * 60 * 1000
+private const val MIN_ICON_SIZE = 16
 
 private val iconScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 private val inFlight: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())

@@ -13,15 +13,17 @@ object CloudflareChallengeDetector {
         val mitigated = response.header("cf-mitigated").orEmpty().trim().lowercase()
         val body = runCatching { response.peekBody(256 * 1024).string() }.getOrDefault("")
 
-        val cloudflareServer = server == "cloudflare" || server == "cloudflare-nginx" ||
-            server.startsWith("cloudflare")
         val challengeHeader = mitigated == "challenge"
         val challengeBody = body.contains("Just a moment", ignoreCase = true) ||
             body.contains("challenge-platform", ignoreCase = true) ||
             body.contains("cf-challenge", ignoreCase = true) ||
-            body.contains("_cf_chl_opt", ignoreCase = true)
+            body.contains("_cf_chl_opt", ignoreCase = true) ||
+            body.contains("challenge-error-title", ignoreCase = true) ||
+            body.contains("challenge-error-text", ignoreCase = true)
 
-        return cloudflareServer || challengeHeader || challengeBody
+        // Server: cloudflare alone is not enough. Plain 403/503 responses from Cloudflare
+        // (hotlink blocks, rate limits, geo blocks) must not start the WebView solver.
+        return challengeHeader || challengeBody
     }
 
     fun isBlockedNotCloudflare(response: Response): Boolean {
