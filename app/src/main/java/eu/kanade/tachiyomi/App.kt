@@ -53,6 +53,8 @@ import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.source.bundle.ParserBundleLoader
+import eu.kanade.tachiyomi.source.bundle.ParserBundleUpdateWorker
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.library.LibraryPresenter
 import eu.kanade.tachiyomi.ui.recents.RecentsPresenter
@@ -117,6 +119,10 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             modules(preferenceModule(this@App), appModule(this@App), domainModule())
         }
         initExpensiveComponents(this)
+
+        // Load a downloaded parser bundle, if one is verified and newer.
+        runCatching { ParserBundleLoader.loadOnStartup(this) }
+        runCatching { ParserBundleUpdateWorker.schedule(this) }
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 

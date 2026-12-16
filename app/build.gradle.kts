@@ -61,6 +61,8 @@ android {
         buildConfigField("String", "BUILD_TIME", "\"${buildTime}\"")
         buildConfigField("String", "PARSER_COMMIT", "\"d036a84e\"")
         buildConfigField("String", "PARSER_COMMIT_DATE", "\"2026-12-12\"")
+        buildConfigField("String", "PARSER_BUNDLE_PUBLIC_KEY", "\"tgP95ssB1ep8uSIIUzyfVVqhx3NNiVoje2aBRBUHcbg=\"")
+        buildConfigField("String", "PARSER_BUNDLE_MANIFEST_URL", "\"\"")
         buildConfigField("Boolean", "INCLUDE_UPDATER", "false")
         buildConfigField("Boolean", "BETA", "false")
         buildConfigField("Boolean", "NIGHTLY", "false")
@@ -184,6 +186,7 @@ dependencies {
 
     // Android X libraries
     implementation(androidx.bundles.androidx)
+    implementation(androidx.work)
 
     implementation(platform(libs.firebase))
 

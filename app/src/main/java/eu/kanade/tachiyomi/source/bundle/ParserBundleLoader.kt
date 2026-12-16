@@ -1,0 +1,236 @@
+package eu.kanade.tachiyomi.source.bundle
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Base64
+import dalvik.system.DexClassLoader
+import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.network.NetworkHelper
+import java.io.File
+import java.security.KeyFactory
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.koitharu.kotatsu.parsers.ParsersApi
+import org.koitharu.kotatsu.parsers.ParsersBundle
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+object ParserBundleLoader {
+
+    private const val PREFS = "parser_bundle"
+    private const val KEY_ACTIVE_VERSION = "active_bundle_version"
+    private const val KEY_BAD_VERSIONS = "bad_bundle_versions"
+    private const val KEY_LOADING_VERSION = "loading_bundle_version"
+    private const val BUNDLE_CLASS = "org.koitharu.kotatsu.parsers.core.ParsersBundleImpl"
+
+    data class Manifest(
+        val bundleVersion: Long,
+        val url: String,
+        val sha256: String,
+        val sig: String,
+        val size: Long,
+        val minAppVersionCode: Int,
+        val apiVersion: Int,
+        val changelog: String = "",
+    )
+
+    data class LoadResult(
+        val bundle: ParsersBundle?,
+        val version: Long,
+        val changed: Boolean,
+        val error: String? = null,
+    )
+
+    fun bundlesRoot(context: Context): File = File(context.filesDir, "parser_bundles").apply { mkdirs() }
+
+    fun versionDir(context: Context, version: Long): File = File(bundlesRoot(context), version.toString()).apply { mkdirs() }
+
+    fun currentVersion(context: Context): Long =
+        prefs(context).getLong(KEY_ACTIVE_VERSION, 0L)
+
+    fun isBad(context: Context, version: Long): Boolean =
+        prefs(context).getStringSet(KEY_BAD_VERSIONS, emptySet())?.contains(version.toString()) == true
+
+    fun markBad(context: Context, version: Long) {
+        val values = prefs(context).getStringSet(KEY_BAD_VERSIONS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        values.add(version.toString())
+        prefs(context).edit().putStringSet(KEY_BAD_VERSIONS, values).apply()
+        if (currentVersion(context) == version) {
+            prefs(context).edit().remove(KEY_ACTIVE_VERSION).apply()
+        }
+    }
+
+    fun markLoading(context: Context, version: Long) {
+        prefs(context).edit().putLong(KEY_LOADING_VERSION, version).apply()
+    }
+
+    fun clearLoading(context: Context) {
+        prefs(context).edit().remove(KEY_LOADING_VERSION).apply()
+    }
+
+    fun crashLoopVersion(context: Context): Long =
+        prefs(context).getLong(KEY_LOADING_VERSION, 0L)
+
+    fun parseManifest(json: String): Manifest? = runCatching {
+        val obj = JSONObject(json)
+        Manifest(
+            bundleVersion = obj.getLong("bundleVersion"),
+            url = obj.getString("url"),
+            sha256 = obj.getString("sha256"),
+            sig = obj.getString("sig"),
+            size = obj.getLong("size"),
+            minAppVersionCode = obj.getInt("minAppVersionCode"),
+            apiVersion = obj.getInt("apiVersion"),
+            changelog = obj.optString("changelog", ""),
+        )
+    }.getOrNull()
+
+    fun verifySignature(bytes: ByteArray, signatureBase64: String, publicKeyBase64: String): Boolean {
+        return runCatching {
+            val prefix = byteArrayOf(
+                0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+            )
+            val rawKey = Base64.decode(publicKeyBase64, Base64.DEFAULT or Base64.NO_WRAP)
+            val keySpec = X509EncodedKeySpec(prefix + rawKey)
+            val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(keySpec)
+            val signature = Signature.getInstance("Ed25519")
+            signature.initVerify(publicKey)
+            signature.update(bytes)
+            signature.verify(Base64.decode(signatureBase64, Base64.DEFAULT or Base64.NO_WRAP))
+        }.getOrDefault(false)
+    }
+
+    fun sha256(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun verifyManifest(manifest: Manifest, bytes: ByteArray): Boolean {
+        if (manifest.bundleVersion <= 0L) return false
+        if (manifest.url.isBlank()) return false
+        if (manifest.size != bytes.size.toLong()) return false
+        if (!manifest.sha256.equals(sha256(bytes), ignoreCase = true)) return false
+        if (manifest.apiVersion != ParsersApi.VERSION) return false
+        if (manifest.minAppVersionCode > BuildConfig.VERSION_CODE) return false
+        if (!verifySignature(bytes, manifest.sig, BuildConfig.PARSER_BUNDLE_PUBLIC_KEY)) return false
+        return true
+    }
+
+    fun loadDownloaded(context: Context, version: Long): ParsersBundle? {
+        if (version <= 0L || isBad(context, version)) return null
+        if (crashLoopVersion(context) == version) {
+            markBad(context, version)
+            clearLoading(context)
+            return null
+        }
+        val dir = versionDir(context, version)
+        val jar = File(dir, "mangetsu-parsers.jar")
+        val manifestFile = File(dir, "manifest.json")
+        if (!jar.exists() || !manifestFile.exists()) return null
+        val manifest = parseManifest(manifestFile.readText()) ?: return null
+        if (manifest.bundleVersion != version) return null
+        val bytes = runCatching { jar.readBytes() }.getOrNull() ?: return null
+        if (!verifyManifest(manifest, bytes)) {
+            markBad(context, version)
+            return null
+        }
+        markLoading(context, version)
+        return try {
+            jar.setReadOnly()
+            val optDir = File(dir, "oat").apply { mkdirs() }
+            val loader = DexClassLoader(jar.absolutePath, optDir.absolutePath, null, context.classLoader)
+            val cls = loader.loadClass(BUNDLE_CLASS)
+            val instance = cls.getDeclaredField("INSTANCE").get(null) as? ParsersBundle
+                ?: return null
+            if (instance.apiVersion != ParsersApi.VERSION) throw IllegalStateException("Bundle API mismatch")
+            if (instance.sources.isEmpty()) throw IllegalStateException("Bundle has no sources")
+            clearLoading(context)
+            prefs(context).edit().putLong(KEY_ACTIVE_VERSION, version).apply()
+            instance
+        } catch (e: Throwable) {
+            clearLoading(context)
+            markBad(context, version)
+            null
+        }
+    }
+
+    fun loadOnStartup(context: Context): ParsersBundle {
+        val active = currentVersion(context)
+        if (active > 0L) {
+            loadDownloaded(context, active)?.let { bundle ->
+                ParserBundleHolder.set(bundle)
+                return bundle
+            }
+        }
+        ParserBundleHolder.reset()
+        clearLoading(context)
+        return ParserBundleHolder.bundle
+    }
+
+    suspend fun downloadAndStore(context: Context, manifest: Manifest): LoadResult = withContext(Dispatchers.IO) {
+        if (manifest.bundleVersion <= currentVersion(context)) {
+            return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Already up to date")
+        }
+        if (manifest.bundleVersion <= org.koitharu.kotatsu.parsers.core.ParsersBundleImpl.version) {
+            // Not newer than the embedded bundle.
+        }
+        if (isBad(context, manifest.bundleVersion)) {
+            return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Bundle is marked bad")
+        }
+        val client = Injekt.get<NetworkHelper>().client
+        val request = okhttp3.Request.Builder().url(manifest.url).build()
+        val bytes = try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "HTTP ${response.code}")
+                response.body?.bytes() ?: return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Empty response")
+            }
+        } catch (e: Exception) {
+            return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, e.message ?: "Download failed")
+        }
+        if (!verifyManifest(manifest, bytes)) {
+            markBad(context, manifest.bundleVersion)
+            return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Verification failed")
+        }
+        val dir = versionDir(context, manifest.bundleVersion)
+        File(dir, "mangetsu-parsers.jar").writeBytes(bytes)
+        File(dir, "manifest.json").writeText(org.json.JSONObject().apply {
+            put("bundleVersion", manifest.bundleVersion)
+            put("url", manifest.url)
+            put("sha256", manifest.sha256)
+            put("sig", manifest.sig)
+            put("size", manifest.size)
+            put("minAppVersionCode", manifest.minAppVersionCode)
+            put("apiVersion", manifest.apiVersion)
+            put("changelog", manifest.changelog)
+        }.toString())
+        File(dir, "mangetsu-parsers.jar").setReadOnly()
+        LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, true)
+    }
+
+    suspend fun checkForUpdate(context: Context): LoadResult {
+        val url = BuildConfig.PARSER_BUNDLE_MANIFEST_URL
+        if (url.isBlank()) {
+            return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "No manifest URL")
+        }
+        val client = Injekt.get<NetworkHelper>().client
+        val manifest = try {
+            client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "HTTP ${response.code}")
+                parseManifest(response.body?.string().orEmpty())
+            }
+        } catch (e: Exception) {
+            return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, e.message ?: "Check failed")
+        } ?: return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "Bad manifest")
+        if (manifest.bundleVersion <= currentVersion(context) && manifest.bundleVersion <= org.koitharu.kotatsu.parsers.core.ParsersBundleImpl.version) {
+            return LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Up to date")
+        }
+        return downloadAndStore(context, manifest)
+    }
+
+    fun prefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}

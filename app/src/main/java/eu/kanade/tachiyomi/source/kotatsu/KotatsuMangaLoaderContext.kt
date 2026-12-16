@@ -12,6 +12,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.ParsersBundle
+import eu.kanade.tachiyomi.source.bundle.ParserBundleHolder
 import org.koitharu.kotatsu.parsers.bitmap.Bitmap
 import org.koitharu.kotatsu.parsers.bitmap.Rect
 import org.koitharu.kotatsu.parsers.config.ConfigKey
@@ -44,7 +45,7 @@ class KotatsuMangaLoaderContext(
     override val cookieJar: CookieJar = network.cookieJar
 
     override val parsers: ParsersBundle
-        get() = ParsersBundleImpl
+        get() = ParserBundleHolder.bundle
 
     override suspend fun evaluateJs(script: String): String? = evaluateJs("", script, 30000L)
 
