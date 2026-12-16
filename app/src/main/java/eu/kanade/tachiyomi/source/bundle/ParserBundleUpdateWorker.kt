@@ -20,9 +20,7 @@ class ParserBundleUpdateWorker(
 
     override suspend fun doWork(): Result {
         val result = ParserBundleLoader.checkForUpdate(applicationContext)
-        ParserBundleLoader.prefs(applicationContext).edit()
-            .putLong("last_check_time", System.currentTimeMillis())
-            .apply()
+        ParserBundleLoader.markChecked(applicationContext)
         if (result.changed) {
             notifyUpdated(applicationContext, result.version)
         }

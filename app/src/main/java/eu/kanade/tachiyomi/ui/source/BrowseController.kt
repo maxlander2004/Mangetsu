@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.databinding.BrowseControllerBinding
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.bundle.ParserBundleLoader
 import eu.kanade.tachiyomi.ui.base.controller.BaseLegacyController
 import eu.kanade.tachiyomi.ui.main.BottomSheetController
 import eu.kanade.tachiyomi.ui.main.FloatingSearchInterface
@@ -69,12 +70,14 @@ import eu.kanade.tachiyomi.widget.LinearLayoutManagerAccurateOffset
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
 import yokai.domain.base.BasePreferences.ExtensionInstaller
 import yokai.i18n.MR
 import yokai.util.lang.getString
+import java.text.DateFormat
 import java.util.*
 import kotlin.math.max
 
@@ -372,6 +375,7 @@ class BrowseController :
                     router.pushController(SettingsBrowseController().withFadeTransaction())
                 }
                 R.id.action_filter -> showLanguageFilter()
+                R.id.action_parser_bundle -> showParserBundleStatus()
             }
             return@setOnMenuItemClickListener true
         }
@@ -398,6 +402,54 @@ class BrowseController :
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /** Shows the active bundle and lets the user check for a new one now. */
+    private fun showParserBundleStatus() {
+        val activity = activity ?: return
+        val context = view?.context ?: return
+        val status = ParserBundleLoader.status(context)
+        val lastCheck = if (status.lastCheckTime > 0L) {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                .format(Date(status.lastCheckTime))
+        } else {
+            context.getString(MR.strings.parser_bundle_never)
+        }
+        val lines = mutableListOf(
+            if (status.isDownloaded) {
+                context.getString(MR.strings.parser_bundle_status_downloaded, status.activeVersion)
+            } else {
+                context.getString(MR.strings.parser_bundle_status_builtin, status.embeddedVersion)
+            },
+            context.getString(MR.strings.parser_bundle_status_last_check, lastCheck),
+        )
+        if (status.pendingVersion > 0L) {
+            lines.add(context.getString(MR.strings.parser_bundle_status_pending, status.pendingVersion))
+        }
+        activity.materialAlertDialog()
+            .setTitle(MR.strings.parser_bundle)
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton(context.getString(MR.strings.parser_bundle_check_now)) { _, _ -> checkParserBundle() }
+            .setNegativeButton(context.getString(android.R.string.cancel), null)
+            .show()
+    }
+
+    private fun checkParserBundle() {
+        val context = view?.context ?: return
+        view?.snack(context.getString(MR.strings.parser_bundle_checking))
+        viewScope.launch {
+            val result = ParserBundleLoader.checkForUpdate(context)
+            val message = when (result.error) {
+                null, "", "Up to date" -> if (result.changed) {
+                    context.getString(MR.strings.parser_bundle_updated)
+                } else {
+                    context.getString(MR.strings.parser_bundle_up_to_date)
+                }
+                "No manifest URL" -> context.getString(MR.strings.parser_bundle_no_url)
+                else -> result.error
+            }
+            view?.snack(message)
+        }
     }
 
     fun updateTitleAndMenu() {

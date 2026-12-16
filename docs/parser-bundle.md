@@ -22,8 +22,11 @@ After a bundle loads, the app deletes the other stored bundle folders. A bundle 
 
 `ParserBundleUpdateWorker` checks the configured manifest URL every 6 hours on unmetered networks. A newer verified bundle is stored for the next app start. The app does not hot-swap running code.
 
+## Status and manual check
+
+In the Sources tab (Extensions sheet), the overflow menu has **Sources bundle**. It shows the active bundle, the version built into the app, the last check time, and a stored bundle that needs a restart. **Check now** runs the same check as the background job and reports the result in a snackbar.
+
 ## Remaining work
 
 - Ship and copy an embedded bundle in `assets/parser-bundle/`.
-- Add Extensions-tab bundle status and manual update UI.
 - Remove the direct Kotatsu dependency from `:app` after migration.

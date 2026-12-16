@@ -27,6 +27,7 @@ object ParserBundleLoader {
     private const val KEY_ACTIVE_VERSION = "active_bundle_version"
     private const val KEY_BAD_VERSIONS = "bad_bundle_versions"
     private const val KEY_LOADING_VERSION = "loading_bundle_version"
+    private const val KEY_LAST_CHECK = "last_check_time"
     private const val BUNDLE_CLASS = "org.koitharu.kotatsu.parsers.core.ParsersBundleImpl"
 
     data class Manifest(
@@ -38,6 +39,14 @@ object ParserBundleLoader {
         val minAppVersionCode: Int,
         val apiVersion: Int,
         val changelog: String = "",
+    )
+
+    data class Status(
+        val activeVersion: Long,
+        val embeddedVersion: Long,
+        val isDownloaded: Boolean,
+        val pendingVersion: Long,
+        val lastCheckTime: Long,
     )
 
     data class LoadResult(
@@ -55,6 +64,33 @@ object ParserBundleLoader {
         prefs(context).getLong(KEY_ACTIVE_VERSION, 0L)
 
     fun embeddedVersion(): Long = org.koitharu.kotatsu.parsers.core.ParsersBundleImpl.version
+
+    fun lastCheckTime(context: Context): Long = prefs(context).getLong(KEY_LAST_CHECK, 0L)
+
+    fun markChecked(context: Context) {
+        prefs(context).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+    }
+
+    /** A stored bundle that is newer than the active one and is not marked bad. */
+    fun pendingVersion(context: Context): Long {
+        val active = currentVersion(context)
+        return bundlesRoot(context).listFiles()
+            ?.mapNotNull { it.name.toLongOrNull() }
+            ?.filter { it > active && !isBad(context, it) }
+            ?.maxOrNull()
+            ?: 0L
+    }
+
+    fun status(context: Context): Status {
+        val active = currentVersion(context)
+        return Status(
+            activeVersion = active,
+            embeddedVersion = embeddedVersion(),
+            isDownloaded = active > 0L,
+            pendingVersion = pendingVersion(context),
+            lastCheckTime = lastCheckTime(context),
+        )
+    }
 
     fun isNewer(candidate: Long, active: Long): Boolean =
         candidate > 0L && candidate > active && candidate > embeddedVersion()
@@ -229,24 +265,26 @@ object ParserBundleLoader {
         LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, true)
     }
 
-    suspend fun checkForUpdate(context: Context): LoadResult {
+    suspend fun checkForUpdate(context: Context): LoadResult = withContext(Dispatchers.IO) {
         val url = BuildConfig.PARSER_BUNDLE_MANIFEST_URL
         if (url.isBlank()) {
-            return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "No manifest URL")
+            return@withContext LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "No manifest URL")
         }
         val client = Injekt.get<NetworkHelper>().client
         val manifest = try {
             client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { response ->
-                if (!response.isSuccessful) return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "HTTP ${response.code}")
+                if (!response.isSuccessful) {
+                    return@withContext LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "HTTP ${response.code}")
+                }
                 parseManifest(response.body?.string().orEmpty())
             }
         } catch (e: Exception) {
-            return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, e.message ?: "Check failed")
-        } ?: return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "Bad manifest")
+            return@withContext LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, e.message ?: "Check failed")
+        } ?: return@withContext LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "Bad manifest")
         if (!isNewer(manifest.bundleVersion, currentVersion(context))) {
-            return LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Up to date")
+            return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Up to date")
         }
-        return downloadAndStore(context, manifest)
+        downloadAndStore(context, manifest)
     }
 
     fun prefs(context: Context): SharedPreferences =

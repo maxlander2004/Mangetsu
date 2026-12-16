@@ -721,6 +721,17 @@
     <string name="system_default">System default</string>
     <string name="date_format">Date format</string>
     <string name="check_for_updates">Check for updates</string>
+    <string name="parser_bundle">Sources bundle</string>
+    <string name="parser_bundle_status_downloaded">Active: downloaded bundle %1$s</string>
+    <string name="parser_bundle_status_builtin">Active: bundle built into the app (version %1$s)</string>
+    <string name="parser_bundle_status_pending">Bundle %1$s is stored. Restart Mangetsu to use it.</string>
+    <string name="parser_bundle_status_last_check">Last check: %1$s</string>
+    <string name="parser_bundle_never">Never</string>
+    <string name="parser_bundle_check_now">Check now</string>
+    <string name="parser_bundle_checking">Checking for a new bundle\u2026</string>
+    <string name="parser_bundle_updated">New sources downloaded. Restart Mangetsu to use them.</string>
+    <string name="parser_bundle_up_to_date">Sources are up to date.</string>
+    <string name="parser_bundle_no_url">No update server is set for sources.</string>
     <string name="app_updates">App updates</string>
     <string name="updated_to_">Updated to v%1$s</string>
     <string name="secure_screen">Secure screen</string>
