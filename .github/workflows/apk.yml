@@ -7,6 +7,9 @@ on:
       - main
       - master
 
+permissions:
+  contents: write
+
 concurrency:
   group: apk-${{ github.ref }}
   cancel-in-progress: true
@@ -51,3 +54,45 @@ jobs:
           name: mangetsu-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+
+      - name: Name the APKs for the release
+        if: github.ref == 'refs/heads/main'
+        run: |
+          version="$(sed -n 's/^val _versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
+          mkdir -p dist
+          for apk in app/build/outputs/apk/standard/release/*.apk; do
+            arch="$(basename "$apk" | sed -E 's/^app-standard-(.*)-release\.apk$/\1/')"
+            cp "$apk" "dist/Mangetsu-${arch}-v${version}.apk"
+          done
+          ls -l dist
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(sed -n 's/^val _versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
+          tag="v${version}"
+          body="$(mktemp)"
+          {
+            echo "## Mangetsu ${version}"
+            echo
+            echo "Release build of Mangetsu (${version}) for manual installs."
+            echo
+            echo "APKs (5 arch variants):"
+            echo
+            for apk in dist/*.apk; do
+              name="$(basename "$apk")"
+              echo "* [${name}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${name})"
+            done
+            echo
+            echo "Package: eu.kanade.tachiyomi.yokai (Mangetsu)."
+          } > "$body"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" dist/*.apk --clobber
+          else
+            gh release create "$tag" dist/*.apk \
+              --target "$GITHUB_SHA" \
+              --title "Mangetsu ${version}" \
+              --notes-file "$body"
+          fi
