@@ -65,13 +65,10 @@ class KotatsuCatalogueSource(
     private fun recordError(method: String, url: String, e: Throwable) {
         Logger.e(e) { "Kotatsu source=$name method=$method url=$url" }
         SourceErrorLog.log(appContext, name, method, url, e)
-        val isHostResolution = e is java.net.UnknownHostException ||
-            e.cause is java.net.UnknownHostException ||
-            e.message.orEmpty().contains("Unable to resolve host", ignoreCase = true)
-        if (isHostResolution && isNetworkAvailable(appContext)) {
-            runCatching { SourceHealthStore.setUnhealthy(appContext ?: Injekt.get<Application>(), id, true) }
-        }
-        if (isHttp404(e)) {
+        val networkAvailable = isNetworkAvailable(appContext)
+        // Only mark the source down on clear out-of-service signals (see SourceHealthStore.isSourceDown),
+        // so a working source is not labelled "not working right now" because of a transient error.
+        if (SourceHealthStore.isSourceDown(e, networkAvailable)) {
             runCatching { SourceHealthStore.setUnhealthy(appContext ?: Injekt.get<Application>(), id, true) }
         }
     }
