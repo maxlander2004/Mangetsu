@@ -14,11 +14,13 @@ import java.security.spec.X509EncodedKeySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.koitharu.kotatsu.parsers.DirectParsersAccess
 import org.koitharu.kotatsu.parsers.ParsersApi
 import org.koitharu.kotatsu.parsers.ParsersBundle
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
+@OptIn(DirectParsersAccess::class)
 object ParserBundleLoader {
 
     private const val PREFS = "parser_bundle"
