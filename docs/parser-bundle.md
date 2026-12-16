@@ -1,0 +1,25 @@
+# Parser bundles
+
+Mangetsu loads Kotatsu parsers from a verified bundle file. The app keeps one verified downloaded copy and falls back to the parsers it was built with.
+
+## Bundle entry point
+
+The bundle contains `org.koitharu.kotatsu.parsers.core.ParsersBundleImpl`. The app loads it with `DexClassLoader`, checks `apiVersion`, and uses it as the active `ParsersBundle`.
+
+## Verification
+
+Before loading, the app checks size, SHA-256, the Ed25519 signature, API version, and minimum app version. A bundle that fails any check is marked bad and is not retried.
+
+## Crash-loop guard
+
+The app writes the bundle version it is loading. If the same version is still marked as loading on the next start, that bundle is marked bad and the app falls back.
+
+## Updates
+
+`ParserBundleUpdateWorker` checks the configured manifest URL every 6 hours on unmetered networks. A newer verified bundle is stored for the next app start. The app does not hot-swap running code.
+
+## Remaining work
+
+- Ship and copy an embedded bundle in `assets/parser-bundle/`.
+- Add Extensions-tab bundle status and manual update UI.
+- Remove the direct Kotatsu dependency from `:app` after migration.
