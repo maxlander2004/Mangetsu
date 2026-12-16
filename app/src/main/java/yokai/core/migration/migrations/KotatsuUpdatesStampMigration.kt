@@ -1,7 +1,6 @@
 package yokai.core.migration.migrations
 
 import android.app.Application
-import android.content.Context
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import co.touchlab.kermit.Logger
@@ -14,52 +13,53 @@ import yokai.domain.chapter.interactor.UpdateChapter
 import yokai.domain.chapter.models.ChapterUpdate
 import yokai.domain.manga.interactor.GetLibraryManga
 import eu.kanade.tachiyomi.source.SourceManager
-import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
 
 class KotatsuUpdatesStampMigration : Migration {
     override val version: Float = Migration.ALWAYS
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
-        val context = migrationContext.get<Application>() ?: return false
-        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        if (prefs.getBoolean(KEY_DONE, false)) return true
+        return try {
+            val context = migrationContext.get<Application>() ?: return false
+            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            if (prefs.getBoolean(KEY_DONE, false)) return true
 
-        val getLibraryManga = Injekt.get<GetLibraryManga>() ?: return false
-        val getChapter = Injekt.get<GetChapter>() ?: return false
-        val updateChapter = Injekt.get<UpdateChapter>() ?: return false
-        val sourceManager = Injekt.get<SourceManager>() ?: return false
+            val getLibraryManga = Injekt.get<GetLibraryManga>() ?: return false
+            val getChapter = Injekt.get<GetChapter>() ?: return false
+            val updateChapter = Injekt.get<UpdateChapter>() ?: return false
+            val sourceManager = Injekt.get<SourceManager>() ?: return false
 
-        val now = System.currentTimeMillis()
-        val recentWindowMs = 7L * 24 * 60 * 60 * 1000
-        var changed = 0
-        try {
-            getLibraryManga.await().forEach { item ->
-                val manga = item.manga
-                val source = sourceManager.get(manga.source)
-                if (source !is KotatsuCatalogueSource) return@forEach
-                runCatching {
-                    val chapters = getChapter.awaitAll(manga, false)
-                    if (chapters.isEmpty()) return@forEach
-                    // Newest chapter = lowest source_order (sources return newest first).
-                    val newest = chapters.minByOrNull { it.source_order } ?: chapters.first()
-                    val chapterId = newest.id ?: return@forEach
-                    // Only stamp if it is not already recent.
-                    if (now - newest.date_fetch < recentWindowMs) return@forEach
+            val kotatsuIds = runCatching { sourceManager.getAllKotatsuSources().map { it.id }.toSet() }
+                .getOrDefault(emptySet())
+
+            val now = System.currentTimeMillis()
+            val recentWindowMs = 7L * 24 * 60 * 60 * 1000
+            var changed = 0
+            runCatching {
+                getLibraryManga.await().forEach { item ->
+                    val manga = item.manga ?: return@forEach
+                    if (manga.id == null) return@forEach
+                    if (manga.source !in kotatsuIds) return@forEach
                     runCatching {
-                        updateChapter.await(
-                            ChapterUpdate(id = chapterId, dateFetch = now),
-                        )
-                        changed++
+                        val chapters = getChapter.awaitAll(manga, false)
+                        if (chapters.isEmpty()) return@forEach
+                        val newest = chapters.minByOrNull { it.source_order } ?: chapters.first()
+                        val chapterId = newest.id ?: return@forEach
+                        if (now - newest.date_fetch < recentWindowMs) return@forEach
+                        runCatching {
+                            updateChapter.await(ChapterUpdate(id = chapterId, dateFetch = now))
+                            changed++
+                        }
                     }
                 }
             }
-        } catch (e: Exception) {
-            Logger.e(e) { "KotatsuUpdatesStamp: failed" }
-        }
 
-        prefs.edit { putBoolean(KEY_DONE, true) }
-        Logger.i { "KotatsuUpdatesStamp: changed=$changed" }
-        return true
+            runCatching { prefs.edit { putBoolean(KEY_DONE, true) } }
+            Logger.i { "KotatsuUpdatesStamp: changed=$changed" }
+            true
+        } catch (e: Throwable) {
+            runCatching { Logger.e(e) { "KotatsuUpdatesStamp: failed" } }
+            true
+        }
     }
 
     private companion object {

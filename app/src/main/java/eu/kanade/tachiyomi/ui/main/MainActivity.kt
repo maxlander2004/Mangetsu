@@ -945,7 +945,7 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
     override fun onResume() {
         super.onResume()
         checkForAppUpdates()
-        preferences.extensionUpdatesCount().set(extensionManager.installedExtensionsFlow.value.count { it.hasUpdate })
+        runCatching { preferences.extensionUpdatesCount().set(extensionManager.installedExtensionsFlow.value.count { it.hasUpdate }) }
         setExtensionsBadge()
         showDLQueueTutorial()
         reEnableBackPressedCallBack()
