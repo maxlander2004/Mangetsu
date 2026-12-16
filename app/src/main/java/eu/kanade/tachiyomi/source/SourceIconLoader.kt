@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /** Returns the URLs that most likely hold the site logo of [this] source, best first. */
 fun Source.faviconUrls(): List<String> = faviconUrlsFor((this as? HttpSource)?.baseUrl)
@@ -64,12 +66,18 @@ private val inFlight: MutableSet<String> = Collections.synchronizedSet(mutableSe
 private val loadingKey = WeakHashMap<ImageView, String>()
 private val avatarCache = LruCache<String, Drawable>(150)
 
-private val iconClient: OkHttpClient by lazy {
-    OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
+private fun iconClient(): OkHttpClient {
+    val networkClient = runCatching { Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>() }.getOrNull()?.client
+    return networkClient?.newBuilder()
+        ?.connectTimeout(10, TimeUnit.SECONDS)
+        ?.readTimeout(10, TimeUnit.SECONDS)
+        ?.callTimeout(20, TimeUnit.SECONDS)
+        ?.build()
+        ?: OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
 }
 
 /** Bundled asset URL for [sourceId], or null when no asset is shipped. */
@@ -176,7 +184,7 @@ private fun fetchImage(url: String): ByteArray? = runCatching {
         .url(url)
         .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
         .build()
-    iconClient.newCall(request).execute().use { response ->
+    iconClient().newCall(request).execute().use { response ->
         if (!response.isSuccessful) return@use null
         val type = response.header("Content-Type").orEmpty()
         if (type.isNotEmpty() && !type.startsWith("image") && !type.contains("icon")) return@use null
@@ -185,7 +193,7 @@ private fun fetchImage(url: String): ByteArray? = runCatching {
 }.getOrNull()
 
 private fun parseHomeIcon(pageUrl: String): String? = runCatching {
-    val html = iconClient.newCall(
+    val html = iconClient().newCall(
         Request.Builder().url(pageUrl)
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
             .build()
