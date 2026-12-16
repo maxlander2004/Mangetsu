@@ -17,3 +17,6 @@ weblate.conf
 # Kotatsu backup samples stay local: they hold real reading data.
 *.bk.zip
 docs/golden/
+
+# Local APK outputs
+dist/
