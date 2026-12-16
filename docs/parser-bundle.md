@@ -14,6 +14,10 @@ Before loading, the app checks size, SHA-256, the Ed25519 signature, API version
 
 The app writes the bundle version it is loading. If the same version is still marked as loading on the next start, that bundle is marked bad and the app falls back.
 
+## Old versions
+
+After a bundle loads, the app deletes the other stored bundle folders. A bundle is used only when its version is higher than the active bundle and higher than the bundle built into the app.
+
 ## Updates
 
 `ParserBundleUpdateWorker` checks the configured manifest URL every 6 hours on unmetered networks. A newer verified bundle is stored for the next app start. The app does not hot-swap running code.

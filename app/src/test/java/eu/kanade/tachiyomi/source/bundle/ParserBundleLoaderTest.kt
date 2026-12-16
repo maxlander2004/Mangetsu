@@ -34,6 +34,20 @@ class ParserBundleLoaderTest {
     }
 
     @Test
+    fun acceptsNewerBundleVersion() {
+        val embedded = ParserBundleLoader.embeddedVersion()
+        assertTrue(ParserBundleLoader.isNewer(embedded + 1, 0L))
+    }
+
+    @Test
+    fun rejectsBundleNotNewerThanActiveOrEmbedded() {
+        val embedded = ParserBundleLoader.embeddedVersion()
+        assertFalse(ParserBundleLoader.isNewer(embedded, 0L))
+        assertFalse(ParserBundleLoader.isNewer(embedded + 1, embedded + 1))
+        assertFalse(ParserBundleLoader.isNewer(0L, 0L))
+    }
+
+    @Test
     fun rejectsTamperedSignature() {
         assertFalse(ParserBundleLoader.verifySignature("hello".toByteArray(), "AAAA", BuildConfig.PARSER_BUNDLE_PUBLIC_KEY))
     }

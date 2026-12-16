@@ -54,6 +54,11 @@ object ParserBundleLoader {
     fun currentVersion(context: Context): Long =
         prefs(context).getLong(KEY_ACTIVE_VERSION, 0L)
 
+    fun embeddedVersion(): Long = org.koitharu.kotatsu.parsers.core.ParsersBundleImpl.version
+
+    fun isNewer(candidate: Long, active: Long): Boolean =
+        candidate > 0L && candidate > active && candidate > embeddedVersion()
+
     fun isBad(context: Context, version: Long): Boolean =
         prefs(context).getStringSet(KEY_BAD_VERSIONS, emptySet())?.contains(version.toString()) == true
 
@@ -132,7 +137,10 @@ object ParserBundleLoader {
         val dir = versionDir(context, version)
         val jar = File(dir, "mangetsu-parsers.jar")
         val manifestFile = File(dir, "manifest.json")
-        if (!jar.exists() || !manifestFile.exists()) return null
+        if (!jar.exists() || !manifestFile.exists()) {
+            markBad(context, version)
+            return null
+        }
         val manifest = parseManifest(manifestFile.readText()) ?: return null
         if (manifest.bundleVersion != version) return null
         val bytes = runCatching { jar.readBytes() }.getOrNull() ?: return null
@@ -141,22 +149,33 @@ object ParserBundleLoader {
             return null
         }
         markLoading(context, version)
-        return try {
+        val instance = try {
             jar.setReadOnly()
             val optDir = File(dir, "oat").apply { mkdirs() }
             val loader = DexClassLoader(jar.absolutePath, optDir.absolutePath, null, context.classLoader)
             val cls = loader.loadClass(BUNDLE_CLASS)
-            val instance = cls.getDeclaredField("INSTANCE").get(null) as? ParsersBundle
-                ?: return null
-            if (instance.apiVersion != ParsersApi.VERSION) throw IllegalStateException("Bundle API mismatch")
-            if (instance.sources.isEmpty()) throw IllegalStateException("Bundle has no sources")
-            clearLoading(context)
-            prefs(context).edit().putLong(KEY_ACTIVE_VERSION, version).apply()
-            instance
+            val loaded = cls.getDeclaredField("INSTANCE").get(null) as? ParsersBundle
+            loaded?.takeIf { it.apiVersion == ParsersApi.VERSION && it.sources.isNotEmpty() }
         } catch (e: Throwable) {
+            null
+        }
+        if (instance == null) {
             clearLoading(context)
             markBad(context, version)
-            null
+            return null
+        }
+        clearLoading(context)
+        prefs(context).edit().putLong(KEY_ACTIVE_VERSION, version).apply()
+        runCatching { deleteOtherVersions(context, version) }
+        return instance
+    }
+
+    fun deleteOtherVersions(context: Context, keepVersion: Long) {
+        bundlesRoot(context).listFiles()?.forEach { dir ->
+            val version = dir.name.toLongOrNull()
+            if (version != null && version != keepVersion) {
+                dir.deleteRecursively()
+            }
         }
     }
 
@@ -176,9 +195,6 @@ object ParserBundleLoader {
     suspend fun downloadAndStore(context: Context, manifest: Manifest): LoadResult = withContext(Dispatchers.IO) {
         if (manifest.bundleVersion <= currentVersion(context)) {
             return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Already up to date")
-        }
-        if (manifest.bundleVersion <= org.koitharu.kotatsu.parsers.core.ParsersBundleImpl.version) {
-            // Not newer than the embedded bundle.
         }
         if (isBad(context, manifest.bundleVersion)) {
             return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Bundle is marked bad")
@@ -227,7 +243,7 @@ object ParserBundleLoader {
         } catch (e: Exception) {
             return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, e.message ?: "Check failed")
         } ?: return LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "Bad manifest")
-        if (manifest.bundleVersion <= currentVersion(context) && manifest.bundleVersion <= org.koitharu.kotatsu.parsers.core.ParsersBundleImpl.version) {
+        if (!isNewer(manifest.bundleVersion, currentVersion(context))) {
             return LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Up to date")
         }
         return downloadAndStore(context, manifest)
