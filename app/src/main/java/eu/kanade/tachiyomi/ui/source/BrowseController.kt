@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.databinding.BrowseControllerBinding
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.bundle.ParserBundleLoader
 import eu.kanade.tachiyomi.ui.base.controller.BaseLegacyController
 import eu.kanade.tachiyomi.ui.main.BottomSheetController
@@ -100,6 +101,8 @@ class BrowseController :
      * Application preferences.
      */
     private val preferences: PreferencesHelper by injectLazy()
+
+    private val extensionManager: ExtensionManager by injectLazy()
 
     /**
      * Adapter containing sources.
@@ -452,6 +455,33 @@ class BrowseController :
         }
     }
 
+    /** Checks for source updates from the 3-dot menu and applies them in the background. */
+    private fun checkSourceUpdates() {
+        val context = view?.context ?: return
+        val activity = activity ?: return
+        view?.snack(context.getString(MR.strings.parser_bundle_checking))
+        viewScope.launch {
+            val result = ParserBundleLoader.checkForUpdate(context)
+            ParserBundleLoader.markChecked(context)
+            // Recalculate the installed-extension update count so a stale badge clears.
+            runCatching { extensionManager.refreshInstalledExtensions() }
+            val message = when (result.error) {
+                null, "", "Up to date" -> if (result.changed) {
+                    context.getString(MR.strings.parser_bundle_updated)
+                } else {
+                    context.getString(MR.strings.parser_bundle_up_to_date)
+                }
+                "No manifest URL" -> context.getString(MR.strings.parser_bundle_no_url)
+                else -> result.error ?: context.getString(MR.strings.parser_bundle_up_to_date)
+            }
+            activity.materialAlertDialog()
+                .setTitle(MR.strings.sources_needing_updates)
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
+    }
+
     fun updateTitleAndMenu() {
         if (isControllerVisible) {
             val activity = (activity as? MainActivity) ?: return
@@ -778,6 +808,9 @@ class BrowseController :
             }
             R.id.action_sources_settings -> {
                 router.pushController(SettingsBrowseController().withFadeTransaction())
+            }
+            R.id.action_check_source_updates -> {
+                checkSourceUpdates()
             }
             else -> return super.onOptionsItemSelected(item)
         }

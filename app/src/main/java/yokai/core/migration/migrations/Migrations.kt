@@ -15,6 +15,6 @@ val migrations: ImmutableList<Migration> = persistentListOf(
     ExtensionInstallerEnumMigration(),
     ThePurgeMigration(),
     KotatsuDateRepairMigration(),
-    UpdatesDayRepairMigration(),
+    KotatsuUpdatesStampMigration(),
     NullTextRepairMigration(),
 )

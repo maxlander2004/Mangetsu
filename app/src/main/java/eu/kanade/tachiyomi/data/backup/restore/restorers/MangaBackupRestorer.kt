@@ -234,6 +234,13 @@ class MangaBackupRestorer(
     private suspend fun restoreChapters(manga: Manga, chapters: List<Chapter>) {
         val dbChapters = getChapter.awaitAll(manga, true)
 
+        // Match a first import: keep all but the newest chapter old so restored
+        // manga does not flood Updates, but let the newest chapter line up in
+        // Updates so Kotatsu feeds show up there like Tachiyomi J2K.
+        val sortedBySourceOrder = chapters.sortedBy { it.source_order }
+        val newestUrl = sortedBySourceOrder.firstOrNull()?.url
+        val now = System.currentTimeMillis()
+        val dateAdded = manga.date_added
         chapters.forEach { chapter ->
             val dbChapter = dbChapters.find { it.url == chapter.url }
             if (dbChapter != null) {
@@ -247,6 +254,14 @@ class MangaBackupRestorer(
                 }
                 if (!chapter.bookmark && dbChapter.bookmark) {
                     chapter.bookmark = dbChapter.bookmark
+                }
+            } else {
+                // Newly inserted chapter: assign a fetch date so it shows up in
+                // Updates instead of keeping a stale backup timestamp.
+                chapter.date_fetch = if (chapter.url == newestUrl) {
+                    now
+                } else {
+                    if (dateAdded > 0L) dateAdded - 1 else 0L
                 }
             }
 

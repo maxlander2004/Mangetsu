@@ -50,11 +50,12 @@ class DateItem(val date: Date, val addedString: Boolean = false) : AbstractHeade
 
     class Holder(view: View, val adapter: RecentMangaAdapter) : FlexibleViewHolder(view, adapter, true) {
 
+        private val now = Date().time
+
         private val sectionText: TextView = view.findViewById(R.id.section_text)
         private val lastUpdatedText: TextView = view.findViewById(R.id.last_updated_text)
 
         fun bind(item: DateItem) {
-            val now = Date().time
             val dateString = DateUtils.getRelativeTimeSpanString(item.date.time, now, DateUtils.DAY_IN_MILLIS)
             sectionText.text =
                 if (item.addedString) itemView.context.getString(MR.strings.fetched_, dateString) else dateString

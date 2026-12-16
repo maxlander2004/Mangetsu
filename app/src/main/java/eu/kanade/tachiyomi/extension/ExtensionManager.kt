@@ -111,15 +111,42 @@ class ExtensionManager(
      * Loads and registers the installed extensions.
      */
     private fun initExtensions() {
+        // Available extensions come from remote repos, which are removed in this fork.
+        // Keep the flow empty so update detection runs against the real (empty) set.
+        _availableExtensionsFlow.value = emptyList()
+
         val extensions = ExtensionLoader.loadExtensions(context)
 
         _installedExtensionsFlow.value = extensions
             .filterIsInstance<LoadResult.Success>()
-            .map { it.extension }
+            .map { it.extension.withUpdateCheck() }
 
         _untrustedExtensionsFlow.value = extensions
             .filterIsInstance<LoadResult.Untrusted>()
             .map { it.extension }
+
+        val updateCount = _installedExtensionsFlow.value.count { it.hasUpdate }
+        preferences.extensionUpdatesCount().set(updateCount)
+        Logger.i { "Extension update count after init: $updateCount" }
+    }
+
+    /**
+     * Reloads the installed extensions and recomputes the update count. Used after a parser
+     * bundle or repo sync so a stale badge clears.
+     */
+    fun refreshInstalledExtensions() {
+        _availableExtensionsFlow.value = emptyList()
+        val extensions = ExtensionLoader.loadExtensions(context)
+        _installedExtensionsFlow.value = extensions
+            .filterIsInstance<LoadResult.Success>()
+            .map { it.extension.withUpdateCheck() }
+        _untrustedExtensionsFlow.value = extensions
+            .filterIsInstance<LoadResult.Untrusted>()
+            .map { it.extension }
+        _availableExtensionsFlow.value = emptyList()
+        val updateCount = _installedExtensionsFlow.value.count { it.hasUpdate }
+        preferences.extensionUpdatesCount().set(updateCount)
+        Logger.i { "Extension update count after refresh: $updateCount" }
     }
 
     fun isInstalledByApp(extension: Extension.Available): Boolean {

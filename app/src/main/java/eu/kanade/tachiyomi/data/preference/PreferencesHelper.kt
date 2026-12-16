@@ -320,8 +320,6 @@ class PreferencesHelper(val context: Context, val preferenceStore: PreferenceSto
 
     fun sortFetchedTime() = preferenceStore.getBoolean("sort_fetched_time", false)
 
-    fun groupUpdatesByReleaseDate() = preferenceStore.getBoolean("group_updates_by_release_date", true)
-
     fun collapseGroupedUpdates() = preferenceStore.getBoolean("group_chapters_updates", false)
 
     fun groupChaptersHistory() = preferenceStore.getEnum("group_chapters_history_type", RecentsPresenter.GroupType.ByWeek)

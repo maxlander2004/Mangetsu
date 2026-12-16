@@ -123,6 +123,7 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         // Load a downloaded parser bundle, if one is verified and newer.
         runCatching { ParserBundleLoader.loadOnStartup(this) }
         runCatching { ParserBundleUpdateWorker.schedule(this) }
+        runCatching { uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().refreshInstalledExtensions() }
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 

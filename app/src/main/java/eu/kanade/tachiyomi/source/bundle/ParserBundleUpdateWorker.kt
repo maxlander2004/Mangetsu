@@ -11,6 +11,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.extension.ExtensionManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.util.concurrent.TimeUnit
 
 class ParserBundleUpdateWorker(
@@ -21,6 +24,7 @@ class ParserBundleUpdateWorker(
     override suspend fun doWork(): Result {
         val result = ParserBundleLoader.checkForUpdate(applicationContext)
         ParserBundleLoader.markChecked(applicationContext)
+        runCatching { Injekt.get<ExtensionManager>().refreshInstalledExtensions() }
         if (result.changed) {
             notifyUpdated(applicationContext, result.version)
         }

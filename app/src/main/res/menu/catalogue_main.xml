@@ -16,6 +16,11 @@
         app:showAsAction="ifRoom"/>
 
     <item
+        android:id="@+id/action_check_source_updates"
+        android:title="@string/check_source_updates"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_more"
         android:icon="@drawable/ic_more_vert_24dp"
         android:title="@string/more"

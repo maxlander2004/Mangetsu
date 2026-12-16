@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Response
 import okio.FileSystem
 import okio.IOException
@@ -189,11 +190,22 @@ class MangaCoverFetcher(
             } else {
                 KotatsuCatalogueSource.resolveCoverUrl(source.baseUrl, url!!)
             }
-            val plain = Request.Builder()
+            val plainBuilder = Request.Builder()
                 .url(resolvedUrl)
                 .header("Referer", source.baseUrl.trimEnd('/') + "/")
                 .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-                .build()
+            // Carry the parser's headers and any clearance cookies on the plain retry too.
+            source.headers.names().forEach { name ->
+                source.headers[name]?.let { plainBuilder.header(name, it) }
+            }
+            runCatching {
+                val cookieJar = (source.client as? okhttp3.OkHttpClient)?.cookieJar
+                val cookies = cookieJar?.loadForRequest(resolvedUrl.toHttpUrl()).orEmpty()
+                if (cookies.isNotEmpty()) {
+                    plainBuilder.header("Cookie", cookies.joinToString("; ") { "${it.name}=${it.value}" })
+                }
+            }
+            val plain = plainBuilder.build()
             val second = runCatching { execute(callFactoryLazy.value, plain) }
             if (second.isSuccess) return second.getOrThrow()
             Logger.e(second.exceptionOrNull() ?: first.exceptionOrNull()!!) {

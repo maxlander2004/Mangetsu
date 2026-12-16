@@ -247,21 +247,10 @@ suspend fun syncChaptersWithSource(
         // so they line up in Updates.
         val importedOld = initialImport && index > 0 &&
             (maxReadChapterNumber == null || chapter.chapter_number <= maxReadChapterNumber)
-        chapter.date_fetch = if (initialImport) {
-            if (importedOld) {
-                ChapterFetchDates.initialFetch(initialFetchBase, itemCount)
-            } else {
-                // Show in Updates only when the release date is within the window;
-                // otherwise keep it below date_added so it stays hidden.
-                ChapterFetchDates.initialShownFetch(
-                    now = now,
-                    dateAdded = dateAdded,
-                    dateUpload = chapter.date_upload,
-                    remaining = itemCount,
-                )
-            }
+        chapter.date_fetch = if (importedOld) {
+            ChapterFetchDates.initialFetch(initialFetchBase, itemCount)
         } else {
-            ChapterFetchDates.newFetch(now, itemCount, chapter.date_upload)
+            now + itemCount
         }
         itemCount--
 
@@ -496,6 +485,16 @@ suspend fun syncChaptersWithSource(
     )
 }
 
+/**
+ * The fetch date a first import gives its chapters. They must be older than the
+ * date the title entered the library, so they never show up in Updates.
+ */
+object ChapterFetchDates {
+    fun initialBase(now: Long, dateAdded: Long): Long = if (dateAdded in 1..now) dateAdded else now
+
+    /** Every value stays below [base], and stays unique so the order is stable. */
+    fun initialFetch(base: Long, remaining: Int): Long = base - remaining
+}
 
 private fun normalizeName(name: String): String =
     name.lowercase().replace(Regex("[^a-z0-9]"), "")

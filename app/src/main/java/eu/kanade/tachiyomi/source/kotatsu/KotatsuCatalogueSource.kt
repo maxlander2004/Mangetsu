@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import co.touchlab.kermit.Logger
 import okhttp3.Headers
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import org.koitharu.kotatsu.parsers.MangaParser
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -306,7 +307,7 @@ class KotatsuCatalogueSource(
             val resolved = findMangaByTitle(manga.title)
             if (resolved != null) {
                 manga.url = resolved.url.trim()
-                manga.thumbnail_url = resolved.coverUrl ?: resolved.largeCoverUrl ?: manga.thumbnail_url
+                manga.thumbnail_url = resolved.coverUrl?.takeIf { it.isNotBlank() } ?: resolved.largeCoverUrl?.takeIf { it.isNotBlank() } ?: manga.thumbnail_url
                 try {
                     parser.getDetails(resolved)
                 } catch (e2: Throwable) {
@@ -383,6 +384,14 @@ class KotatsuCatalogueSource(
         if (builder["User-Agent"].isNullOrBlank()) {
             builder.set("User-Agent", network.defaultUserAgent)
         }
+        // Inject any clearance cookies held by Yokai's shared CookieJar so Cloudflare
+        // cleared sessions carry over to cover image requests.
+        runCatching {
+            val cookies = network.cookieJar.loadForRequest(resolved.toHttpUrl())
+            if (cookies.isNotEmpty()) {
+                builder.set("Cookie", cookies.joinToString("; ") { "${it.name}=${it.value}" })
+            }
+        }
         return GET(resolved, builder.build())
     }
 
@@ -395,6 +404,12 @@ class KotatsuCatalogueSource(
         builder.set("Referer", referer)
         if (builder["User-Agent"].isNullOrBlank()) {
             builder.set("User-Agent", network.defaultUserAgent)
+        }
+        runCatching {
+            val cookies = network.cookieJar.loadForRequest(url.toHttpUrl())
+            if (cookies.isNotEmpty()) {
+                builder.set("Cookie", cookies.joinToString("; ") { "${it.name}=${it.value}" })
+            }
         }
         return GET(url, builder.build())
     }
@@ -452,7 +467,7 @@ class KotatsuCatalogueSource(
         author = manga.authors.joinToString(", ").cleanSourceText()
         description = manga.description.cleanSourceText()
         genre = manga.tags.map(MangaTag::title).joinToString(", ").cleanSourceText()
-        thumbnail_url = manga.coverUrl ?: manga.largeCoverUrl
+        thumbnail_url = manga.coverUrl?.takeIf { it.isNotBlank() } ?: manga.largeCoverUrl
         status = when (manga.state) {
             MangaState.ONGOING -> SManga.ONGOING
             MangaState.FINISHED -> SManga.COMPLETED

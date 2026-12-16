@@ -732,6 +732,8 @@
     <string name="parser_bundle_updated">New sources downloaded. Restart Mangetsu to use them.</string>
     <string name="parser_bundle_up_to_date">Sources are up to date.</string>
     <string name="parser_bundle_no_url">No update server is set for sources.</string>
+    <string name="check_source_updates">Check for source updates</string>
+    <string name="sources_needing_updates">Sources needing updates</string>
     <string name="app_updates">App updates</string>
     <string name="updated_to_">Updated to v%1$s</string>
     <string name="secure_screen">Secure screen</string>

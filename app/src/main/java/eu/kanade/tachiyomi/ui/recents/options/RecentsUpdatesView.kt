@@ -16,6 +16,5 @@ class RecentsUpdatesView @JvmOverloads constructor(context: Context, attrs: Attr
         binding.groupChapters.bindToPreference(preferences.collapseGroupedUpdates()) {
             controller?.presenter?.expandedSectionsMap?.clear()
         }
-        binding.groupByReleaseDate.bindToPreference(preferences.groupUpdatesByReleaseDate())
     }
 }

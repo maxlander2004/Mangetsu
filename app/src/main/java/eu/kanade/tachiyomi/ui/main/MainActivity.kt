@@ -69,6 +69,7 @@ import com.google.android.material.transition.platform.MaterialContainerTransfor
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -166,6 +167,7 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
 
     private var animationSet: AnimatorSet? = null
     private val downloadManager: DownloadManager by injectLazy()
+    private val extensionManager: ExtensionManager by injectLazy()
     private val mangaShortcutManager: MangaShortcutManager by injectLazy()
 
     private val getRecents: GetRecents by injectLazy()
@@ -943,6 +945,7 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
     override fun onResume() {
         super.onResume()
         checkForAppUpdates()
+        preferences.extensionUpdatesCount().set(extensionManager.installedExtensionsFlow.value.count { it.hasUpdate })
         setExtensionsBadge()
         showDLQueueTutorial()
         reEnableBackPressedCallBack()

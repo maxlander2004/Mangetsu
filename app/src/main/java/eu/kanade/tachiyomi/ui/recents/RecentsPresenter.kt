@@ -133,7 +133,6 @@ class RecentsPresenter(
             preferences.groupChaptersHistory(),
             recentsPreferences.showReadInAllRecents(),
             preferences.sortFetchedTime(),
-            preferences.groupUpdatesByReleaseDate(),
         ).forEach {
             it.changes()
                 .drop(1)
@@ -275,12 +274,7 @@ class RecentsPresenter(
                     query,
                     (if (isCustom) ENDLESS_LIMIT else pageOffset).toLong(),
                 ).groupBy {
-                    val groupByRelease = preferences.groupUpdatesByReleaseDate().get()
-                    val date = if (groupByRelease && it.chapter.date_upload > 0L) {
-                        it.chapter.date_upload
-                    } else {
-                        it.chapter.date_fetch
-                    }
+                    val date = it.chapter.date_fetch
                     it.manga.id to if (date <= 0L) "-1" else dateFormat.format(Date(date))
                 }
                     .mapNotNull { (key, mcs) ->
@@ -411,28 +405,12 @@ class RecentsPresenter(
                     TreeMap<Date, MutableList<Pair<MangaChapterHistory, Chapter>>> { d1, d2 ->
                         d2.compareTo(d1)
                     }
-                val groupByRelease = preferences.groupUpdatesByReleaseDate().get()
-                val sortByFetched = preferences.sortFetchedTime().get()
-                val byDay = pairs.groupByTo(map) {
-                    val date = if (groupByRelease && it.first.chapter.date_upload > 0L) {
-                        it.first.chapter.date_upload
-                    } else {
-                        it.first.chapter.date_fetch
-                    }
-                    getMapKey(date)
-                }
+                val byDay = pairs.groupByTo(map) { getMapKey(it.first.history.last_read) }
                 byDay.flatMap {
-                    val dateItem = DateItem(it.key, sortByFetched)
+                    val dateItem = DateItem(it.key, true)
+                    val sortByFetched = preferences.sortFetchedTime().get()
                     it.value
-                        .map { item ->
-                            val groupDate = if (groupByRelease && item.first.chapter.date_upload > 0L) {
-                                item.first.chapter.date_upload
-                            } else {
-                                item.first.chapter.date_fetch
-                            }
-                            item.first.history.last_read = groupDate
-                            RecentMangaItem(item.first, item.second, dateItem)
-                        }
+                        .map { item -> RecentMangaItem(item.first, item.second, dateItem) }
                         .sortedByDescending { item ->
                             if (sortByFetched) item.date_fetch else item.date_upload
                         }
