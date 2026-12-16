@@ -14,27 +14,19 @@ class CoverViewTarget(
     view: ImageView,
     val progress: View? = null,
     val scaleType: ImageView.ScaleType = ImageView.ScaleType.CENTER_CROP,
+    val title: String? = null,
 ) : ImageViewTarget(view) {
 
     override fun onError(error: Image?) {
-        //val drawable = error?.asDrawable(view.context.resources)
-
         progress?.isVisible = false
         view.scaleType = ImageView.ScaleType.CENTER
-        val vector = VectorDrawableCompat.create(
-            view.context.resources,
-            R.drawable.ic_broken_image_24dp,
-            null,
-        )
-        vector?.setTint(view.context.getResourceColor(AR.attr.textColorSecondary))
-        view.setImageDrawable(vector)
+        view.setImageDrawable(CoverPlaceholderDrawable(title))
     }
 
     override fun onStart(placeholder: Image?) {
-        //val drawable = placeholder?.asDrawable(view.context.resources)
-
         progress?.isVisible = true
         view.scaleType = scaleType
+        view.setImageDrawable(CoverPlaceholderDrawable(title))
         super.onStart(placeholder)
     }
 

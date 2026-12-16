@@ -78,7 +78,12 @@ class AppUpdateChecker(
                 ) {
                     AppDownloadInstallJob.start(context, null, false, waitUntilIdle = true)
                 }
-                AppUpdateNotifier(context.localeContext).promptUpdate(result.release)
+                val notifier = AppUpdateNotifier(context.localeContext)
+                if (result.release.info.contains("parser update", ignoreCase = true)) {
+                    notifier.promptSourceUpdate(result.release)
+                } else {
+                    notifier.promptUpdate(result.release)
+                }
             }
 
             result

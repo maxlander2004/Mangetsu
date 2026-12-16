@@ -43,9 +43,9 @@ class AppUpdateJob(private val context: Context, workerParams: WorkerParameters)
                 .build()
 
             val request = PeriodicWorkRequestBuilder<AppUpdateJob>(
-                2,
-                TimeUnit.DAYS,
-                3,
+                12,
+                TimeUnit.HOURS,
+                1,
                 TimeUnit.HOURS,
             )
                 .addTag(TAG)

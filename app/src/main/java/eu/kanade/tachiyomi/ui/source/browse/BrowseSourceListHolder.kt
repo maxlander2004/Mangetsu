@@ -52,7 +52,7 @@ class BrowseSourceListHolder(
             binding.coverThumbnail.dispose()
         } else {
             manga.id ?: return
-            binding.coverThumbnail.loadManga(manga.cover())
+            binding.coverThumbnail.loadManga(manga.cover(), title = manga.title)
             binding.coverThumbnail.alpha = if (manga.favorite) 0.34f else 1.0f
         }
     }

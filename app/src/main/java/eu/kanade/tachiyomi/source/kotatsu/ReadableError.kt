@@ -58,8 +58,19 @@ fun Throwable.toReadableMessage(): String {
 
         this is org.json.JSONException ||
             this::class.simpleName?.contains("ParseException") == true ||
-            message.contains("parser", ignoreCase = true) ->
-            "Site changed (parser outdated)"
+            message.contains("parser", ignoreCase = true) -> {
+            val wrongContent = message.trimStart().startsWith("<") ||
+                message.contains("<!doctype", ignoreCase = true) ||
+                message.contains("<html", ignoreCase = true) ||
+                message.contains("expected", ignoreCase = true) ||
+                message.contains("missing field", ignoreCase = true) ||
+                message.contains("HTTP 200", ignoreCase = true)
+            if (wrongContent) {
+                "Site changed (parser outdated): ${detailMessage()}"
+            } else {
+                detailMessage()
+            }
+        }
 
         else -> detailMessage()
     }

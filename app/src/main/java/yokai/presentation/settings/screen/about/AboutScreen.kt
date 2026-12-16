@@ -181,6 +181,13 @@ class AboutScreen : Screen() {
                     }
 
                     item {
+                        TextPreferenceWidget(
+                            title = "Parser commit",
+                            subtitle = "${BuildConfig.PARSER_COMMIT} (${BuildConfig.PARSER_COMMIT_DATE})",
+                        )
+                    }
+
+                    item {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             HorizontalDivider()
 

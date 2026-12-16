@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.safeMemo
+import eu.kanade.tachiyomi.util.text.cleanSourceText
 import eu.kanade.tachiyomi.source.model.SManga
 import co.touchlab.kermit.Logger
 import okhttp3.Headers
@@ -45,6 +46,8 @@ class KotatsuCatalogueSource(
     private val pageMangaMap = object : LinkedHashMap<String, org.koitharu.kotatsu.parsers.model.MangaPage>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, org.koitharu.kotatsu.parsers.model.MangaPage>?): Boolean = size > 1024
     }
+
+    private val skippedNullTitleLogged = java.util.concurrent.atomic.AtomicBoolean(false)
 
     // Kotatsu chapter ids keyed by manga url then chapter url, so a long series keeps
     // the ids of its oldest chapters and bulk restores do not evict each other.
@@ -117,12 +120,62 @@ class KotatsuCatalogueSource(
 
     override fun getFilterList(): FilterList = FilterList()
 
+    private val popularFallbackNotes = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
+    /** Returns the note shown when Popular had to fall back to another order. */
+    fun popularFallbackNote(): String? = popularFallbackNotes[id]
+
     override suspend fun getPopularManga(page: Int): MangasPage {
         return tryDomainFallback(baseUrl) {
             val offset = (page - 1) * PAGE_SIZE
             try {
-                val list = parser.getList(offset, SortOrder.POPULARITY, MangaListFilter.EMPTY)
-                MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+                val supported = parser.availableSortOrders
+                val ordered = buildList {
+                    if (SortOrder.POPULARITY in supported) add(SortOrder.POPULARITY)
+                    listOf(SortOrder.UPDATED, SortOrder.NEWEST, SortOrder.RATING).forEach { order ->
+                        if (order in supported && order !in this) add(order)
+                    }
+                    supported.forEach { order ->
+                        if (order !in this) add(order)
+                    }
+                }.ifEmpty { listOf(SortOrder.POPULARITY) }
+
+                var lastError: Throwable? = null
+                var popularEmpty = false
+                for (order in ordered) {
+                    try {
+                        val list = parser.getList(offset, order, MangaListFilter.EMPTY)
+                        val mangas = list.map(::toSManga).filter { manga ->
+                            if (manga.title.cleanSourceText().isNullOrBlank()) {
+                                if (skippedNullTitleLogged.compareAndSet(false, true)) {
+                                    co.touchlab.kermit.Logger.w { "Kotatsu source=$name: skipping manga with blank/null title" }
+                                }
+                                false
+                            } else {
+                                manga.title = manga.title.cleanSourceText()!!
+                                true
+                            }
+                        }
+                        if (order == SortOrder.POPULARITY && mangas.isEmpty()) {
+                            popularEmpty = true
+                        }
+                        if (mangas.isNotEmpty() || order == ordered.last()) {
+                            if (order != SortOrder.POPULARITY && popularEmpty) {
+                                popularFallbackNotes[id] = "Popular is not available for this source; showing ${order.name.lowercase()}"
+                            } else if (order == SortOrder.POPULARITY) {
+                                popularFallbackNotes.remove(id)
+                            }
+                            return@tryDomainFallback MangasPage(mangas, mangas.size >= PAGE_SIZE)
+                        }
+                    } catch (e: Throwable) {
+                        lastError = e
+                        recordError("getList", baseUrl, e)
+                    }
+                }
+                lastError?.let { e ->
+                    throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
+                }
+                MangasPage(emptyList(), false)
             } catch (e: Throwable) {
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
@@ -135,7 +188,18 @@ class KotatsuCatalogueSource(
             val offset = (page - 1) * PAGE_SIZE
             try {
                 val list = parser.getList(offset, SortOrder.NEWEST, MangaListFilter.EMPTY)
-                MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+                val mangas = list.map(::toSManga).filter { manga ->
+                    if (manga.title.cleanSourceText().isNullOrBlank()) {
+                        if (skippedNullTitleLogged.compareAndSet(false, true)) {
+                            co.touchlab.kermit.Logger.w { "Kotatsu source=$name: skipping manga with blank/null title" }
+                        }
+                        false
+                    } else {
+                        manga.title = manga.title.cleanSourceText()!!
+                        true
+                    }
+                }
+                MangasPage(mangas, mangas.size >= PAGE_SIZE)
             } catch (e: Throwable) {
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
@@ -150,7 +214,18 @@ class KotatsuCatalogueSource(
             val order = if (query.isBlank()) SortOrder.POPULARITY else SortOrder.RELEVANCE
             try {
                 val list = parser.getList(offset, order, filter)
-                MangasPage(list.map(::toSManga), list.size >= PAGE_SIZE)
+                val mangas = list.map(::toSManga).filter { manga ->
+                    if (manga.title.cleanSourceText().isNullOrBlank()) {
+                        if (skippedNullTitleLogged.compareAndSet(false, true)) {
+                            co.touchlab.kermit.Logger.w { "Kotatsu source=$name: skipping manga with blank/null title" }
+                        }
+                        false
+                    } else {
+                        manga.title = manga.title.cleanSourceText()!!
+                        true
+                    }
+                }
+                MangasPage(mangas, mangas.size >= PAGE_SIZE)
             } catch (e: Throwable) {
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
@@ -363,10 +438,10 @@ class KotatsuCatalogueSource(
     private fun toSManga(manga: Manga): SManga = SManga.create().apply {
         runCatching { publicUrlStore.put(this@KotatsuCatalogueSource.id, manga.url, manga.publicUrl) }
         url = manga.url
-        title = manga.title
-        author = manga.authors.joinToString(", ").takeIf { it.isNotBlank() }
-        description = manga.description
-        genre = manga.tags.map(MangaTag::title).joinToString(", ").takeIf { it.isNotBlank() }
+        title = manga.title.cleanSourceText().orEmpty()
+        author = manga.authors.joinToString(", ").cleanSourceText()
+        description = manga.description.cleanSourceText()
+        genre = manga.tags.map(MangaTag::title).joinToString(", ").cleanSourceText()
         thumbnail_url = manga.coverUrl ?: manga.largeCoverUrl
         status = when (manga.state) {
             MangaState.ONGOING -> SManga.ONGOING
@@ -440,14 +515,27 @@ class KotatsuCatalogueSource(
 
     private fun toSChapter(chapter: MangaChapter): SChapter = SChapter.create().apply {
         url = chapter.url
+        val cleanedTitle = chapter.title.cleanSourceText()
+        val cleanedName = chapter.name.cleanSourceText()
+        val baseTitle = cleanedTitle ?: cleanedName
+        val chapterLabel = if (baseTitle.isNullOrBlank() || baseTitle.equals("null", ignoreCase = true)) {
+            if (chapter.number > 0f) {
+                "Chapter " + if (chapter.number == chapter.number.toInt().toFloat()) chapter.number.toInt().toString() else chapter.number.toString()
+            } else {
+                "Chapter"
+            }
+        } else {
+            baseTitle
+        }
+        val stripped = chapterLabel.replace(Regex("(?i)(\\s*[:\\-]\\s*null|\\s+null)\\s*$"), "").trim()
         name = buildString {
-            append(chapter.title ?: chapter.name)
+            append(if (stripped.isBlank()) "Chapter" else stripped)
             if (chapter.volume > 0) append(" (Vol. ${chapter.volume})")
         }
         date_upload = chapter.uploadDate
         chapter_number = chapter.number
-        scanlator = listOfNotNull(chapter.scanlator, chapter.branch)
-            .joinToString(" / ").takeIf { it.isNotBlank() }
+        scanlator = listOfNotNull(chapter.scanlator?.cleanSourceText(), chapter.branch?.cleanSourceText())
+            .joinToString(" / ").cleanSourceText()
         // Persist the Kotatsu chapter id so downloads keep working after an app
         // restart, when the in-memory id map is empty.
         memo = kotlinx.serialization.json.JsonObject(

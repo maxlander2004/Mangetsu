@@ -19,6 +19,7 @@ class LibraryMangaImageTarget(
     private val coverCache: CoverCache by injectLazy()
 
     override fun onError(error: Image?) {
+        view.setImageDrawable(CoverPlaceholderDrawable(libraryManga.title))
         super.onError(error)
         if (libraryManga.favorite) {
             launchIO {

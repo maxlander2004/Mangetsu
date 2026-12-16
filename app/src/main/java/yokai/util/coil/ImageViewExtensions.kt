@@ -41,12 +41,13 @@ fun ImageView.loadManga(
     cover: MangaCover,
     progress: View? = null,
     target: ImageViewTarget? = null,
+    title: String? = null,
     imageLoader: ImageLoader = context.imageLoader,
     builder: ImageRequest.Builder.() -> Unit = {},
 ): Disposable {
     val request = ImageRequest.Builder(context)
         .data(cover)
-        .target(target ?: CoverViewTarget(this, progress))
+        .target(target ?: CoverViewTarget(this, progress, title = title))
         .precision(Precision.INEXACT)
         .size(SizeResolver.ORIGINAL)
         .maxBitmapSize(Size(MAX_BITMAP_SIZE, MAX_BITMAP_SIZE))

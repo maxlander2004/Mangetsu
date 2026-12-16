@@ -86,6 +86,29 @@ internal class AppUpdateNotifier(private val context: Context) {
         notificationBuilder.show()
     }
 
+    fun promptSourceUpdate(release: GithubRelease) {
+        val url = release.downloadLink
+        val pendingIntent = NotificationReceiver.openUpdatePendingActivity(context, release.info, url)
+        releasePageUrl = release.releaseLink
+        with(notificationBuilder) {
+            setContentTitle("Source updates available")
+            setContentText("Source updates available. Tap to update")
+            setContentIntent(pendingIntent)
+            setAutoCancel(true)
+            setSmallIcon(R.drawable.ic_mangetsu_notification)
+            color = context.getResourceColor(R.attr.colorSecondary)
+            clearActions()
+            val isOnA12 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            addAction(
+                AR.drawable.stat_sys_download_done,
+                context.getString(if (isOnA12) MR.strings.update else MR.strings.download),
+                NotificationReceiver.startAppUpdatePendingJob(context, url, true),
+            )
+            addReleasePageAction()
+        }
+        notificationBuilder.show()
+    }
+
     private fun NotificationCompat.Builder.addReleasePageAction() {
         releasePageUrl?.let { releaseUrl ->
             val releaseIntent = Intent(Intent.ACTION_VIEW, releaseUrl.toUri()).apply {
