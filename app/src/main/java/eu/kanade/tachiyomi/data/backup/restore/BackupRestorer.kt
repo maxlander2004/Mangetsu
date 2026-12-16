@@ -57,6 +57,9 @@ class BackupRestorer(
         notifier.showRestoreComplete(time, errors.size, logFile.parent, logFile.name, hasLog)
         // Rebuild library covers in the background after a restore.
         LibraryCoverSyncJob.start(context)
+        // Recompute the extension update badge from the actually installed extensions
+        // so a stale count restored from a backup does not linger.
+        runCatching { Injekt.get<ExtensionManager>().refreshInstalledExtensions() }
     }
 
     private suspend fun performRestore(uri: Uri) {

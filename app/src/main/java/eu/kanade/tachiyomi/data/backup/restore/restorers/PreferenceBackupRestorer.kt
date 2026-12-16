@@ -29,6 +29,10 @@ class PreferenceBackupRestorer(
     fun restoreAppPreferences(preferences: List<BackupPreference>, onComplete: () -> Unit) {
         restorePreferences(preferences, preferenceStore)
 
+        // The extension update badge is derived from the actually installed extensions,
+        // not from a stored count. A restored (stale) count must not survive a restore.
+        runCatching { preferenceStore.getInt("ext_updates_count").set(0) }
+
         LibraryUpdateJob.setupTask(context)
         BackupCreatorJob.setupTask(context)
 
@@ -48,6 +52,10 @@ class PreferenceBackupRestorer(
     ) {
         val prefs = preferenceStore.getAll()
         toRestore.forEach { (key, value) ->
+            // Never restore the (possibly stale) extension update count from a backup;
+            // it is recomputed from the actually installed extensions instead.
+            if (key == "ext_updates_count") return@forEach
+
             // j2k fork differences
             if (key == "library_sorting_mode" && value is StringPreferenceValue &&
                 prefs[key] is Int?
