@@ -8,6 +8,12 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.19]
+
+### Fixes
+- Onboarding no longer closes the app on the source-selection page.
+- Permission step no longer crashes if the battery service is unavailable.
+
 ## [1.12.18]
 
 ### Fixes
