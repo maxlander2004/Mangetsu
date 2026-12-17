@@ -1,7 +1,5 @@
 package yokai.presentation.settings.screen.about
 
-import yokai.presentation.settings.screen.advanced.ChangelogScreen
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -133,7 +131,7 @@ class AboutScreen : Screen() {
                         TextPreferenceWidget(
                             title = stringResource(MR.strings.whats_new_this_release),
                             onPreferenceClick = {
-                                navigator.push(ChangelogScreen())
+                                context.openInBrowser(if (BuildConfig.DEBUG) SOURCE_URL else RELEASE_URL)
                             },
                         )
                     }
@@ -184,7 +182,7 @@ class AboutScreen : Screen() {
 
                     item {
                         TextPreferenceWidget(
-                            title = stringResource(MR.strings.parser_commit),
+                            title = "Parser commit",
                             subtitle = "${BuildConfig.PARSER_COMMIT} (${BuildConfig.PARSER_COMMIT_DATE})",
                         )
                     }
@@ -223,7 +221,7 @@ class AboutScreen : Screen() {
                             horizontalArrangement = Arrangement.Center,
                         ) {
                             LinkIcon(
-                                label = stringResource(MR.strings.help),
+                                label = "Help",
                                 icon = Icons.Outlined.Public,
                                 url = "https://github.com/maxlander2004/Mangetsu/blob/main/docs/help.md",
                             )

@@ -28,7 +28,6 @@ import soup.compose.material.motion.animation.rememberSlideDistance
 import yokai.domain.storage.StoragePreferences
 import yokai.presentation.onboarding.steps.BackupStep
 import yokai.presentation.onboarding.steps.PermissionStep
-import yokai.presentation.onboarding.steps.SourcesStep
 import yokai.presentation.onboarding.steps.ThemeStep
 import yokai.presentation.theme.Size
 
@@ -46,7 +45,6 @@ fun OnboardingScreen(
     val steps = remember {
         listOf(
             BackupStep(),
-            SourcesStep(),
             ThemeStep(),
             PermissionStep(),
         )

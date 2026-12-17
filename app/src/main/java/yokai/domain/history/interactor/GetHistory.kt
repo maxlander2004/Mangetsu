@@ -7,6 +7,4 @@ class GetHistory(
 ) {
     suspend fun awaitByMangaId(mangaId: Long) = historyRepository.getByMangaId(mangaId)
     suspend fun awaitAllByMangaId(mangaId: Long) = historyRepository.getAllByMangaId(mangaId)
-
-    suspend fun awaitTotalReadDuration(): Long = historyRepository.getTotalReadDuration()
 }

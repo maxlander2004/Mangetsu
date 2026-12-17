@@ -30,9 +30,6 @@ class HistoryRepositoryImpl(private val handler: DatabaseHandler) : HistoryRepos
     override suspend fun getAllByMangaId(mangaId: Long): List<History> =
         handler.awaitList { historyQueries.getByMangaId(mangaId, History::mapper) }
 
-    override suspend fun getTotalReadDuration(): Long =
-        handler.awaitOne { historyQueries.getTotalReadDuration { sum -> (sum ?: 0.0).toLong() } }
-
     override suspend fun getRecentsUngrouped(
         filterScanlators: Boolean,
         search: String,

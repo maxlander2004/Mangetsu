@@ -1,7 +1,5 @@
 package eu.kanade.tachiyomi.ui.source.browse
 
-import eu.kanade.tachiyomi.source.kotatsu.showSourceErrorDetails
-
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -673,18 +671,6 @@ open class BrowseSourceController(bundle: Bundle) :
                 actions += EmptyView.Action(
                     MR.strings.open_in_webview,
                 ) { openInWebView() }
-                actions += EmptyView.Action(
-                    MR.strings.error_details,
-                ) {
-                    activity?.let { act ->
-                        showSourceErrorDetails(
-                            act,
-                            presenter.source.name,
-                            (presenter.source as? HttpSource)?.baseUrl,
-                            error,
-                        )
-                    }
-                }
             }
 
             binding.emptyView.show(
