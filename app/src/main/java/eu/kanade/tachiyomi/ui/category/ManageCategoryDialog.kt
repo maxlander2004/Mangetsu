@@ -19,7 +19,9 @@ import eu.kanade.tachiyomi.util.view.setPositiveButton
 import eu.kanade.tachiyomi.util.view.setTitle
 import eu.kanade.tachiyomi.util.view.withFadeTransaction
 import eu.kanade.tachiyomi.widget.TriStateCheckBox
-import kotlinx.coroutines.runBlocking
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.category.interactor.GetCategories
 import yokai.domain.category.interactor.InsertCategories
@@ -49,9 +51,7 @@ class ManageCategoryDialog(bundle: Bundle? = null) :
         onViewCreated()
         dialog.setOnShowListener {
             dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
-                if (onPositiveButtonClick()) {
-                    dialog.dismiss()
-                }
+                submitPositive(dialog)
             }
         }
         return dialog
@@ -64,9 +64,7 @@ class ManageCategoryDialog(bundle: Bundle? = null) :
             setView(binding.root)
             setNegativeButton(AR.string.cancel, null)
             setPositiveButton(MR.strings.save) { dialog, _ ->
-                if (onPositiveButtonClick()) {
-                    dialog.dismiss()
-                }
+                submitPositive(dialog)
             }
         }
     }
@@ -80,9 +78,19 @@ class ManageCategoryDialog(bundle: Bundle? = null) :
         dialog.show()
     }
 
-    private fun onPositiveButtonClick(): Boolean {
+    private fun submitPositive(dialog: DialogInterface) {
+        val owner = activity as? LifecycleOwner ?: return
+        owner.lifecycleScope.launch {
+            if (onPositiveButtonClick()) {
+                dialog.dismiss()
+            }
+        }
+    }
+
+    private suspend fun onPositiveButtonClick(): Boolean {
         val text = binding.title.text.toString()
-        val categoryExists = categoryExists(text)
+        val existing = getCategories.await()
+        val categoryExists = existing.any { it.name.equals(text, true) && category?.id != it.id }
         val category = this.category ?: Category.create(text)
         if (category.id != 0) {
             if (text.isNotBlank() && !categoryExists &&
@@ -90,14 +98,12 @@ class ManageCategoryDialog(bundle: Bundle? = null) :
             ) {
                 category.name = text
                 if (this.category == null) {
-                    // FIXME: Don't do blocking
-                    val categories = runBlocking { getCategories.await() }
-                    category.order = (categories.maxOfOrNull { it.order } ?: 0) + 1
+                    category.order = (existing.maxOfOrNull { it.order } ?: 0) + 1
                     category.mangaSort = LibrarySort.Title.categoryValue
-                    category.id = runBlocking { insertCategories.awaitOne(category) }?.toInt()
+                    category.id = insertCategories.awaitOne(category)?.toInt()
                     this.category = category
                 } else {
-                    runBlocking { insertCategories.awaitOne(category) }
+                    insertCategories.awaitOne(category)
                 }
             } else if (categoryExists) {
                 binding.categoryTextLayout.error =
@@ -132,16 +138,6 @@ class ManageCategoryDialog(bundle: Bundle? = null) :
         }
         updateLibrary?.invoke(category.id)
         return true
-    }
-
-    /**
-     * Returns true if a category with the given name already exists.
-     */
-    private fun categoryExists(name: String): Boolean {
-        // FIXME: Don't do blocking
-        return runBlocking { getCategories.await() }.any {
-            it.name.equals(name, true) && category?.id != it.id
-        }
     }
 
     fun onViewCreated() {

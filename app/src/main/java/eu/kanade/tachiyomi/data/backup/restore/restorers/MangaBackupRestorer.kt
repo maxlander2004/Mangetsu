@@ -18,6 +18,8 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.util.chapter.ChapterUtil
 import eu.kanade.tachiyomi.util.manga.MangaUtil
 import eu.kanade.tachiyomi.util.system.launchNow
+import eu.kanade.tachiyomi.util.system.rethrowIfCancellation
+import kotlinx.coroutines.CancellationException
 import kotlin.math.max
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -164,7 +166,9 @@ class MangaBackupRestorer(
 
             runCatching { ensureRestoredHistory(manga) }
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             onError(manga, e)
+            return
         }
 
         onComplete(manga)
@@ -287,7 +291,7 @@ class MangaBackupRestorer(
         restoreTrackForManga(manga, tracks)
         restoreFilteredScanlatorsForManga(manga, filteredScanlators)
         customManga?.let {
-            it.mangaId = manga.id!!
+            it.mangaId = manga.id ?: return@let
             launchNow {
                 customMangaManager.saveMangaInfo(it)
             }
@@ -317,7 +321,8 @@ class MangaBackupRestorer(
 
         // Update database
         if (mangaCategoriesToUpdate.isNotEmpty()) {
-            setMangaCategories.awaitAll(listOf(manga.id!!), mangaCategoriesToUpdate)
+            val mangaId = manga.id ?: return
+            setMangaCategories.awaitAll(listOf(mangaId), mangaCategoriesToUpdate)
         }
     }
 
@@ -360,10 +365,11 @@ class MangaBackupRestorer(
      */
     private suspend fun restoreTrackForManga(manga: Manga, tracks: List<Track>) {
         // Fix foreign keys with the current manga id
-        tracks.map { it.manga_id = manga.id!! }
+        val mangaId = manga.id ?: return
+        tracks.map { it.manga_id = mangaId }
 
         // Get tracks from database
-        val dbTracks = getTrack.awaitAllByMangaId(manga.id!!)
+        val dbTracks = getTrack.awaitAllByMangaId(mangaId)
         val trackToUpdate = mutableListOf<Track>()
 
         tracks.forEach { track ->

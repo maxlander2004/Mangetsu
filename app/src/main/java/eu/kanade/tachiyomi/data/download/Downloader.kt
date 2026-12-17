@@ -24,6 +24,7 @@ import eu.kanade.tachiyomi.util.system.launchIO
 import eu.kanade.tachiyomi.util.system.launchNow
 import eu.kanade.tachiyomi.util.system.withIOContext
 import eu.kanade.tachiyomi.util.system.withUIContext
+import eu.kanade.tachiyomi.util.system.rethrowIfCancellation
 import eu.kanade.tachiyomi.util.system.writeText
 import java.io.File
 import java.util.*
@@ -510,14 +511,18 @@ class Downloader(
             // If the image is already downloaded, do nothing. Otherwise download from network
             val file = when {
                 imageFile != null -> imageFile
-                chapterCache.isImageInCache(page.imageUrl!!) -> moveImageFromCache(
-                    chapterCache.getImageFile(
-                        page.imageUrl!!,
-                    ),
-                    tmpDir,
-                    filename,
-                )
-                else -> downloadImage(page, download.source, tmpDir, filename)
+                else -> {
+                    val imageUrl = page.imageUrl ?: return
+                    if (chapterCache.isImageInCache(imageUrl)) {
+                        moveImageFromCache(
+                            chapterCache.getImageFile(imageUrl),
+                            tmpDir,
+                            filename,
+                        )
+                    } else {
+                        downloadImage(page, download.source, tmpDir, filename)
+                    }
+                }
             }
 
             // When the page is ready, set page path, progress (just in case) and status
@@ -527,7 +532,7 @@ class Downloader(
             page.progress = 100
             page.status = Page.State.Ready
         } catch (e: Throwable) {
-            if (e is CancellationException) throw e
+            e.rethrowIfCancellation()
             // Mark this page as error and allow to download the remaining
             page.progress = 0
             page.status = Page.State.Error
@@ -561,6 +566,7 @@ class Downloader(
                 val extension = getImageExtension(response, file)
                 file.renameTo("$filename.$extension")
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 response.close()
                 file.delete()
                 throw e
@@ -629,6 +635,7 @@ class Downloader(
 
             ImageUtil.splitTallImage(tmpDir, imageFile, fileName)
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             Logger.e(e) { "Failed to split downloaded image"}
         }
     }
@@ -643,7 +650,7 @@ class Downloader(
     ) {
         val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
         if (zip?.isFile != true) throw Exception("Failed to create CBZ file for downloaded chapter")
-        ZipWriter(context, zip!!).use { writer ->
+        ZipWriter(context, zip ?: throw IllegalStateException("Failed to create CBZ file for downloaded chapter")).use { writer ->
             tmpDir.listFiles()?.forEach { file ->
                 writer.write(file)
             }

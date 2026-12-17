@@ -7,7 +7,7 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
+import eu.kanade.tachiyomi.util.system.AppScope
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -69,7 +69,7 @@ fun <T> runAsObservable(
 ): Observable<T> {
     return Observable.create(
         { emitter ->
-            val job = GlobalScope.launch(Dispatchers.Unconfined, start = CoroutineStart.ATOMIC) {
+            val job = AppScope.scope.launch(Dispatchers.Unconfined, start = CoroutineStart.ATOMIC) {
                 try {
                     emitter.onNext(block())
                     emitter.onCompleted()

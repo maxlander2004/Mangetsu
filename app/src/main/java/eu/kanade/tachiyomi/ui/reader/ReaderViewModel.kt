@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.data.track.TrackService
 import eu.kanade.tachiyomi.domain.manga.models.Manga
+import eu.kanade.tachiyomi.util.system.rethrowIfCancellation
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuManga
@@ -262,6 +263,7 @@ class ReaderViewModel(
                     Result.success(false)
                 }
             } catch (e: Throwable) {
+            e.rethrowIfCancellation()
                 if (e is CancellationException) {
                     throw e
                 }
@@ -304,6 +306,7 @@ class ReaderViewModel(
         val sourceChapters = try {
             source.getChapterList(manga)
         } catch (e: Throwable) {
+            e.rethrowIfCancellation()
             if (e is CancellationException) throw e
             Logger.e(e) { "Unable to normalize chapter urls" }
             emptyList()
@@ -456,6 +459,7 @@ class ReaderViewModel(
             try {
                 loadChapter(loader, chapter)
             } catch (e: Throwable) {
+            e.rethrowIfCancellation()
                 if (e is CancellationException) {
                     throw e
                 }
@@ -508,6 +512,7 @@ class ReaderViewModel(
                 loadChapter(loader, chapter)
             }
         } catch (e: Throwable) {
+            e.rethrowIfCancellation()
             if (e is CancellationException) {
                 throw e
             }
@@ -573,6 +578,7 @@ class ReaderViewModel(
             try {
                 loader.loadChapter(chapter)
             } catch (e: Throwable) {
+            e.rethrowIfCancellation()
                 if (e is CancellationException) {
                     throw e
                 }

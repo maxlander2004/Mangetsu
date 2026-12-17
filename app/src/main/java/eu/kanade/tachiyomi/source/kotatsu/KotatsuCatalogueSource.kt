@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.source.CatalogueSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.util.system.rethrowIfCancellation
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -179,6 +180,7 @@ class KotatsuCatalogueSource(
                             return@tryDomainFallback MangasPage(mangas, mangas.size >= PAGE_SIZE)
                         }
                     } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                         lastError = e
                         recordError("getList", baseUrl, e)
                     }
@@ -189,6 +191,7 @@ class KotatsuCatalogueSource(
                 recordSuccess()
                 MangasPage(emptyList(), false)
             } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
             }
@@ -214,6 +217,7 @@ class KotatsuCatalogueSource(
                 recordSuccess()
                 MangasPage(mangas, mangas.size >= PAGE_SIZE)
             } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
             }
@@ -241,6 +245,7 @@ class KotatsuCatalogueSource(
                 recordSuccess()
                 MangasPage(mangas, mangas.size >= PAGE_SIZE)
             } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
             }
@@ -254,6 +259,7 @@ class KotatsuCatalogueSource(
                 recordSuccess()
                 toSManga(parsed).apply { initialized = true }
             } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 recordError("getDetails", manga.url, e)
                 val readable = if (name.contains("MangaDex", ignoreCase = true) &&
                     (e.message.orEmpty().trimStart().startsWith("<") || e.message.orEmpty().contains("<!doctype", ignoreCase = true))
@@ -290,6 +296,7 @@ class KotatsuCatalogueSource(
                     )
                 }
             } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 recordError("getChapterList", manga.url, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on ${manga.url}. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
             }
@@ -309,6 +316,7 @@ class KotatsuCatalogueSource(
             if (parsed.chapters.isNullOrEmpty()) throw IllegalStateException("No chapters")
             parsed
         } catch (e: Throwable) {
+                e.rethrowIfCancellation()
             val resolved = findMangaByTitle(manga.title)
             if (resolved != null) {
                 manga.url = resolved.url.trim()
@@ -316,6 +324,7 @@ class KotatsuCatalogueSource(
                 try {
                     parser.getDetails(resolved)
                 } catch (e2: Throwable) {
+                    e2.rethrowIfCancellation()
                     recordError("getDetails", resolved.url, e2)
                     throw Exception(e2.toReadableMessage(), e2)
                 }
@@ -335,6 +344,7 @@ class KotatsuCatalogueSource(
             // the first search result, which could be the wrong manga.
             results.firstOrNull { it.title.equals(title, ignoreCase = true) }
         } catch (e: Throwable) {
+                e.rethrowIfCancellation()
             null
         }
     }
@@ -354,6 +364,7 @@ class KotatsuCatalogueSource(
                 )
             }
         } catch (e: Throwable) {
+                e.rethrowIfCancellation()
             recordError("getPages", chapter.url, e)
             throw Exception(e.toReadableMessage(), e)
         }
@@ -370,6 +381,7 @@ class KotatsuCatalogueSource(
         return try {
             parser.getPageUrl(mangaPage)
         } catch (e: Throwable) {
+                e.rethrowIfCancellation()
             recordError("getPageUrl", page.url, e)
             val fallback = page.imageUrl ?: page.url
             if (looksLikeImageUrl(fallback)) {
@@ -447,6 +459,7 @@ class KotatsuCatalogueSource(
             }
             response
         } catch (e: Throwable) {
+                e.rethrowIfCancellation()
             recordError("getImage", request.url.toString(), e)
             throw e
         }
@@ -617,6 +630,7 @@ class KotatsuCatalogueSource(
         try {
             return action()
         } catch (e: Throwable) {
+                e.rethrowIfCancellation()
             if (!isHttp404(e) || presets.size <= 1) throw e
         }
         // Try each alternate domain.
@@ -626,6 +640,7 @@ class KotatsuCatalogueSource(
             try {
                 return action()
             } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 if (!isHttp404(e)) {
                     setDomainPref(original)
                     throw e

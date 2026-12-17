@@ -30,7 +30,12 @@ import eu.kanade.tachiyomi.widget.TriStateCheckBox
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
-import kotlinx.coroutines.runBlocking
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.category.interactor.GetCategories
 import yokai.domain.category.interactor.SetMangaCategories
@@ -78,6 +83,10 @@ class SetCategoriesSheet(
     private val updateManga: UpdateManga by injectLazy()
 
     private val preferences: PreferencesHelper by injectLazy()
+
+    private val uiScope: CoroutineScope
+        get() = (activity as? LifecycleOwner)?.lifecycleScope
+            ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     override var recyclerView: RecyclerView? = binding.categoryRecyclerView
 
     private val preCheckedCategories = categories.mapIndexedNotNull { index, category ->
@@ -245,19 +254,20 @@ class SetCategoriesSheet(
         binding.cancelButton.setOnClickListener { dismiss() }
         binding.newCategoryButton.setOnClickListener {
             ManageCategoryDialog(null) {
-                // FIXME: Don't do blocking
-                categories = runBlocking { getCategories.await() }.toMutableList()
-                val map = itemAdapter.adapterItems.associate { it.category.id to it.state }
-                itemAdapter.set(
-                    categories.mapIndexed { index, category ->
-                        AddCategoryItem(category).apply {
-                            skipInversed =
-                                preselected.getOrElse(index) { TriStateCheckBox.State.UNCHECKED } != TriStateCheckBox.State.IGNORE
-                            state = map[category.id] ?: TriStateCheckBox.State.CHECKED
-                        }
-                    },
-                )
-                setCategoriesButtons()
+                uiScope.launch {
+                    categories = getCategories.await().toMutableList()
+                    val map = itemAdapter.adapterItems.associate { it.category.id to it.state }
+                    itemAdapter.set(
+                        categories.mapIndexed { index, category ->
+                            AddCategoryItem(category).apply {
+                                skipInversed =
+                                    preselected.getOrElse(index) { TriStateCheckBox.State.UNCHECKED } != TriStateCheckBox.State.IGNORE
+                                state = map[category.id] ?: TriStateCheckBox.State.CHECKED
+                            }
+                        },
+                    )
+                    setCategoriesButtons()
+                }
             }.show(activity)
         }
 
@@ -268,38 +278,43 @@ class SetCategoriesSheet(
     }
 
     private fun addMangaToCategories() {
-        if (listManga.size == 1 && !listManga.first().favorite) {
-            val manga = listManga.first()
-            manga.favorite = !manga.favorite
-            manga.date_added = Date().time
+        binding.addToCategoriesButton.isEnabled = false
+        uiScope.launch {
+            try {
+                if (listManga.size == 1 && !listManga.first().favorite) {
+                    val manga = listManga.first()
+                    val mangaId = manga.id ?: error("Manga ${manga.title} has no id")
+                    manga.favorite = !manga.favorite
+                    manga.date_added = Date().time
 
-            // FIXME: Don't do blocking
-            runBlocking {
-                updateManga.await(
-                    MangaUpdate(
-                        id = manga.id!!,
-                        favorite = manga.favorite,
-                        dateAdded = manga.date_added,
+                    updateManga.await(
+                        MangaUpdate(
+                            id = mangaId,
+                            favorite = manga.favorite,
+                            dateAdded = manga.date_added,
+                        )
                     )
-                )
+                }
+
+                val addCategories = checkedItems.map(AddCategoryItem::category)
+                val removeCategories = uncheckedItems.map(AddCategoryItem::category)
+                val mangaCategories = listManga.map { manga ->
+                    val mangaId = manga.id ?: error("Manga ${manga.title} has no id")
+                    getCategories.awaitByMangaId(mangaId)
+                        .subtract(removeCategories.toSet())
+                        .plus(addCategories)
+                        .distinct()
+                        .map { MangaCategory.create(manga, it) }
+                }.flatten()
+                if (addCategories.isNotEmpty() || listManga.size == 1) {
+                    Category.lastCategoriesAddedTo =
+                        addCategories.mapNotNull { it.id }.toSet().ifEmpty { setOf(0) }
+                }
+                setMangaCategories.awaitAll(listManga.mapNotNull { it.id }, mangaCategories)
+                onMangaAdded()
+            } finally {
+                binding.addToCategoriesButton.isEnabled = true
             }
         }
-
-        val addCategories = checkedItems.map(AddCategoryItem::category)
-        val removeCategories = uncheckedItems.map(AddCategoryItem::category)
-        val mangaCategories = listManga.map { manga ->
-            // FIXME: Don't do blocking
-            runBlocking { getCategories.awaitByMangaId(manga.id!!) }
-                .subtract(removeCategories.toSet())
-                .plus(addCategories)
-                .distinct()
-                .map { MangaCategory.create(manga, it) }
-        }.flatten()
-        if (addCategories.isNotEmpty() || listManga.size == 1) {
-            Category.lastCategoriesAddedTo =
-                addCategories.mapNotNull { it.id }.toSet().ifEmpty { setOf(0) }
-        }
-        runBlocking { setMangaCategories.awaitAll(listManga.mapNotNull { it.id }, mangaCategories) }
-        onMangaAdded()
     }
 }

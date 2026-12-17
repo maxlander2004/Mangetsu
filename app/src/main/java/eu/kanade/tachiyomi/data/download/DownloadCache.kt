@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.util.system.launchNonCancellableIO
 import eu.kanade.tachiyomi.util.system.nameWithoutExtension
 import java.io.File
 import java.util.concurrent.*
+import eu.kanade.tachiyomi.util.system.rethrowIfCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -110,6 +111,7 @@ class DownloadCache(
                         lastRenew = System.currentTimeMillis()
                     }
                 } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                     Logger.e(e) { "Failed to initialize disk cache" }
                     diskCacheFile.delete()
                 }
@@ -284,6 +286,7 @@ class DownloadCache(
             try {
                 diskCacheFile.writeBytes(bytes)
             } catch (e: Throwable) {
+                e.rethrowIfCancellation()
                 Logger.e(e) { "Failed to write disk cache file" }
             }
         }

@@ -6,7 +6,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.category.interactor.DeleteCategories
@@ -79,14 +78,15 @@ class CategoryPresenter(
         // Set the new item in the last position.
         cat.order = (categories.maxOfOrNull { it.order } ?: 0) + 1
 
-        // Insert into database.
+        // Insert into database without blocking the UI thread.
         cat.mangaSort = LibrarySort.Title.categoryValue
-        // FIXME: Don't do blocking
-        runBlocking { insertCategories.awaitOne(cat) }
-        val cats = runBlocking { getCategories.await() }
-        val newCat = cats.find { it.name == name } ?: return false
-        categories.add(1, newCat)
-        reorderCategories(categories)
+        scope.launch(Dispatchers.IO) {
+            insertCategories.awaitOne(cat)
+            val cats = getCategories.await()
+            val newCat = cats.find { it.name == name } ?: return@launch
+            categories.add(1, newCat)
+            reorderCategories(categories)
+        }
         return true
     }
 
@@ -150,10 +150,10 @@ class CategoryPresenter(
         }
 
         category.name = name
-        runBlocking {
+        scope.launch(Dispatchers.IO) {
             updateCategories.awaitOne(
                 CategoryUpdate(
-                    id = category.id!!.toLong(),
+                    id = category.id?.toLong() ?: return@launch,
                     name = category.name,
                 )
             )
