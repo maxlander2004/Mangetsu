@@ -106,6 +106,21 @@ fun appModule(app: Application) = module {
             app,
             get(),
             AndroidCloudflareUiSolver(app),
+            { host ->
+                runCatching {
+                    val sourceManager = get<SourceManager>()
+                    val allSources = sourceManager.getAllKotatsuSources()
+                    val enabledSources = sourceManager.getOnlineSources()
+                    val allHosts = allSources.mapNotNull { src ->
+                        runCatching { java.net.URL(src.baseUrl).host }.getOrNull()
+                    }.toSet()
+                    val enabledHosts = enabledSources.mapNotNull { src ->
+                        runCatching { java.net.URL(src.baseUrl).host }.getOrNull()
+                    }.toSet()
+                    // Only enabled sources trigger the resolver; known-but-disabled sources do not.
+                    !(host in allHosts && host !in enabledHosts)
+                }.getOrDefault(true)
+            },
         ) { builder ->
             if (BuildConfig.DEBUG) {
                 builder.addInterceptor(

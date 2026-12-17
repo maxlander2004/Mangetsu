@@ -139,7 +139,7 @@
             android:name=".ui.webview.CloudflareSolveActivity"
             android:configChanges="uiMode|orientation|screenSize"
             android:exported="false"
-            android:theme="@style/Theme.Tachiyomi" />
+            android:theme="@style/Theme.Tachiyomi.CloudflareDialog" />
         <activity
             android:name=".ui.security.BiometricActivity" />
         <activity

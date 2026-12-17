@@ -44,6 +44,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private var host: String = ""
     private var oldClearance: String? = null
     private var webViewUserAgent: String = ""
+    private var manualOnly: Boolean = false
 
     private val autoTimeoutRunnable = Runnable {
         if (!completed && autoMode) enterManualMode(blocked = blockedDetected)
@@ -64,6 +65,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
 
         targetUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         host = intent.getStringExtra(EXTRA_HOST).orEmpty()
+        manualOnly = intent.getBooleanExtra(EXTRA_MANUAL_ONLY, false)
         if (targetUrl.isBlank() || host.isBlank()) {
             finish()
             return
@@ -71,6 +73,12 @@ class CloudflareSolveActivity : AppCompatActivity() {
 
         binding = ActivityCloudflareSolveBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // Show as a smaller dialog instead of taking over the whole screen.
+        window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92).toInt(),
+            (resources.displayMetrics.heightPixels * 0.78).toInt(),
+        )
 
         webViewUserAgent = runCatching { WebSettings.getDefaultUserAgent(this) }
             .getOrNull()
@@ -98,7 +106,13 @@ class CloudflareSolveActivity : AppCompatActivity() {
 
         setupWebView()
 
-        handler.postDelayed(autoTimeoutRunnable, AUTO_TIMEOUT_MS)
+        if (manualOnly) {
+            autoMode = false
+            binding.autoOverlay.visibility = View.GONE
+            binding.manualBar.visibility = View.VISIBLE
+        } else {
+            handler.postDelayed(autoTimeoutRunnable, AUTO_TIMEOUT_MS)
+        }
         handler.postDelayed(pollRunnable, POLL_INTERVAL_MS)
         binding.webView.loadUrl(targetUrl)
     }
@@ -194,13 +208,15 @@ class CloudflareSolveActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_URL = "cloudflare_url"
         private const val EXTRA_HOST = "cloudflare_host"
+        private const val EXTRA_MANUAL_ONLY = "manual_only"
         private const val AUTO_TIMEOUT_MS = 18_000L
         private const val POLL_INTERVAL_MS = 900L
 
-        fun newIntent(context: Context, url: String, host: String): Intent =
+        fun newIntent(context: Context, url: String, host: String, manualOnly: Boolean = false): Intent =
             Intent(context, CloudflareSolveActivity::class.java).apply {
                 putExtra(EXTRA_URL, url)
                 putExtra(EXTRA_HOST, host)
+                putExtra(EXTRA_MANUAL_ONLY, manualOnly)
             }
     }
 }
@@ -212,7 +228,7 @@ class AndroidCloudflareUiSolver(private val app: Context) : CloudflareUiSolver {
     override fun resolve(url: String, host: String, timeoutMs: Long): Boolean {
         val waiter = CloudflareVerification.begin(host)
         return try {
-            val intent = CloudflareSolveActivity.newIntent(app, url, host)
+            val intent = CloudflareSolveActivity.newIntent(app, url, host, manualOnly = true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             app.startActivity(intent)
             CloudflareVerification.await(host, waiter, UI_WAIT_MS)

@@ -36,6 +36,7 @@ class CloudflareInterceptor(
     private val cookieManager: AndroidCookieJar,
     defaultUserAgentProvider: () -> String,
     private val uiSolver: CloudflareUiSolver? = null,
+    private val enabledSourceChecker: (String) -> Boolean = { true },
 ) : WebViewInterceptor(context, defaultUserAgentProvider) {
 
     private val executor = ContextCompat.getMainExecutor(context)
@@ -58,6 +59,10 @@ class CloudflareInterceptor(
         response: Response,
     ): Response {
         val host = request.url.host
+        // Only enabled sources should trigger the resolver.
+        if (!enabledSourceChecker(host)) {
+            return response
+        }
         val lock = hostLocks.getOrPut(host) { Mutex() }
         val requestStartedAt = System.currentTimeMillis()
 
@@ -79,18 +84,9 @@ class CloudflareInterceptor(
                 val startedAt = System.currentTimeMillis()
                 var lastError: Throwable? = null
 
-                // In the foreground, show the verification activity. It tries to solve
-                // automatically and shows the page to the user only if auto-solving fails.
-                if (uiSolver != null && !isImageRequest(request)) {
-                    val canShowUi = runCatching { uiSolver.canShowUi() }.getOrDefault(false)
-                    if (canShowUi) {
-                        val solved = runCatching {
-                            uiSolver.resolve(request.url.toString(), host, UI_AUTO_TIMEOUT_MS)
-                        }.onFailure { lastError = it }.getOrDefault(false)
-                        if (solved) return@withLock finishSolve(chain, request, startedAt)
-                        throw IOException(failureMessage(), lastError)
-                    }
-                }
+                val canShowUi = if (uiSolver != null && !isImageRequest(request)) {
+                    runCatching { uiSolver.canShowUi() }.getOrDefault(false)
+                } else false
 
                 if (AppVisibility.isForeground) {
                     executor.execute {
@@ -98,7 +94,11 @@ class CloudflareInterceptor(
                     }
                 }
 
+                // First try to solve automatically with a hidden WebView. This shows only a
+                // small bottom toast instead of taking over the whole screen.
+                var solved = false
                 repeat(2) { attempt ->
+                    if (solved) return@repeat
                     val result = try {
                         resolveWithWebView(request, oldCookie, attempt == 1)
                     } catch (e: Throwable) {
@@ -107,8 +107,18 @@ class CloudflareInterceptor(
                     }
                     if (result.solved) {
                         CloudflareVerification.recordSolved(host, result.userAgent)
-                        return@withLock finishSolve(chain, request, startedAt)
+                        solved = true
                     }
+                }
+                if (solved) return@withLock finishSolve(chain, request, startedAt)
+
+                // If auto-solving failed and a manual solver is available, let the user
+                // complete the challenge in a WebView. No browser or model page is opened.
+                if (canShowUi && uiSolver != null) {
+                    val manualSolved = runCatching {
+                        uiSolver.resolve(request.url.toString(), host, UI_AUTO_TIMEOUT_MS)
+                    }.onFailure { lastError = it }.getOrDefault(false)
+                    if (manualSolved) return@withLock finishSolve(chain, request, startedAt)
                 }
 
                 Logger.w { "Cloudflare challenge not solved for $host" }
@@ -119,7 +129,7 @@ class CloudflareInterceptor(
 
     private fun failureMessage(): String =
         context.getString(MR.strings.failed_to_bypass_cloudflare) +
-            " Cloudflare check not solved. Tap to open it in the browser."
+            " Cloudflare check not solved."
 
     private fun finishSolve(
         chain: Interceptor.Chain,
