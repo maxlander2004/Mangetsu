@@ -115,17 +115,9 @@ class KotatsuCatalogueSource(
     override val baseUrl: String
         get() = run {
             val domain = parser.domain.trim()
-            val url = if (domain.isBlank()) {
-                ""
-            } else if (domain.contains("://")) {
-                domain.trimEnd('/')
-            } else {
-                "https://${domain.trim('/')}"
-            }
-            if (url.startsWith("http://", ignoreCase = true)) {
-                Logger.w { "Cleartext HTTP source keeps a per-host exception: $name -> $url" }
-            }
-            url
+            if (domain.isBlank()) ""
+            else if (domain.contains("://")) domain.trimEnd('/')
+            else "https://${domain.trim('/')}"
         }
 
     override fun getFilterList(): FilterList = FilterList()

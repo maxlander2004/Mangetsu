@@ -6,6 +6,8 @@ import eu.davidea.flexibleadapter.items.IFlexible
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.ui.extension.ExtensionAdapter.OnButtonClickListener
 import uy.kohesive.injekt.injectLazy
+import yokai.domain.base.BasePreferences
+import yokai.domain.base.BasePreferences.ExtensionInstaller
 
 /**
  * Adapter that holds the catalogue cards.
@@ -15,10 +17,11 @@ import uy.kohesive.injekt.injectLazy
 class ExtensionAdapter(val listener: OnButtonClickListener) :
     FlexibleAdapter<IFlexible<*>>(null, listener, true) {
 
+    val basePreferences: BasePreferences by injectLazy()
     val preferences: PreferencesHelper by injectLazy()
 
     var installedSortOrder = preferences.installedExtensionsOrder().get()
-    var installPrivately = false
+    var installPrivately = basePreferences.extensionInstaller().get() == ExtensionInstaller.PRIVATE
 
     init {
         setDisplayHeadersAtStartUp(true)

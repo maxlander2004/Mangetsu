@@ -31,6 +31,7 @@ import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.icerock.moko.resources.compose.stringResource
+import eu.kanade.tachiyomi.util.system.isShizukuInstalled
 import yokai.i18n.MR
 import yokai.presentation.component.Gap
 import yokai.presentation.theme.Size
@@ -59,7 +60,7 @@ internal class PermissionStep : OnboardingStep {
                         context.contentResolver,
                         Settings.Secure.INSTALL_NON_MARKET_APPS
                     ) != 0
-                }
+                } || context.isShizukuInstalled
             notificationGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                     PackageManager.PERMISSION_GRANTED

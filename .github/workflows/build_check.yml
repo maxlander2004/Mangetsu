@@ -31,11 +31,10 @@ jobs:
           ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "build-tools;35.0.0"
 
       - name: Setup Gradle
-        uses: actions/setup-java@v4
+        uses: null2264/actions/gradle-java-setup@240857a3fa6e2667311da86417c637d4f59e8d75
         with:
-          distribution: temurin
-          java-version: 21
-          cache: gradle
+          java: 21
+          distro: temurin
 
       - name: Copy CI gradle.properties
         run: |
@@ -43,10 +42,10 @@ jobs:
           cp .github/runner-files/ci-gradle.properties ~/.gradle/gradle.properties
 
       - name: Build the app
-        run: ./gradlew assembleStandardDebug
+        run: ./gradlew assembleStandardRelease
 
       - name: Run unit tests
-        run: ./gradlew testStandardDebugUnitTest
+        run: ./gradlew testReleaseUnitTest testStandardReleaseUnitTest
 
       - name: Publish test report
         uses: mikepenz/action-junit-report@v6
@@ -56,8 +55,14 @@ jobs:
           detailed_summary: true
           report_paths: '**/build/test-results/test*/TEST-*.xml'
 
-      - name: Upload APK to artifact
+      - name: Upload R8 APK to artifact
         uses: actions/upload-artifact@v4
         with:
-          name: debug-apk-${{ github.sha }}
-          path: app/build/outputs/apk/standard/debug/*.apk
+          name: arm64-v8a-${{ github.sha }}
+          path: app/build/outputs/apk/standard/release/app-standard-arm64-v8a-release-unsigned.apk
+
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapping-${{ github.sha }}
+          path: app/build/outputs/mapping/standardRelease

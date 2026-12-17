@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Parcelable
 import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
+import eu.kanade.tachiyomi.extension.installer.ShizukuInstaller
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.extension.model.LoadResult
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.parcelize.Parcelize
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import yokai.domain.base.BasePreferences
 
 /**
  * The manager of extensions installed as another apk which extend the available sources. It handles
@@ -354,6 +356,14 @@ class ExtensionManager(
     }
 
     companion object {
-        fun canAutoInstallUpdates(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        fun canAutoInstallUpdates(checkIfShizukuIsRunning: Boolean = false): Boolean {
+            val prefs = Injekt.get<BasePreferences>().extensionInstaller().get()
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ||
+                (
+                    prefs == BasePreferences.ExtensionInstaller.SHIZUKU &&
+                        (!checkIfShizukuIsRunning || ShizukuInstaller.isShizukuRunning())
+                    ) ||
+                prefs == BasePreferences.ExtensionInstaller.PRIVATE
+        }
     }
 }

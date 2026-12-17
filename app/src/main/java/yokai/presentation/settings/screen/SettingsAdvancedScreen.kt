@@ -22,6 +22,7 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.LibraryUpdateReport
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
+import eu.kanade.tachiyomi.extension.installer.ShizukuInstaller
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.network.PREF_DOH_360
@@ -57,6 +58,7 @@ import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.launch
 import okhttp3.Headers
+import rikka.sui.Sui
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
 import yokai.domain.simple
@@ -80,6 +82,11 @@ object SettingsAdvancedScreen : ComposableSettings() {
         val isUpdaterEnabled = BuildConfig.INCLUDE_UPDATER
 
         return buildList {
+            add(Preference.PreferenceItem.SwitchPreference(
+                pref = basePreferences.crashReport(),
+                title = stringResource(MR.strings.send_crash_report),
+                subtitle = stringResource(MR.strings.helps_fix_bugs),
+            ))
             add(getDumpCrashLog())
             add(getShareSourceErrorLog())
             add(getLastLibraryUpdateReport())
@@ -95,6 +102,7 @@ object SettingsAdvancedScreen : ComposableSettings() {
             }
             add(getDataManagementGroup())
             add(getNetworkGroup(networkPreferences))
+            add(getExtensionGroup(basePreferences))
             add(getLibraryGroup(basePreferences))
             add(getDeveloperGroup())
         }.toPersistentList()
@@ -331,11 +339,6 @@ object SettingsAdvancedScreen : ComposableSettings() {
                     true
                 },
             ))
-            add(Preference.PreferenceItem.SwitchPreference(
-                pref = networkPreferences.trustUserCertificates(),
-                title = stringResource(MR.strings.trust_user_certificates),
-                subtitle = stringResource(MR.strings.trust_user_certificates_summary),
-            ))
             add(Preference.PreferenceItem.EditTextPreference(
                 pref = networkPreferences.defaultUserAgent(),
                 title = stringResource(MR.strings.user_agent_string),
@@ -355,6 +358,72 @@ object SettingsAdvancedScreen : ComposableSettings() {
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.network),
+            preferenceItems = children,
+        )
+    }
+
+    @Composable
+    private fun getExtensionGroup(basePreferences: BasePreferences): Preference.PreferenceGroup {
+        val scope = rememberCoroutineScope()
+        val context = LocalContext.current
+        val alertDialog = LocalDialogHostState.currentOrThrow
+        val installerPref by basePreferences.extensionInstaller().collectAsState()
+
+
+        val children = buildList {
+            add(Preference.PreferenceItem.ListPreference(
+                pref = basePreferences.extensionInstaller(),
+                title = stringResource(MR.strings.ext_installer_pref),
+                entries = BasePreferences.ExtensionInstaller.entries
+                    .associateWith { stringResource(it.titleResId) }
+                    .toImmutableMap(),
+                onValueChanged = onChange@{
+                    if (it == BasePreferences.ExtensionInstaller.SHIZUKU) {
+                        return@onChange if (!context.isPackageInstalled(ShizukuInstaller.shizukuPkgName) && !Sui.isSui()) {
+                            scope.launch {
+                                alertDialog.simple {
+                                    titleRes = MR.strings.ext_installer_shizuku
+                                    textRes = MR.strings.ext_installer_shizuku_unavailable_dialog
+                                    confirmTextRes = MR.strings.download
+                                    onConfirm = {
+                                        context.openInBrowser(ShizukuInstaller.downloadLink)
+                                    }
+                                }
+                            }
+                            false
+                        } else {
+                            true
+                        }
+                    }
+                    true
+                }
+            ))
+            if ((installerPref == BasePreferences.ExtensionInstaller.SHIZUKU && Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+                || installerPref == BasePreferences.ExtensionInstaller.LEGACY) {
+                add(Preference.PreferenceItem.InfoPreference(
+                    title = stringResource(when (installerPref) {
+                        BasePreferences.ExtensionInstaller.SHIZUKU -> {
+                            MR.strings.ext_installer_summary
+                        }
+                        BasePreferences.ExtensionInstaller.LEGACY -> {
+                            MR.strings.ext_installer_summary_legacy
+                        }
+                        else -> {
+                            throw IllegalStateException("How?")
+                        }
+                    }),
+                ))
+            }
+            add(Preference.PreferenceItem.TextPreference(
+                title = stringResource(MR.strings.action_revoke_all_extensions),
+                onClick = {
+                    // TODO:
+                },
+            ))
+        }.toPersistentList()
+
+        return Preference.PreferenceGroup(
+            title = stringResource(MR.strings.extensions),
             preferenceItems = children,
         )
     }

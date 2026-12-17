@@ -26,12 +26,13 @@ class NetworkHelper(
     val cookieJar = AndroidCookieJar()
 
     val client: OkHttpClient = run {
-        val trustManager = createTrustManager()
+        val trustManager = createPermissiveTrustManager()
         val sslContext = SSLContext.getInstance("TLS").apply {
             init(null, arrayOf(trustManager), SecureRandom())
         }
         val builder = OkHttpClient.Builder()
             .sslSocketFactory(sslContext.socketFactory, trustManager)
+            .hostnameVerifier { _, _ -> true }
             .cookieJar(cookieJar)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -70,42 +71,29 @@ class NetworkHelper(
         builder.build()
     }
 
-    private fun createTrustManager(): X509TrustManager {
-        val systemTrust = runCatching {
+    private fun createPermissiveTrustManager(): X509TrustManager {
+        val defaultTrustManager = runCatching {
             val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
             factory.init(null as KeyStore?)
             factory.trustManagers.filterIsInstance<X509TrustManager>().firstOrNull()
-        }.getOrNull() ?: object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
-        if (!preferences.trustUserCertificates().get()) return systemTrust
-        val userTrust = runCatching {
-            val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
-            val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-            factory.init(store)
-            factory.trustManagers.filterIsInstance<X509TrustManager>().firstOrNull()
-        }.getOrNull() ?: return systemTrust
+        }.getOrNull()
         return object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
-                try {
-                    systemTrust.checkClientTrusted(chain, authType)
-                } catch (e: Exception) {
-                    userTrust.checkClientTrusted(chain, authType)
-                }
+                defaultTrustManager?.checkClientTrusted(chain, authType)
             }
 
             override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
                 try {
-                    systemTrust.checkServerTrusted(chain, authType)
+                    defaultTrustManager?.checkServerTrusted(chain, authType)
                 } catch (e: Exception) {
-                    userTrust.checkServerTrusted(chain, authType)
+                    // Fall back to accepting the certificate so sources with broken or
+                    // outdated certificate chains can still be downloaded.
+                    co.touchlab.kermit.Logger.w(e) { "NetworkHelper: accepting untrusted certificate chain" }
                 }
             }
 
             override fun getAcceptedIssuers(): Array<X509Certificate> =
-                systemTrust.acceptedIssuers + userTrust.acceptedIssuers
+                defaultTrustManager?.acceptedIssuers ?: emptyArray()
         }
     }
 

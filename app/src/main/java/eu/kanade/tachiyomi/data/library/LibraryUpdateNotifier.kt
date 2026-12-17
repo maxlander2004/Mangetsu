@@ -352,7 +352,7 @@ class LibraryUpdateNotifier(private val context: Context) {
         private const val MAX_CHAPTERS = 5
         private const val TITLE_MAX_LEN = 45
         private const val ICON_SIZE = 192
-        const val HELP_SKIPPED_URL = "https://github.com/maxlander2004/Mangetsu/blob/main/docs/help.md#library-update-skipping"
-        const val HELP_WARNING_URL = "https://github.com/maxlander2004/Mangetsu/blob/main/docs/help.md#large-updates"
+        const val HELP_SKIPPED_URL = "https://tachiyomi.org/docs/faq/library#why-is-global-update-skipping-entries"
+        const val HELP_WARNING_URL = "https://tachiyomi.org/docs/faq/library#why-am-i-warned-about-large-bulk-updates-and-downloads"
     }
 }

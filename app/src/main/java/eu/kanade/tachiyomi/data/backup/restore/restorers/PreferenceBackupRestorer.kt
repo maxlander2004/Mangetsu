@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.source.sourcePreferences
 import eu.kanade.tachiyomi.ui.library.LibrarySort
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import yokai.domain.base.BasePreferences
 import yokai.domain.ui.settings.ReaderPreferences
 
 class PreferenceBackupRestorer(
@@ -66,6 +67,12 @@ class PreferenceBackupRestorer(
             // end j2k fork differences
 
             // << Yokai-J2K compat
+            if (key == "extension_installer" && value is IntPreferenceValue) {
+                val enum = BasePreferences.ExtensionInstaller.migrate(value.value)
+                preferenceStore.getEnum(key, enum).set(enum)
+                return@forEach
+            }
+
             if (key == PreferenceKeys.pagerCutoutBehavior && value is IntPreferenceValue) {
                 val enum = ReaderPreferences.CutoutBehaviour.migrate(value.value)
                 preferenceStore.getEnum(key, enum).set(enum)

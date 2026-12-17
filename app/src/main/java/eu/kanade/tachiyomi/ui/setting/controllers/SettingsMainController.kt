@@ -133,6 +133,6 @@ class SettingsMainController : SettingsLegacyController(), FloatingSearchInterfa
     }
 
     private companion object {
-        private const val URL_HELP = "https://github.com/maxlander2004/Mangetsu/blob/main/docs/help.md#troubleshooting"
+        private const val URL_HELP = "https://tachiyomi.org/docs/guides/troubleshooting/"
     }
 }

@@ -1235,11 +1235,4 @@
     <string name="crash_screen_restart_application">Restart the application</string>
 
     <string name="refresh">Refresh</string>
-
-    <!-- Security and network -->
-    <string name="trust_user_certificates">Trust user certificates (for proxies)</string>
-    <string name="trust_user_certificates_summary">Lets the app trust CA certificates installed by the user. Leave off unless you use a debugging proxy.</string>
-    <string name="cleartext_source_warning">HTTP-only source %1$s: cleartext traffic allowed for this host</string>
-    <string name="parser_bundle_legacy_android">Source updates need Android 13 or newer. This device uses the built-in sources.</string>
-    <string name="cleartext_source_exception">HTTP-only source: %1$s</string>
 </resources>

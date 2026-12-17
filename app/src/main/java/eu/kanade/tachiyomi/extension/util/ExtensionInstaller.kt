@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.installer.ShizukuInstaller
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.ui.extension.ExtensionIntallInfo
 import eu.kanade.tachiyomi.util.storage.getUriCompat
@@ -44,6 +45,8 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import uy.kohesive.injekt.injectLazy
+import yokai.domain.base.BasePreferences
 
 /**
  * The installer which installs, updates and uninstalls the extensions.
@@ -69,6 +72,27 @@ internal class ExtensionInstaller(private val context: Context) {
      */
     val activeDownloads = hashMapOf<String, Long>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private var installer: ShizukuInstaller? = null
+
+    private val shizukuInstaller: ShizukuInstaller?
+        get() = installer ?: run {
+            try {
+                installer = ShizukuInstaller(context) {
+                    it.onDestroy()
+                    ioScope.launch {
+                        delay(500)
+                        _downloadsSharedFlow.emit("Finished" to (InstallStep.Installed to null))
+                    }
+                    installer = null
+                }
+            } catch (e: Exception) {
+                ioScope.launchUI {
+                    context.toast(e.message)
+                }
+            }
+            installer
+        }
 
     /**
      * StateFlow used to notify the installation step of every download.
@@ -216,7 +240,7 @@ internal class ExtensionInstaller(private val context: Context) {
             .takeWhile { info ->
                 val sessionId = downloadInstallerMap[pkgName]
                 if (sessionId != null) {
-                    info.second != null
+                    info.second != null || installer?.isInQueue(pkgName) == true
                 } else {
                     true
                 }
@@ -240,24 +264,35 @@ internal class ExtensionInstaller(private val context: Context) {
         val useActivity =
             (pkgName?.let { !ExtensionLoader.isExtensionInstalledByApp(context, pkgName) } ?: true) ||
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-        val extensionManager = Injekt.get<ExtensionManager>()
-        if (pkgName != null && extensionManager.installedExtensionsFlow.value.find { it.pkgName == pkgName }?.isShared == false) {
-            installPrivately(downloadId, pkgName, uri)
-            return
-        }
-        val intent =
-            if (useActivity) {
-                Intent(context, ExtensionInstallActivity::class.java)
-            } else {
-                Intent(context, ExtensionInstallBroadcast::class.java)
+        val basePreferences: BasePreferences by injectLazy()
+        when (basePreferences.extensionInstaller().get()) {
+            BasePreferences.ExtensionInstaller.SHIZUKU -> {
+                pkgName ?: return
+                setInstalling(pkgName, uri.hashCode())
+                shizukuInstaller?.addToQueue(downloadId, pkgName, uri)
             }
-                .setDataAndType(uri, APK_MIME)
-                .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
-                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (useActivity) {
-            context.startActivity(intent)
-        } else {
-            context.sendBroadcast(intent)
+            BasePreferences.ExtensionInstaller.PRIVATE -> installPrivately(downloadId, pkgName, uri)
+            else -> {
+                val extensionManager = Injekt.get<ExtensionManager>()
+                if (extensionManager.installedExtensionsFlow.value.find { it.pkgName == pkgName }?.isShared == false) {
+                    installPrivately(downloadId, pkgName, uri)
+                    return
+                }
+                val intent =
+                    if (useActivity) {
+                        Intent(context, ExtensionInstallActivity::class.java)
+                    } else {
+                        Intent(context, ExtensionInstallBroadcast::class.java)
+                    }
+                        .setDataAndType(uri, APK_MIME)
+                        .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
+                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (useActivity) {
+                    context.startActivity(intent)
+                } else {
+                    context.sendBroadcast(intent)
+                }
+            }
         }
     }
 

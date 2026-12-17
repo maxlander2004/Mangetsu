@@ -23,6 +23,7 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.preference.PreferenceKeys
 import eu.kanade.tachiyomi.data.preference.changesIn
+import eu.kanade.tachiyomi.extension.installer.ShizukuInstaller
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.network.PREF_DOH_360
@@ -83,6 +84,7 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import okhttp3.Headers
+import rikka.sui.Sui
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
@@ -113,6 +115,12 @@ class SettingsAdvancedLegacyController : SettingsLegacyController() {
     @SuppressLint("BatteryLife")
     override fun setupPreferenceScreen(screen: PreferenceScreen) = screen.apply {
         titleMRes = MR.strings.advanced
+
+        switchPreference {
+            bindTo(basePreferences.crashReport())
+            titleMRes = MR.strings.send_crash_report
+            summaryMRes = MR.strings.helps_fix_bugs
+        }
 
         preference {
             key = "dump_crash_logs"
@@ -296,11 +304,6 @@ class SettingsAdvancedLegacyController : SettingsLegacyController() {
                     true
                 }
             }
-            switchPreference {
-                bindTo(networkPreferences.trustUserCertificates())
-                title = context.getString(MR.strings.trust_user_certificates)
-                summary = context.getString(MR.strings.trust_user_certificates_summary)
-            }
             editTextPreference(activity) {
                 bindTo(networkPreferences.defaultUserAgent())
                 titleMRes = MR.strings.user_agent_string
@@ -316,6 +319,53 @@ class SettingsAdvancedLegacyController : SettingsLegacyController() {
                     }
                     context.toast(MR.strings.requires_app_restart)
                     true
+                }
+            }
+        }
+
+        preferenceCategory {
+            titleMRes = MR.strings.extensions
+
+            listPreference(activity) {
+                bindTo(basePreferences.extensionInstaller())
+                titleMRes = MR.strings.ext_installer_pref
+
+                val values = BasePreferences.ExtensionInstaller.entries.toList()
+                entriesRes = values.map { it.titleResId }.toTypedArray()
+                entryValues = values.map { it.name }.toTypedArray().toList()
+
+                onChange {
+                    if (it == BasePreferences.ExtensionInstaller.SHIZUKU) {
+                        return@onChange if (!context.isPackageInstalled(ShizukuInstaller.Companion.shizukuPkgName) && !Sui.isSui()) {
+                            context.materialAlertDialog()
+                                .setTitle(MR.strings.ext_installer_shizuku)
+                                .setMessage(MR.strings.ext_installer_shizuku_unavailable_dialog)
+                                .setPositiveButton(MR.strings.download) { _, _ ->
+                                    openInBrowser(ShizukuInstaller.Companion.downloadLink)
+                                }
+                                .setNegativeButton(R.string.cancel, null)
+                                .show()
+                            false
+                        } else {
+                            true
+                        }
+                    }
+                    true
+                }
+            }
+            infoPreference(MR.strings.ext_installer_summary).apply {
+                basePreferences.extensionInstaller().changesIn(viewScope) {
+                    when (it) {
+                        BasePreferences.ExtensionInstaller.SHIZUKU -> {
+                            summary = context.getString(MR.strings.ext_installer_summary)
+                            isVisible = true && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                        }
+                        BasePreferences.ExtensionInstaller.LEGACY -> {
+                            summary = context.getString(MR.strings.ext_installer_summary_legacy)
+                            isVisible = true
+                        }
+                        else -> isVisible = false
+                    }
                 }
             }
         }

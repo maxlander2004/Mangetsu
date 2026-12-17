@@ -48,7 +48,7 @@ import yokai.util.lang.getString
 class LocalSource(private val context: Context) : CatalogueSource, UnmeteredSource {
     companion object {
         const val ID = 0L
-        const val HELP_URL = "https://github.com/maxlander2004/Mangetsu/blob/main/docs/help.md#local-source"
+        const val HELP_URL = "https://mihon.app/docs/guides/local-source/"
 
         private const val COVER_NAME = "cover.jpg"
         private val LATEST_THRESHOLD = TimeUnit.MILLISECONDS.convert(7, TimeUnit.DAYS)
