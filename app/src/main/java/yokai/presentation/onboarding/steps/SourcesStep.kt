@@ -66,7 +66,7 @@ internal class SourcesStep : OnboardingStep {
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
                     items(sources, key = { it.id }) { source ->
                         SourceToggleRow(
                             source = source,

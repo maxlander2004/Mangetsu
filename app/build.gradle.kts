@@ -18,7 +18,7 @@ fun runCommand(command: String): String {
 }
 
 @Suppress("PropertyName")
-val _versionName = "1.12.19"
+val _versionName = "1.12.18"
 val betaCount by lazy {
     val betaTags = runCommand("git tag -l --sort=refname v${_versionName}-b*")
 
@@ -61,7 +61,7 @@ gradle.taskGraph.whenReady {
 android {
     defaultConfig {
         applicationId = "eu.kanade.tachiyomi"
-        versionCode = 201
+        versionCode = 200
         versionName = _versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true

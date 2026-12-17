@@ -66,8 +66,8 @@ internal class PermissionStep : OnboardingStep {
             } else {
                 true
             }
-            batteryGranted = context.getSystemService<PowerManager>()
-                ?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+            batteryGranted = context.getSystemService<PowerManager>()!!
+                .isIgnoringBatteryOptimizations(context.packageName)
         }
 
         Column(
