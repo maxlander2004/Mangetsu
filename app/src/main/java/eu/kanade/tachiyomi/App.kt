@@ -39,8 +39,6 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.util.DebugLogger
-import com.google.firebase.crashlytics.ktx.crashlytics
-import com.google.firebase.ktx.Firebase
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.core.preference.Preference
 import eu.kanade.tachiyomi.core.preference.PreferenceStore
@@ -79,7 +77,6 @@ import org.koin.core.context.startKoin
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
-import yokai.core.CrashlyticsLogWriter
 import yokai.core.RollingUniFileLogWriter
 import yokai.core.di.appModule
 import yokai.core.di.domainModule
@@ -143,16 +140,6 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             .onEach { enabled ->
                 // FlexibleAdapter.enableLogs(if (enabled) Level.VERBOSE else Level.SUPPRESS)
                 Logger.setToDefault(buildLogWritersToAdd(storageManager.getLogsDirectory(), enabled))
-            }
-            .launchIn(scope)
-
-        basePreferences.crashReport().changes()
-            .onEach {
-                try {
-                    Firebase.crashlytics.setCrashlyticsCollectionEnabled(it)
-                } catch (e: Exception) {
-                    // Probably already enabled/disabled
-                }
             }
             .launchIn(scope)
 
@@ -369,9 +356,8 @@ fun buildLogWritersToAdd(
     logPath: UniFile?,
     isVerbose: Boolean,
 ) = buildList {
-    if (!BuildConfig.DEBUG) add(CrashlyticsLogWriter())
-
- //   if (logPath != null && !BuildConfig.DEBUG) add(RollingUniFileLogWriter(logPath = logPath, isVerbose = isVerbose))
+    // Crash reports are never uploaded. Logs stay on the device and are attached by the user.
+    if (logPath != null) add(RollingUniFileLogWriter(logPath = logPath, isVerbose = isVerbose))
 }
 
 private const val ACTION_DISABLE_INCOGNITO_MODE = "tachi.action.DISABLE_INCOGNITO_MODE"

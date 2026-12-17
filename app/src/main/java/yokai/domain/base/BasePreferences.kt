@@ -10,30 +10,9 @@ import eu.kanade.tachiyomi.util.system.GLUtil
 import yokai.i18n.MR
 
 class BasePreferences(private val preferenceStore: PreferenceStore) {
-    fun extensionInstaller() = preferenceStore.getEnum("extension_installer", ExtensionInstaller.PACKAGEINSTALLER)
-
-    enum class ExtensionInstaller(val titleResId: StringResource, val requiresSystemPermission: Boolean) {
-        PACKAGEINSTALLER(MR.strings.ext_installer_packageinstaller, true),
-        SHIZUKU(MR.strings.ext_installer_shizuku, false),
-        PRIVATE(MR.strings.ext_installer_private, false),
-        LEGACY(MR.strings.ext_installer_legacy, true),  // Technically useless, but just in case it being missing crashes the app
-        ;
-
-        companion object {
-            fun migrate(oldValue: Int) =
-                when (oldValue) {
-                    1 -> BasePreferences.ExtensionInstaller.SHIZUKU
-                    2 -> BasePreferences.ExtensionInstaller.PRIVATE
-                    else -> BasePreferences.ExtensionInstaller.PACKAGEINSTALLER
-                }
-        }
-    }
-
     fun displayProfile() = preferenceStore.getString("pref_display_profile_key", "")
 
     fun hasShownOnboarding() = preferenceStore.getBoolean(Preference.appStateKey("onboarding_complete"), false)
-
-    fun crashReport() = preferenceStore.getBoolean("pref_crash_report", true)
 
     fun longTapBrowseNavBehaviour() = preferenceStore.getEnum("pref_browser_long_tap", LongTapBrowse.DEFAULT)
 

@@ -324,7 +324,7 @@ fun WebViewScreenContent(
                                     .clip(MaterialTheme.shapes.small)
                                     .clickable {
                                         uriHandler.openUri(
-                                            "https://mihon.app/docs/guides/troubleshooting/#cloudflare",
+                                            "https://github.com/maxlander2004/Mangetsu/blob/main/docs/help.md#cloudflare",
                                         )
                                     },
                             )

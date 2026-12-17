@@ -75,7 +75,6 @@ import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
-import yokai.domain.base.BasePreferences.ExtensionInstaller
 import yokai.i18n.MR
 import yokai.util.lang.getString
 import java.text.DateFormat
@@ -194,13 +193,6 @@ class BrowseController :
         }
 
         binding.bottomSheet.root.onCreate(this)
-
-        basePreferences.extensionInstaller().changes()
-            .drop(1)
-            .onEach {
-                binding.bottomSheet.root.setCanInstallPrivately(it == ExtensionInstaller.PRIVATE)
-            }
-            .launchIn(viewScope)
 
         binding.bottomSheet.root.sheetBehavior?.isGestureInsetBottomIgnored = true
 
@@ -429,6 +421,9 @@ class BrowseController :
         if (status.pendingVersion > 0L) {
             lines.add(context.getString(MR.strings.parser_bundle_status_pending, status.pendingVersion))
         }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            lines.add(context.getString(MR.strings.parser_bundle_legacy_android))
+        }
         activity.materialAlertDialog()
             .setTitle(MR.strings.parser_bundle)
             .setMessage(lines.joinToString("\n"))
@@ -472,6 +467,11 @@ class BrowseController :
                     context.getString(MR.strings.parser_bundle_up_to_date)
                 }
                 "No manifest URL" -> context.getString(MR.strings.parser_bundle_no_url)
+                "Verification failed" -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    context.getString(MR.strings.parser_bundle_legacy_android)
+                } else {
+                    result.error
+                }
                 else -> result.error ?: context.getString(MR.strings.parser_bundle_up_to_date)
             }
             activity.materialAlertDialog()
@@ -843,6 +843,6 @@ class BrowseController :
     data class SmartSearchConfig(val origTitle: String, val origMangaId: Long) : Parcelable
 
     companion object {
-        const val HELP_URL = "https://tachiyomi.org/docs/guides/source-migration"
+        const val HELP_URL = "https://github.com/maxlander2004/Mangetsu/blob/main/docs/help.md#source-migration"
     }
 }

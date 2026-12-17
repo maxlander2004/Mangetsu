@@ -12,7 +12,6 @@ val migrations: ImmutableList<Migration> = persistentListOf(
 
     // Yokai fork
     CutoutMigration(),
-    ExtensionInstallerEnumMigration(),
     ThePurgeMigration(),
     KotatsuDateRepairMigration(),
     KotatsuUpdatesStampMigration(),

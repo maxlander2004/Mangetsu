@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   release:
-    name: Build and publish
+    name: Build, test and publish
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -36,26 +36,39 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
 
       - name: Set up Android SDK
         run: |
           yes | "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "build-tools;36.0.0" "platforms;android-36" > /dev/null
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/*.versions.toml') }}
-          restore-keys: gradle-${{ runner.os }}-
-
       # A release must never publish APKs from a commit that claims another version.
       - name: Check the tag matches the app version
         run: bash scripts/release-tag-check.sh "$TAG" app/build.gradle.kts
 
-      - name: Assemble release splits
+      - name: Check the changelog has this version
+        run: bash scripts/release-changelog-check.sh "$TAG" CHANGELOG.md
+
+      - name: Decode signing keystore
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "SIGNING_KEY secret is missing" >&2
+            exit 1
+          fi
+          echo "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/mangetsu-release.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/mangetsu-release.jks" >> "$GITHUB_ENV"
+
+      - name: Run unit tests
+        run: ./gradlew :app:testStandardDebugUnitTest --no-daemon
+
+      - name: Assemble signed release splits
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleStandardRelease --no-daemon
 
       - name: Name the APKs for the release
@@ -66,6 +79,12 @@ jobs:
             arch="$(basename "$apk" | sed -E 's/^app-standard-(.*)-release\.apk$/\1/')"
             cp "$apk" "dist/Mangetsu-${arch}-v${version}.apk"
           done
+          if [ -f parser-bundle/mangetsu-parsers.jar ]; then
+            cp parser-bundle/mangetsu-parsers.jar "dist/mangetsu-parsers-${version}.jar"
+          fi
+          if [ -f sources.json ]; then
+            cp sources.json "dist/sources-${version}.json"
+          fi
           ls -l dist
 
       - name: Publish release
@@ -79,19 +98,25 @@ jobs:
             echo
             echo "Release build of Mangetsu (${version}) for manual installs."
             echo
-            echo "APKs (5 arch variants):"
+            awk -v ver="${version}" '
+              $0 ~ "^## \\[" ver "\\]" || $0 ~ "^## " ver {found=1; next}
+              /^## / && found {exit}
+              found {print}
+            ' CHANGELOG.md
             echo
-            for apk in dist/*.apk; do
-              name="$(basename "$apk")"
+            echo "Files:"
+            echo
+            for file in dist/*; do
+              name="$(basename "$file")"
               echo "* [${name}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})"
             done
             echo
             echo "Package: eu.kanade.tachiyomi.yokai (Mangetsu)."
           } > "$body"
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.apk --clobber
+            gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/*.apk \
+            gh release create "$TAG" dist/* \
               --title "Mangetsu ${version}" \
               --notes-file "$body"
           fi

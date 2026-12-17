@@ -36,7 +36,6 @@ import eu.kanade.tachiyomi.util.view.setAction
 import eu.kanade.tachiyomi.util.view.snack
 import eu.kanade.tachiyomi.util.view.withFadeTransaction
 import uy.kohesive.injekt.injectLazy
-import yokai.domain.base.BasePreferences.ExtensionInstaller
 
 class SettingsBrowseController : SettingsLegacyController() {
 

@@ -201,7 +201,7 @@ class AboutScreen : Screen() {
                     item {
                         TextPreferenceWidget(
                             title = stringResource(MR.strings.helpful_translation_links),
-                            onPreferenceClick = { context.openInBrowser("https://mihon.app/docs/contribute#helpful-links") },
+                            onPreferenceClick = { context.openInBrowser("https://github.com/maxlander2004/Mangetsu/blob/main/docs/help.md") },
                         )
                     }
 
@@ -221,14 +221,9 @@ class AboutScreen : Screen() {
                             horizontalArrangement = Arrangement.Center,
                         ) {
                             LinkIcon(
-                                label = "Website",
+                                label = "Help",
                                 icon = Icons.Outlined.Public,
-                                url = "https://mihon.app",
-                            )
-                            LinkIcon(
-                                label = "Discord",
-                                icon = CustomIcons.Discord,
-                                url = "https://discord.gg/mihon",
+                                url = "https://github.com/maxlander2004/Mangetsu/blob/main/docs/help.md",
                             )
                             LinkIcon(
                                 label = "GitHub",

@@ -48,7 +48,6 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
-import yokai.domain.base.BasePreferences.ExtensionInstaller
 import yokai.i18n.MR
 import yokai.util.lang.getString
 import android.R as AR
@@ -212,9 +211,7 @@ class ExtensionBottomSheet @JvmOverloads constructor(context: Context, attrs: At
 
     override fun onUpdateAllClicked(position: Int) {
         (controller.activity as? MainActivity)?.showNotificationPermissionPrompt()
-        if (basePreferences.extensionInstaller().get() != ExtensionInstaller.SHIZUKU &&
-            !presenter.preferences.hasPromptedBeforeUpdateAll().get()
-        ) {
+        if (!presenter.preferences.hasPromptedBeforeUpdateAll().get()) {
             controller.activity!!.materialAlertDialog()
                 .setTitle(MR.strings.update_all)
                 .setMessage(MR.strings.some_extensions_may_prompt)

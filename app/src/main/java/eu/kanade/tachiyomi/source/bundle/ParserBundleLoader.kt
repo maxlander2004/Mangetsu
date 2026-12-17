@@ -2,7 +2,7 @@ package eu.kanade.tachiyomi.source.bundle
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
+import android.os.Build
 import dalvik.system.DexClassLoader
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -11,6 +11,7 @@ import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -132,20 +133,40 @@ object ParserBundleLoader {
         )
     }.getOrNull()
 
-    fun verifySignature(bytes: ByteArray, signatureBase64: String, publicKeyBase64: String): Boolean {
-        return runCatching {
-            val prefix = byteArrayOf(
-                0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
-            )
-            val rawKey = Base64.decode(publicKeyBase64, Base64.DEFAULT or Base64.NO_WRAP)
-            val keySpec = X509EncodedKeySpec(prefix + rawKey)
-            val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(keySpec)
-            val signature = Signature.getInstance("Ed25519")
-            signature.initVerify(publicKey)
-            signature.update(bytes)
-            signature.verify(Base64.decode(signatureBase64, Base64.DEFAULT or Base64.NO_WRAP))
-        }.getOrDefault(false)
-    }
+    fun verifySignature(bytes: ByteArray, signatureBase64: String, publicKeyBase64: String): Boolean = runCatching {
+        verifySignatureWithKey(
+            bytes,
+            signatureBase64,
+            publicKeyBase64,
+            usePlatform = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+        )
+    }.getOrDefault(false)
+
+    /** Verifies with the platform Ed25519 API (API 33+) or the pure-Kotlin fallback (API < 33). */
+    internal fun verifySignatureWithKey(
+        bytes: ByteArray,
+        signatureBase64: String,
+        publicKeyBase64: String,
+        usePlatform: Boolean,
+    ): Boolean = runCatching {
+        val rawKey = Base64.getDecoder().decode(publicKeyBase64)
+        val sig = Base64.getDecoder().decode(signatureBase64)
+        if (rawKey.size != 32 || sig.size != 64) return false
+        if (usePlatform && verifyEd25519Platform(bytes, sig, rawKey)) return true
+        Ed25519Verifier.verify(bytes, sig, rawKey)
+    }.getOrDefault(false)
+
+    internal fun verifyEd25519Platform(bytes: ByteArray, sig: ByteArray, rawKey: ByteArray): Boolean = runCatching {
+        val prefix = byteArrayOf(
+            0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+        )
+        val keySpec = X509EncodedKeySpec(prefix + rawKey)
+        val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(keySpec)
+        val signature = Signature.getInstance("Ed25519")
+        signature.initVerify(publicKey)
+        signature.update(bytes)
+        signature.verify(sig)
+    }.getOrDefault(false)
 
     fun sha256(bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
