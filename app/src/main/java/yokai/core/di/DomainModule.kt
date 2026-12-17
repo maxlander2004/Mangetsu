@@ -31,6 +31,8 @@ import yokai.domain.library.custom.interactor.GetCustomManga
 import yokai.domain.library.custom.interactor.RelinkCustomManga
 import yokai.domain.manga.ExcludedScanlatorsRepository
 import yokai.domain.manga.MangaRepository
+import eu.kanade.tachiyomi.source.SourceManager
+import yokai.domain.manga.interactor.FillMissingCovers
 import yokai.domain.manga.interactor.GetExcludedScanlators
 import yokai.domain.manga.interactor.GetLibraryManga
 import yokai.domain.manga.interactor.GetManga
@@ -66,6 +68,7 @@ fun domainModule() = module {
     factory { GetLibraryManga(get()) }
     factory { InsertManga(get()) }
     factory { UpdateManga(get()) }
+    factory { FillMissingCovers(get(), get(), get()) }
 
     single<ExcludedScanlatorsRepository> { ExcludedScanlatorsRepositoryImpl(get()) }
     factory { GetExcludedScanlators(get()) }
