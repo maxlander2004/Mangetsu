@@ -1,5 +1,17 @@
 package eu.kanade.tachiyomi.ui.library
 
+import eu.kanade.tachiyomi.util.system.withUIContext
+
+import yokai.domain.manga.interactor.GetManga
+
+import eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore
+
+import eu.kanade.tachiyomi.source.SourceManager
+
+import eu.kanade.tachiyomi.ui.library.LibraryAttentionActions
+
+import eu.kanade.tachiyomi.ui.library.addLibraryAttentionBanner
+
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
@@ -604,6 +616,28 @@ open class LibraryController(
         binding.libraryGridRecycler.recycler.addOnScrollListener(scrollListener)
 
         binding.swipeRefresh.setStyle()
+        (binding.root as? android.view.ViewGroup)?.let { root ->
+            root.addLibraryAttentionBanner(
+                object : LibraryAttentionActions {
+                    override fun openSourceMigration(sourceId: Long) {
+                        val unhealthyIds = Injekt.get<SourceManager>().getAllKotatsuSources()
+                            .filter { SourceHealthStore.isUnhealthy(root.context, it.id) }
+                            .map { it.id }
+                        viewScope.launch {
+                            val favorites = Injekt.get<GetManga>().awaitFavorites()
+                            withUIContext {
+                                PreMigrationController.navigateToMigration(
+                                    preferences.skipPreMigration().get(),
+                                    router,
+                                    favorites.filter { it.source in unhealthyIds }.mapNotNull { it.id },
+                                )
+                            }
+                        }
+                    }
+                },
+                Injekt.get(),
+            )
+        }
 
         binding.recyclerCover.setOnClickListener {
             showCategories(false)

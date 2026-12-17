@@ -1,5 +1,7 @@
 package yokai.presentation.settings.screen
 
+import yokai.presentation.settings.screen.advanced.ReadingStatisticsScreen
+
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -63,6 +65,7 @@ import yokai.domain.simple
 import yokai.i18n.MR
 import yokai.presentation.component.preference.Preference
 import yokai.presentation.settings.ComposableSettings
+import yokai.presentation.settings.screen.advanced.RestoreReportScreen
 import yokai.presentation.settings.screen.advanced.StoryBookScreen
 
 object SettingsAdvancedScreen : ComposableSettings() {
@@ -83,6 +86,8 @@ object SettingsAdvancedScreen : ComposableSettings() {
             add(getDumpCrashLog())
             add(getShareSourceErrorLog())
             add(getLastLibraryUpdateReport())
+            add(getRestoreReport())
+            add(getReadingStatistics())
             add(Preference.PreferenceItem.SwitchPreference(
                 pref = networkPreferences.verboseLogging(),
                 title = stringResource(MR.strings.pref_verbose_logging),
@@ -120,9 +125,29 @@ object SettingsAdvancedScreen : ComposableSettings() {
     private fun getShareSourceErrorLog(): Preference.PreferenceItem.TextPreference {
         val context = LocalContext.current
         return Preference.PreferenceItem.TextPreference(
-            title = "Share source error log",
-            subtitle = "Sends the last source errors as a text file",
+            title = stringResource(MR.strings.share_source_error_log),
+            subtitle = stringResource(MR.strings.share_source_error_log_summary),
             onClick = { SourceErrorLog.share(context) },
+        )
+    }
+
+    @Composable
+    private fun getReadingStatistics(): Preference.PreferenceItem.TextPreference {
+        val navigator = LocalNavigator.currentOrThrow
+        return Preference.PreferenceItem.TextPreference(
+            title = stringResource(MR.strings.reading_statistics),
+            subtitle = stringResource(MR.strings.reading_statistics_subtitle),
+            onClick = { navigator.push(ReadingStatisticsScreen()) },
+        )
+    }
+
+    @Composable
+    private fun getRestoreReport(): Preference.PreferenceItem.TextPreference {
+        val navigator = LocalNavigator.currentOrThrow
+        return Preference.PreferenceItem.TextPreference(
+            title = stringResource(MR.strings.restore_report_title),
+            subtitle = stringResource(MR.strings.restore_report_subtitle),
+            onClick = { navigator.push(RestoreReportScreen()) },
         )
     }
 
@@ -130,13 +155,14 @@ object SettingsAdvancedScreen : ComposableSettings() {
     private fun getLastLibraryUpdateReport(): Preference.PreferenceItem.TextPreference {
         val scope = rememberCoroutineScope()
         val alertDialog = LocalDialogHostState.currentOrThrow
+        val reportTitle = stringResource(MR.strings.last_library_update_report)
         return Preference.PreferenceItem.TextPreference(
-            title = "Last library update report",
-            subtitle = "Shows per-title results of the last library update",
+            title = reportTitle,
+            subtitle = stringResource(MR.strings.last_library_update_report_subtitle),
             onClick = {
                 scope.launch {
                     alertDialog.simple {
-                        title = "Last library update report"
+                        title = reportTitle
                         text = LibraryUpdateReport.text()
                     }
                 }

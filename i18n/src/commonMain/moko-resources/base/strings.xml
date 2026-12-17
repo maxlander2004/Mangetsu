@@ -1242,4 +1242,45 @@
     <string name="cleartext_source_warning">HTTP-only source %1$s: cleartext traffic allowed for this host</string>
     <string name="parser_bundle_legacy_android">Source updates need Android 13 or newer. This device uses the built-in sources.</string>
     <string name="cleartext_source_exception">HTTP-only source: %1$s</string>
+
+    <!-- Audit C: error details, reports, accessibility, statistics -->
+    <string name="error_details">Error details</string>
+    <string name="error_details_source">Source: %1$s</string>
+    <string name="error_details_url">URL: %1$s</string>
+    <string name="error_details_http">HTTP code: %1$s</string>
+    <string name="error_details_message">Error: %1$s</string>
+    <string name="error_details_report_title">Source error: %1$s</string>
+    <string name="error_details_report_body">Source: %1$s\nURL: %2$s\nHTTP code: %3$s\nError: %4$s\n\nSteps to reproduce:\n1. \n</string>
+    <string name="error_details_report_github">Report on GitHub</string>
+    <string name="share_source_error_log">Share source error log</string>
+    <string name="share_source_error_log_summary">Sends the last source errors as a text file</string>
+    <string name="restore_report_title">Restore report</string>
+    <string name="restore_report_subtitle">Restored, skipped and failed entries with reasons</string>
+    <string name="restore_report_copy">Copy report</string>
+    <string name="last_library_update_report">Last library update report</string>
+    <string name="last_library_update_report_subtitle">Shows per-title results of the last library update</string>
+    <string name="parser_commit">Parser commit</string>
+    <string name="download_all_library_covers">Download all library covers</string>
+    <string name="starting_cover_download">Starting cover download</string>
+    <string name="covers_missing">Covers missing: %1$d</string>
+    <string name="cover_sync_progress">%1$d / %2$d</string>
+    <string name="sources_need_attention">Sources need attention</string>
+    <string name="sources_need_attention_summary">%1$s is not working right now. Migrate its titles or open it in the WebView.</string>
+    <string name="source_migrate_action">Migrate</string>
+    <string name="open_in_web_view_action">Open in WebView</string>
+    <string name="cover_sync_running">Cover sync is running</string>
+    <string name="reading_statistics">Reading statistics</string>
+    <string name="reading_statistics_subtitle">Total time spent reading</string>
+    <string name="total_reading_time">Total reading time</string>
+    <string name="reading_time_hours_minutes">%1$d h %2$d min</string>
+    <string name="reading_time_minutes">%1$d min</string>
+    <string name="no_reading_history">No reading history yet</string>
+    <string name="changelog_title">What\'s new</string>
+    <string name="onboarding_sources_title">Choose your sources</string>
+    <string name="onboarding_sources_description">Turn off sources you do not use. You can change this later in Browse settings.</string>
+    <string name="onboarding_sources_empty">No built-in sources found.</string>
+    <string name="restore_report_empty">No restore has run yet.</string>
+    <string name="library_attention_banner_description">Sources need attention banner</string>
+    <string name="source_migrate_action_description">Migrate titles from this source</string>
+    <string name="open_in_web_view_action_description">Open the source in the WebView</string>
 </resources>

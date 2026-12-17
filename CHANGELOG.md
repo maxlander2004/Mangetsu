@@ -8,6 +8,12 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.17]
+
+### Changes
+- Cloudflare challenge pages now open in a WebView and solve the challenge automatically.
+- Help links now point to the Mangetsu documentation.
+
 ## [1.12.7]
 
 ### Changes

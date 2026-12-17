@@ -357,10 +357,14 @@ object SettingsDataScreen : ComposableSettings() {
                     }
                 ),
                 Preference.PreferenceItem.TextPreference(
-                    title = "Download all library covers",
-                    subtitle = if (coverSyncTotal > 0) "$coverSyncDone / $coverSyncTotal" else "Covers missing: $missingCovers",
+                    title = stringResource(MR.strings.download_all_library_covers),
+                    subtitle = if (coverSyncTotal > 0) {
+                        stringResource(MR.strings.cover_sync_progress, coverSyncDone, coverSyncTotal)
+                    } else {
+                        stringResource(MR.strings.covers_missing, missingCovers)
+                    },
                     onClick = {
-                        context.toast("Starting cover download")
+                        context.toast(MR.strings.starting_cover_download)
                         scope.launchNonCancellableIO {
                             val favs = getManga.awaitFavorites()
                             val missing = favs.filter { manga ->

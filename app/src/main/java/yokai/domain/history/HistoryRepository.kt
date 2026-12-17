@@ -9,6 +9,9 @@ interface HistoryRepository {
     suspend fun getByMangaId(mangaId: Long): History?
     suspend fun getAllByMangaId(mangaId: Long): List<History>
 
+    /** Total time in milliseconds spent reading, from history rows. */
+    suspend fun getTotalReadDuration(): Long
+
     suspend fun getRecentsUngrouped(filterScanlators: Boolean, search: String = "", limit: Long = 25L, offset: Long = 0L): List<MangaChapterHistory>
     suspend fun getRecentsBySeries(filterScanlators: Boolean, search: String = "", limit: Long = 25L, offset: Long = 0L): List<MangaChapterHistory>
     suspend fun getRecentsAll(includeRead: Boolean, filterScanlators: Boolean, search: String = "", limit: Long = 25L, offset: Long = 0L): List<MangaChapterHistory>
