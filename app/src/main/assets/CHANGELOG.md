@@ -8,6 +8,15 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.18]
+
+### Fixes
+- Security and privacy: removed Firebase analytics and crash reporting, removed Shizuku and unused permissions, disabled Android backup, and moved release signing to private GitHub secrets.
+- Stability: removed blocking UI calls, made restore use one transaction per manga with a restored/skipped/failed report, and limited background jobs to metered-free charging conditions.
+- Reader: keeps the screen on, supports volume-key paging, and shows reading statistics.
+- Library: shows unhealthy sources and cover sync progress, offers an error details sheet with Copy and Report on GitHub, and lets onboarding choose sources.
+- Sources: added Ed25519 bundle verification on Android 8 to 12.
+
 ## [1.12.17]
 
 ### Changes
