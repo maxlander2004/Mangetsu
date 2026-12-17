@@ -47,10 +47,30 @@ val buildTime: String by lazy {
 
 val supportedAbis = setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
 
+// Release signing uses a private keystore supplied through GitHub secrets, never a committed file.
+val releaseKeystorePath: String? = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+val releaseSigningReady: Boolean = releaseKeystorePath != null &&
+    !System.getenv("KEYSTORE_PASSWORD").isNullOrBlank() &&
+    !System.getenv("KEY_ALIAS").isNullOrBlank() &&
+    !System.getenv("KEY_PASSWORD").isNullOrBlank() &&
+    file(releaseKeystorePath).exists()
+
+gradle.taskGraph.whenReady {
+    val wantsSignedRelease = allTasks.any {
+        (it.name.startsWith("assemble") || it.name.startsWith("bundle")) && it.name.contains("Release")
+    }
+    if (wantsSignedRelease && !releaseSigningReady) {
+        throw GradleException(
+            "Release signing is not configured. Set KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD, " +
+                "or run a debug build.",
+        )
+    }
+}
+
 android {
     defaultConfig {
         applicationId = "eu.kanade.tachiyomi"
-        versionCode = 199
+        versionCode = 202
         versionName = _versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
@@ -87,10 +107,12 @@ android {
 
     signingConfigs {
         create("releaseShared") {
-            storeFile = file("keystore/mangetsu.jks")
-            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "mangetsu"
-            keyAlias = System.getenv("KEY_ALIAS") ?: "mangetsu"
-            keyPassword = System.getenv("KEY_PASSWORD") ?: "mangetsu"
+            if (releaseSigningReady) {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
         }
     }
 

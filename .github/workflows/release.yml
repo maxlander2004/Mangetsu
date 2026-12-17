@@ -51,11 +51,26 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/*.versions.toml') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      # A release must never publish APKs from a commit that claims another version.
+            # A release must never publish APKs from a commit that claims another version.
       - name: Check the tag matches the app version
         run: bash scripts/release-tag-check.sh "$TAG" app/build.gradle.kts
 
-      - name: Assemble release splits
+      - name: Decode signing keystore
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "SIGNING_KEY secret is missing" >&2
+            exit 1
+          fi
+          echo "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/mangetsu-release.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/mangetsu-release.jks" >> "$GITHUB_ENV"
+
+      - name: Assemble signed release splits
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleStandardRelease --no-daemon
 
       - name: Name the APKs for the release
