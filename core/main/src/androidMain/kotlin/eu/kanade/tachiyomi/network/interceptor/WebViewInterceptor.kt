@@ -48,8 +48,11 @@ abstract class WebViewInterceptor(
 
     abstract fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response
 
+    /** Lets a subclass adjust the request before it is sent, for example to reuse a cleared User-Agent. */
+    protected open fun prepareRequest(request: Request): Request = request
+
     override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
+        val request = prepareRequest(chain.request())
         val response = chain.proceed(request)
         if (!shouldIntercept(response)) {
             return response
@@ -83,8 +86,13 @@ abstract class WebViewInterceptor(
     fun createWebView(request: Request): WebView {
         return WebView(context).apply {
             setDefaultSettings()
-            // Avoid sending empty User-Agent, Chromium WebView will reset to default if empty
-            settings.userAgentString = request.header("User-Agent") ?: defaultUserAgentProvider()
+            // Cloudflare binds cf_clearance to the browser User-Agent. Use the real WebView
+            // User-Agent instead of a spoofed app User-Agent that can cause a verification loop.
+            settings.userAgentString = runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: request.header("User-Agent")
+                ?: defaultUserAgentProvider()
         }
     }
 }

@@ -933,7 +933,12 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
     }
 
     private fun setExtensionsBadge() {
-        val updates = preferences.extensionUpdatesCount().get()
+        // Derive the badge from the live installed extensions, not from a stored count.
+        // A restored backup can carry a stale count (e.g. 9 from Tachiyomi), and in this
+        // fork there is no remote repo, so an old count must never keep the badge alive.
+        val updates = runCatching {
+            extensionManager.installedExtensionsFlow.value.count { it.hasUpdate }
+        }.getOrDefault(0)
         if (updates > 0) {
             val badge = nav.getOrCreateBadge(R.id.nav_browse)
             badge.number = updates
@@ -945,7 +950,10 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
     override fun onResume() {
         super.onResume()
         checkForAppUpdates()
-        runCatching { preferences.extensionUpdatesCount().set(extensionManager.installedExtensionsFlow.value.count { it.hasUpdate }) }
+        val liveUpdateCount = runCatching {
+            extensionManager.installedExtensionsFlow.value.count { it.hasUpdate }
+        }.getOrDefault(0)
+        runCatching { preferences.extensionUpdatesCount().set(liveUpdateCount) }
         setExtensionsBadge()
         showDLQueueTutorial()
         reEnableBackPressedCallBack()

@@ -52,6 +52,7 @@ import eu.kanade.tachiyomi.data.coil.MangaKeyer
 import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
+import eu.kanade.tachiyomi.network.AppVisibility
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.bundle.ParserBundleLoader
 import eu.kanade.tachiyomi.source.bundle.ParserBundleUpdateWorker
@@ -123,7 +124,16 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         // Load a downloaded parser bundle, if one is verified and newer.
         runCatching { ParserBundleLoader.loadOnStartup(this) }
         runCatching { ParserBundleUpdateWorker.schedule(this) }
-        runCatching { uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().refreshInstalledExtensions() }
+        runCatching {
+            val extensionManager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
+            extensionManager.refreshInstalledExtensions()
+            preferences.extensionUpdatesCount().set(
+                extensionManager.installedExtensionsFlow.value.count { it.hasUpdate },
+            )
+        }.onFailure {
+            // Never let a stale stored count (from a restored backup) survive a failed load.
+            runCatching { preferences.extensionUpdatesCount().set(0) }
+        }
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 
@@ -222,6 +232,14 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
                 preference.set(BuildConfig.VERSION_CODE)
             },
         )
+    }
+
+    override fun onStart(owner: LifecycleOwner) {
+        AppVisibility.isForeground = true
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+        AppVisibility.isForeground = false
     }
 
     override fun onPause(owner: LifecycleOwner) {

@@ -19,6 +19,7 @@ import okhttp3.OkHttpClient
 class NetworkHelper(
     val context: Context,
     private val preferences: NetworkPreferences,
+    private val cloudflareUiSolver: CloudflareUiSolver? = null,
     private val block: (OkHttpClient.Builder) -> Unit,
 ) {
 
@@ -49,7 +50,7 @@ class NetworkHelper(
         block(builder)
 
         builder.addInterceptor(
-            CloudflareInterceptor(context, cookieJar, ::defaultUserAgent),
+            CloudflareInterceptor(context, cookieJar, ::defaultUserAgent, cloudflareUiSolver),
         )
 
         when (preferences.dohProvider().get()) {

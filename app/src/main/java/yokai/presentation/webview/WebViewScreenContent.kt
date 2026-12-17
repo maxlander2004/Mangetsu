@@ -6,6 +6,7 @@ import android.os.Message
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -123,13 +124,17 @@ fun WebViewScreenContent(
                 }
             }
 
-            override fun onPageFinished(view: WebView, url: String?) {
-                super.onPageFinished(view, url)
-                scope.launch {
-                    val html = view.getHtml()
-                    showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
+                            override fun onPageFinished(view: WebView, url: String?) {
+                    super.onPageFinished(view, url)
+                    scope.launch {
+                        val html = view.getHtml().lowercase()
+                        showCloudflareHelp = "window._cf_chl_opt" in html ||
+                            "ray id is" in html ||
+                            "performing security verification" in html ||
+                            "just a moment" in html ||
+                            "challenge-platform" in html
+                    }
                 }
-            }
 
             override fun doUpdateVisitedHistory(
                 view: WebView,
@@ -364,8 +369,14 @@ fun WebViewScreenContent(
                         WebView.setWebContentsDebuggingEnabled(true)
                     }
 
-                    headers["user-agent"]?.let {
-                        webView.settings.userAgentString = it
+                    val headerUserAgent = headers["user-agent"]
+                    if (!headerUserAgent.isNullOrBlank()) {
+                        val defaultUserAgent = runCatching {
+                            WebSettings.getDefaultUserAgent(webView.context)
+                        }.getOrNull()
+                        if (isCompatibleBrowserUserAgent(headerUserAgent, defaultUserAgent)) {
+                            webView.settings.userAgentString = headerUserAgent
+                        }
                     }
                 },
                 onDispose = { webView ->
@@ -395,4 +406,13 @@ fun WebViewScreenContent(
             )
         }
     }
+}
+
+/** Only reuse a header User-Agent when it matches the installed WebView's Chrome version. */
+private fun isCompatibleBrowserUserAgent(headerUserAgent: String, defaultUserAgent: String?): Boolean {
+    val headerMajor = Regex("Chrome/(\\d+)").find(headerUserAgent)?.groupValues?.getOrNull(1) ?: return false
+    val defaultMajor = defaultUserAgent?.let {
+        Regex("Chrome/(\\d+)").find(it)?.groupValues?.getOrNull(1)
+    }
+    return defaultMajor == null || headerMajor == defaultMajor
 }

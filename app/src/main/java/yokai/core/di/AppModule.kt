@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.data.track.TrackManager
 import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.SourceManager
+import eu.kanade.tachiyomi.ui.webview.AndroidCloudflareUiSolver
 import eu.kanade.tachiyomi.source.kotatsu.KotatsuPublicUrlStore
 import eu.kanade.tachiyomi.util.chapter.ChapterFilter
 import eu.kanade.tachiyomi.util.manga.MangaShortcutManager
@@ -104,6 +105,7 @@ fun appModule(app: Application) = module {
         NetworkHelper(
             app,
             get(),
+            AndroidCloudflareUiSolver(app),
         ) { builder ->
             if (BuildConfig.DEBUG) {
                 builder.addInterceptor(
