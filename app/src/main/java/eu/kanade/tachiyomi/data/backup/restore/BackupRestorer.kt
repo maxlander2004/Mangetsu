@@ -13,9 +13,6 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesBackupRestore
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaBackupRestorer
 import eu.kanade.tachiyomi.data.library.LibraryCoverSyncJob
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceBackupRestorer
-import eu.kanade.tachiyomi.util.system.rethrowIfCancellation
-import kotlinx.coroutines.CancellationException
-import yokai.data.DatabaseHandler
 import eu.kanade.tachiyomi.util.BackupUtil
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import kotlinx.coroutines.coroutineScope
@@ -25,8 +22,6 @@ import yokai.util.lang.getString
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
-
-private class RestoreItemFailed(message: String) : Exception(message)
 
 class BackupRestorer(
     val context: Context,
@@ -51,9 +46,7 @@ class BackupRestorer(
         restoreProgress = 0
         errors.clear()
 
-        BackupRestoreReport.clear()
         performRestore(uri)
-        BackupRestoreReport.save(context)
 
         val endTime = System.currentTimeMillis()
         val time = endTime - startTime
@@ -72,10 +65,7 @@ class BackupRestorer(
     private suspend fun performRestore(uri: Uri) {
         val backup = BackupUtil.decodeBackup(context, uri)
 
-        backup.unmatchedEntries.forEach {
-            errors.add(Date() to "Not imported, no matching source: $it")
-            BackupRestoreReport.skipped(it, "No matching source")
-        }
+        backup.unmatchedEntries.forEach { errors.add(Date() to "Not imported, no matching source: $it") }
 
         restoreAmount = backup.backupManga.size + 3 // +3 for categories, app prefs, source prefs
 
@@ -139,42 +129,21 @@ class BackupRestorer(
                 showRestoreProgress(restoreProgress, restoreAmount, context.getString(MR.strings.source_settings))
             }
 
-            // Restore individual manga. Each title gets its own transaction so one bad entry
-            // does not leave half a library behind and the restore keeps going.
-            val handler = Injekt.get<DatabaseHandler>()
-            backup.backupManga.forEach { backupManga ->
+            // Restore individual manga
+            backup.backupManga.forEach {
                 ensureActive()
-                var failure: String? = null
-                try {
-                    handler.await(inTransaction = true) {
-                        mangaBackupRestorer.restoreManga(
-                            backupManga,
-                            backup.backupCategories,
-                            onComplete = { manga ->
-                                showRestoreProgress(restoreProgress + 1, restoreAmount, manga.title)
-                            },
-                            onError = { manga, e ->
-                                val sourceName = sourceMapping[manga.source] ?: manga.source.toString()
-                                failure = "${manga.title} [$sourceName]: ${e.message}"
-                                throw RestoreItemFailed(failure ?: "Restore failed")
-                            },
-                        )
-                    }
-                    if (failure == null) {
-                        BackupRestoreReport.restored(backupManga.title)
-                    }
-                } catch (e: RestoreItemFailed) {
-                    val reason = failure ?: e.message ?: "Restore failed"
-                    errors.add(Date() to reason)
-                    BackupRestoreReport.failed(backupManga.title, reason)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val reason = "${backupManga.title}: ${e.message ?: e::class.simpleName}"
-                    errors.add(Date() to reason)
-                    BackupRestoreReport.failed(backupManga.title, reason)
-                }
-                restoreProgress += 1
+                mangaBackupRestorer.restoreManga(
+                    it,
+                    backup.backupCategories,
+                    onComplete = { manga ->
+                        restoreProgress += 1
+                        showRestoreProgress(restoreProgress, restoreAmount, manga.title)
+                    },
+                    onError = { manga, e ->
+                        val sourceName = sourceMapping[manga.source] ?: manga.source.toString()
+                        errors.add(Date() to "${manga.title} [$sourceName]: ${e.message}")
+                    },
+                )
             }
         }
         // TODO: optionally trigger online library + tracker update

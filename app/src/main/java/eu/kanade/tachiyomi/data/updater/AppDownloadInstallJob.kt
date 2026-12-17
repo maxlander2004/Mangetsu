@@ -42,6 +42,7 @@ import eu.kanade.tachiyomi.util.system.withIOContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -228,7 +229,7 @@ class AppDownloadInstallJob(private val context: Context, workerParams: WorkerPa
             notifier.onInstalling()
             withContext(Dispatchers.IO) {
                 data.close()
-                launchUI {
+                GlobalScope.launchUI {
                     delay(5000)
                     val hasNotification = context.notificationManager
                         .activeNotifications.any { it.id == Notifications.ID_UPDATER }

@@ -25,9 +25,6 @@ import eu.kanade.tachiyomi.source.kotatsu.KotatsuPublicUrlStore
 import eu.kanade.tachiyomi.util.chapter.ChapterFilter
 import eu.kanade.tachiyomi.util.manga.MangaShortcutManager
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import nl.adaptivity.xmlutil.XmlDeclMode
@@ -44,8 +41,6 @@ import yokai.domain.storage.StorageManager
 
 fun appModule(app: Application) = module {
     single { app }
-
-    single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
 
     single { KotatsuPublicUrlStore(app) }
 

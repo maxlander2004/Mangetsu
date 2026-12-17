@@ -35,7 +35,7 @@ import eu.kanade.tachiyomi.util.system.notification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notificationManager
 import kotlinx.coroutines.DelicateCoroutinesApi
-import eu.kanade.tachiyomi.util.system.AppScope
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.manga.models.cover
@@ -187,7 +187,7 @@ class LibraryUpdateNotifier(private val context: Context) {
     fun showResultNotification(newUpdates: Map<LibraryManga, Array<Chapter>>) {
         // create a copy of the list since it will be cleared by the time it is used
         val updates = newUpdates.toMap()
-        AppScope.scope.launch {
+        GlobalScope.launch {
             val notifications = ArrayList<Pair<Notification, Int>>()
             if (!preferences.hideNotificationContent().get()) {
                 updates.forEach {

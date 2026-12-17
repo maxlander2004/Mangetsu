@@ -283,7 +283,6 @@ dependencies {
     androidTestImplementation(libs.bundles.test.android)
     testImplementation(kotlinx.coroutines.test)
     testImplementation("org.json:json:20231013")
-    testImplementation("org.xerial:sqlite-jdbc:3.45.1.0")
 
     // For detecting memory leaks
     // REF: https://square.github.io/leakcanary/
@@ -327,59 +326,4 @@ tasks {
             copyHebrewStrings
         )
     }
-}
-
-
-// "What's new" reads the same CHANGELOG.md that the release workflow uses.
-val copyChangelogForWhatsNew by tasks.registering(Copy::class) {
-    from(rootProject.file("CHANGELOG.md"))
-    into(layout.projectDirectory.dir("src/main/assets"))
-}
-tasks.configureEach {
-    if (name.startsWith("merge") && name.endsWith("Assets")) {
-        dependsOn(copyChangelogForWhatsNew)
-    }
-}
-
-
-// Fails the build when the merged manifest has an unused dangerous permission,
-// allows cleartext traffic by default, or turns Android backup back on.
-tasks.register("manifestLint") {
-    group = "verification"
-    description = "Checks the merged debug manifest for security regressions"
-    dependsOn("processStandardDebugManifest")
-    doLast {
-        val roots = layout.buildDirectory.dir("intermediates").get().asFile
-        val candidates = roots.walkTopDown()
-            .filter { it.isFile && it.name == "AndroidManifest.xml" && it.path.contains("standardDebug") }
-            .toList()
-        val manifest = candidates.firstOrNull { it.path.contains("merged_manifest") }
-            ?: candidates.firstOrNull()
-            ?: throw GradleException("No merged standardDebug manifest found under $roots")
-        val text = manifest.readText()
-        val forbidden = listOf(
-            "android.permission.QUERY_ALL_PACKAGES",
-            "android.permission.REQUEST_DELETE_PACKAGES",
-            "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
-            "android.permission.POST_PROMOTED_NOTIFICATIONS",
-            "com.android.launcher.permission.INSTALL_SHORTCUT",
-            "moe.shizuku.manager.permission.API_V23",
-        )
-        val found = forbidden.filter { text.contains(it) }
-        if (found.isNotEmpty()) throw GradleException("Unused or unsafe permissions in manifest: $found")
-        if (!text.contains("android:allowBackup=\"false\"")) {
-            throw GradleException("Manifest must keep android:allowBackup=\"false\"")
-        }
-        if (Regex("android:usesCleartextTraffic=\"true\"").containsMatchIn(text)) {
-            throw GradleException("Manifest must not enable cleartext traffic by default")
-        }
-        if (!text.contains("android:networkSecurityConfig")) {
-            throw GradleException("Manifest must set android:networkSecurityConfig")
-        }
-        logger.lifecycle("manifestLint passed: ${manifest.name} check OK")
-    }
-}
-
-tasks.named("check") {
-    dependsOn("manifestLint")
 }

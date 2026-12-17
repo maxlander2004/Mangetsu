@@ -1,3 +1,0 @@
-CREATE INDEX IF NOT EXISTS chapters_date_fetch_index ON chapters(date_fetch);
-CREATE INDEX IF NOT EXISTS chapters_manga_date_fetch_index ON chapters(manga_id, date_fetch);
-CREATE INDEX IF NOT EXISTS mangas_favorite_index ON mangas(favorite);

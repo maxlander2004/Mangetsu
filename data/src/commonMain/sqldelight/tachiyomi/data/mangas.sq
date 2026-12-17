@@ -25,7 +25,6 @@ CREATE TABLE mangas(
 
 CREATE INDEX mangas_url_index ON mangas(url);
 CREATE INDEX library_favorite_index ON mangas(favorite) WHERE favorite = 1;
-CREATE INDEX mangas_favorite_index ON mangas(favorite);
 
 findAll:
 SELECT *

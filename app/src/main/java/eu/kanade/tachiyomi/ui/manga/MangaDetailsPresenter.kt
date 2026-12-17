@@ -86,7 +86,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.Injekt
@@ -196,27 +195,15 @@ class MangaDetailsPresenter(
      * chapters, so it must run after [syncData] created the sorter. A manga opened from
      * a shortcut, widget, notification or deep link enters here without a loaded manga.
      */
-    private val initDone = CompletableDeferred<Unit>()
-
     override fun onCreate() {
         val controller = view ?: return
 
         isLockedFromSearch = controller.shouldLockIfNeeded && SecureActivityDelegate.shouldBeLocked()
-        presenterScope.launch {
-            try {
-                val mangaWasLoaded = ::manga.isInitialized
-                if (!mangaWasLoaded) refreshMangaFromDb()
-                syncData()
-                if (!mangaWasLoaded) setCurrentExcludedScanlators(getExcludedScanlators.await(mangaId))
-                tracks = getTrack.awaitAllByMangaId(mangaId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.e(e) { "Failed to load manga details" }
-            } finally {
-                initDone.complete(Unit)
-            }
-            withUIContext { view?.updateHeader() }
+        runBlocking {
+            val mangaWasLoaded = ::manga.isInitialized
+            if (!mangaWasLoaded) refreshMangaFromDb()
+            syncData()
+            if (!mangaWasLoaded) setCurrentExcludedScanlators(getExcludedScanlators.await(mangaId))
         }
 
         presenterScope.launchUI {
@@ -240,6 +227,9 @@ class MangaDetailsPresenter(
                 .collect(::setCurrentExcludedScanlators)
         }
 
+        runBlocking {
+            tracks = getTrack.awaitAllByMangaId(mangaId)
+        }
     }
 
     /**
@@ -253,10 +243,10 @@ class MangaDetailsPresenter(
             .onEach { onUpdateManga() }
             .launchIn(presenterScope)
 
+        val fetchMangaNeeded = !manga.initialized
+        val fetchChaptersNeeded = runBlocking { getChaptersNow() }.size <= 1
+
         presenterScope.launch {
-            initDone.await()
-            val fetchMangaNeeded = !manga.initialized
-            val fetchChaptersNeeded = getChaptersNow().size <= 1
             isLoading = true
             withUIContext {
                 controller.updateHeader()

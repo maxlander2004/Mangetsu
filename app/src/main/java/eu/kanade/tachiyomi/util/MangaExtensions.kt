@@ -43,7 +43,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
-import eu.kanade.tachiyomi.util.system.AppScope
+import kotlinx.coroutines.GlobalScope
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import yokai.domain.category.interactor.GetCategories
@@ -162,7 +162,7 @@ suspend fun Manga.addOrRemoveToFavorites(
     getManga: GetManga = Injekt.get(),
     updateManga: UpdateManga = Injekt.get(),
     @OptIn(DelicateCoroutinesApi::class)
-    scope: CoroutineScope = AppScope.scope,
+    scope: CoroutineScope = GlobalScope,
 ): Snackbar? {
     if (!favorite) {
         if (checkForDupes) {
@@ -377,7 +377,8 @@ private suspend fun showAddDuplicateDialog(
     controller: Controller,
     addManga: suspend () -> Unit,
     migrateManga: (Long, Boolean) -> Unit,
-    scope: CoroutineScope = AppScope.scope,
+    @OptIn(DelicateCoroutinesApi::class)
+    scope: CoroutineScope = GlobalScope,
 ) = withUIContext {
     val source = sourceManager.getOrStub(libraryManga.source)
 

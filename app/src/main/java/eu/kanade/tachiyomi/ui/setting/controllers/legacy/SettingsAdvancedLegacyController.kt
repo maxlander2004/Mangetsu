@@ -79,7 +79,7 @@ import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import eu.kanade.tachiyomi.util.system.AppScope
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import okhttp3.Headers
@@ -437,10 +437,11 @@ class SettingsAdvancedLegacyController : SettingsLegacyController() {
         }
     }
 
+    @OptIn(DelicateCoroutinesApi::class)
     private fun cleanupDownloads(removeRead: Boolean, removeNonFavorite: Boolean) {
         if (job?.isActive == true) return
         activity?.toast(MR.strings.starting_cleanup)
-        job = AppScope.scope.launch(Dispatchers.IO, CoroutineStart.DEFAULT) {
+        job = GlobalScope.launch(Dispatchers.IO, CoroutineStart.DEFAULT) {
             val mangaList = getManga.awaitAll()
             val sourceManager: SourceManager = Injekt.get()
             val downloadProvider = DownloadProvider(activity!!)

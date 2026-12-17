@@ -1,32 +1,26 @@
 package eu.kanade.tachiyomi.util.system
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * App-level scope. App.onCreate replaces it with the scope provided by Koin so background work
- * uses one supervised scope instead of GlobalScope.
- */
-object AppScope {
-    @Volatile
-    var scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-}
-
+@OptIn(DelicateCoroutinesApi::class)
 fun launchUI(block: suspend CoroutineScope.() -> Unit): Job =
-    AppScope.scope.launch(Dispatchers.Main, CoroutineStart.DEFAULT, block)
+    GlobalScope.launch(Dispatchers.Main, CoroutineStart.DEFAULT, block)
 
+@OptIn(DelicateCoroutinesApi::class)
 fun launchIO(block: suspend CoroutineScope.() -> Unit): Job =
-    AppScope.scope.launch(Dispatchers.IO, CoroutineStart.DEFAULT, block)
+    GlobalScope.launch(Dispatchers.IO, CoroutineStart.DEFAULT, block)
 
+@OptIn(DelicateCoroutinesApi::class)
 fun launchNow(block: suspend CoroutineScope.() -> Unit): Job =
-    AppScope.scope.launch(Dispatchers.Main, CoroutineStart.UNDISPATCHED, block)
+    GlobalScope.launch(Dispatchers.Main, CoroutineStart.UNDISPATCHED, block)
 
 fun CoroutineScope.launchIO(block: suspend CoroutineScope.() -> Unit): Job =
     launch(Dispatchers.IO, block = block)
@@ -42,8 +36,3 @@ suspend fun <T> withUIContext(block: suspend CoroutineScope.() -> T) = withConte
 suspend fun <T> withIOContext(block: suspend CoroutineScope.() -> T) = withContext(Dispatchers.IO, block)
 
 suspend fun <T> withDefContext(block: suspend CoroutineScope.() -> T) = withContext(Dispatchers.Default, block)
-
-/** Rethrows cancellation so a cancelled coroutine is not reported as a download or source error. */
-fun Throwable.rethrowIfCancellation() {
-    if (this is CancellationException) throw this
-}
