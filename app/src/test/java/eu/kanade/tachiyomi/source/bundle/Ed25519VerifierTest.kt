@@ -42,6 +42,22 @@ class Ed25519VerifierTest {
     }
 
     @Test
+    fun `API 26 to 32 fallback path verifies without platform Ed25519`() {
+        val sigBase64 = Base64.getEncoder().encodeToString(signature)
+        val keyBase64 = Base64.getEncoder().encodeToString(publicKey)
+        assertTrue(ParserBundleLoader.verifySignatureWithKey(message, sigBase64, keyBase64, usePlatform = false))
+        val tampered = signature.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }
+        assertFalse(
+            ParserBundleLoader.verifySignatureWithKey(
+                message,
+                Base64.getEncoder().encodeToString(tampered),
+                keyBase64,
+                usePlatform = false,
+            ),
+        )
+    }
+
+    @Test
     fun `both paths reject a tampered signature`() {
         val tampered = signature.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }
         assertFalse(Ed25519Verifier.verify(message, tampered, publicKey))
