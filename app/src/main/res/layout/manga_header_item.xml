@@ -149,6 +149,25 @@
         app:layout_constraintTop_toBottomOf="@id/manga_status"
         tools:text="Mangadex (EN)" />
 
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/cover_source"
+        style="?textAppearanceBodySecondary"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textIsSelectable="false"
+        app:layout_constrainedWidth="true"
+        app:layout_constraintHorizontal_bias="0.0"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="@id/title"
+        app:layout_constraintTop_toBottomOf="@id/manga_source"
+        tools:text="Cover from AniList" />
+
     <androidx.constraintlayout.widget.Barrier
         android:id="@+id/bottom_line"
         android:layout_width="wrap_content"
@@ -156,7 +175,7 @@
         android:layout_margin="6dp"
         android:orientation="horizontal"
         app:barrierDirection="bottom"
-        app:constraint_referenced_ids="manga_source,cover_card" />
+        app:constraint_referenced_ids="cover_source,manga_source,cover_card" />
 
     <HorizontalScrollView
         android:id="@+id/sub_button_scroll"

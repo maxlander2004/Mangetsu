@@ -32,6 +32,9 @@ import coil3.request.placeholder
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.cover.CoverOrigins
+import eu.kanade.tachiyomi.data.cover.CoverWriteRules
+import eu.kanade.tachiyomi.ui.coverfinder.CoverPickerActivity
 import eu.kanade.tachiyomi.data.database.models.seriesType
 import eu.kanade.tachiyomi.databinding.ChapterHeaderItemBinding
 import eu.kanade.tachiyomi.databinding.MangaHeaderItemBinding
@@ -456,6 +459,22 @@ class MangaHeaderHolder(
                     scale(0.9f) {
                         append(" (${context.getString(MR.strings.source_not_installed)})")
                     }
+                }
+            }
+        }
+
+        val origin = manga.cover_origin
+        val coverLabel = when {
+            origin.isNullOrBlank() -> null
+            origin == CoverOrigins.SOURCE -> presenter.source.name
+            else -> CoverWriteRules.originLabel(origin)
+        }
+        binding.coverSource?.let { coverSource ->
+            coverSource.isVisible = coverLabel != null
+            coverSource.text = if (coverLabel != null) itemView.context.getString(MR.strings.cover_from_, coverLabel) else ""
+            coverSource.setOnClickListener {
+                manga.id?.let { id ->
+                    itemView.context.startActivity(CoverPickerActivity.newIntent(itemView.context, id))
                 }
             }
         }

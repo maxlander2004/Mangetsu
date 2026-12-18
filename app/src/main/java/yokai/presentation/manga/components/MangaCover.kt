@@ -83,7 +83,7 @@ fun MangaCover(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    maxLines = 3,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

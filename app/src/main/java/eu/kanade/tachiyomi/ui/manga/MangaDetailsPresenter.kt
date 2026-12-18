@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.download.model.DownloadQueue
 import eu.kanade.tachiyomi.data.library.CustomMangaManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
+import eu.kanade.tachiyomi.data.cover.CoverFinderJob
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.data.track.EnhancedTrackService
 import eu.kanade.tachiyomi.data.track.TrackManager
@@ -129,6 +130,7 @@ class MangaDetailsPresenter(
     private val getTrack: GetTrack by injectLazy()
     private val insertTrack: InsertTrack by injectLazy()
     private val getHistory: GetHistory by injectLazy()
+    private val coverFinder: eu.kanade.tachiyomi.data.cover.CoverFinder by injectLazy()
     private val getExcludedScanlators: GetExcludedScanlators by injectLazy()
 
     private val networkPreferences: NetworkPreferences by injectLazy()
@@ -229,6 +231,11 @@ class MangaDetailsPresenter(
 
         runBlocking {
             tracks = getTrack.awaitAllByMangaId(mangaId)
+        }
+        presenterScope.launchIO {
+            if (!manga.isLocal() && !coverFinder.hasCustomCover(manga) && !coverFinder.hasValidCover(manga)) {
+                CoverFinderJob.startSingle(downloadManager.context, mangaId)
+            }
         }
     }
 

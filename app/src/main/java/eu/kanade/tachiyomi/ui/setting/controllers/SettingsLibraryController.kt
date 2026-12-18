@@ -35,6 +35,7 @@ import kotlinx.coroutines.runBlocking
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
+import yokai.domain.base.BasePreferences
 import yokai.domain.category.interactor.GetCategories
 import yokai.domain.library.LibraryPreferences
 import yokai.domain.manga.interactor.GetLibraryManga
@@ -234,6 +235,12 @@ class SettingsLibraryController : SettingsLegacyController() {
                 titleRes = MR.strings.auto_refresh_covers
                 summaryRes = MR.strings.auto_refresh_covers_summary
                 defaultValue = true
+            }
+            switchPreference {
+                bindTo(basePreferences.downloadCoversOnMobileData())
+                titleRes = MR.strings.also_on_mobile_data
+                summaryRes = MR.strings.also_on_mobile_data_summary
+                defaultValue = false
             }
         }
 

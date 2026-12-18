@@ -76,6 +76,7 @@ import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.icon
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.MaterialMenuSheet
+import eu.kanade.tachiyomi.ui.coverfinder.CoverPickerActivity
 import eu.kanade.tachiyomi.ui.base.SmallToolbarInterface
 import eu.kanade.tachiyomi.ui.base.controller.BaseCoroutineController
 import eu.kanade.tachiyomi.ui.base.controller.DialogController
@@ -1240,6 +1241,11 @@ class MangaDetailsController :
                     presenter.manga,
                 )
                 editMangaDialog?.showDialog(router)
+            }
+            R.id.action_find_another_cover -> {
+                presenter.manga.id?.let { id ->
+                    activity?.let { startActivity(CoverPickerActivity.newIntent(it, id)) }
+                }
             }
             R.id.action_open_in_web_view -> openInWebView()
             R.id.action_refresh_tracking -> presenter.refreshTracking(true)

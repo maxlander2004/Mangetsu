@@ -5,22 +5,22 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
-import kotlin.math.abs
+import eu.kanade.tachiyomi.data.cover.CoverTileText
 
+/**
+ * Neutral tile shown only when a title has no usable cover at all.
+ * It shows the full title wrapped on up to 4 lines, never initials or one letter.
+ */
 class CoverPlaceholderDrawable(
-    private val seed: String?,
+    private val title: String?,
 ) : Drawable() {
 
-    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        isFakeBoldText = true
+    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FFBDBDBD")
     }
-
-    init {
-        val color = colorFor(seed)
-        backgroundPaint.color = color
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FF424242")
+        textAlign = Paint.Align.CENTER
     }
 
     override fun draw(canvas: Canvas) {
@@ -29,11 +29,22 @@ class CoverPlaceholderDrawable(
         val radius = minOf(bounds.width(), bounds.height()) * 0.08f
         canvas.drawRoundRect(RectF(bounds), radius, radius, backgroundPaint)
 
-        val letters = (seed?.trim()?.take(2)?.uppercase() ?: "?").ifBlank { "?" }
-        textPaint.textSize = bounds.height() * 0.35f
+        val lines = CoverTileText.lines(title, maxChars = maxOf(8, bounds.width() / 24), maxLines = 4)
+        val maxTextWidth = bounds.width() * 0.86f
+        var textSize = bounds.height() * (if (lines.size <= 2) 0.12f else 0.09f)
+        textPaint.textSize = textSize
+        while (textSize > 8f && lines.any { textPaint.measureText(it) > maxTextWidth }) {
+            textSize *= 0.9f
+            textPaint.textSize = textSize
+        }
+        val lineHeight = textPaint.fontSpacing * 1.08f
+        val totalHeight = lineHeight * lines.size
+        var y = bounds.exactCenterY() - totalHeight / 2f + lineHeight * 0.8f
         val x = bounds.exactCenterX()
-        val y = bounds.exactCenterY() - (textPaint.descent() + textPaint.ascent()) / 2f
-        canvas.drawText(letters, x, y, textPaint)
+        for (line in lines) {
+            canvas.drawText(line, x, y, textPaint)
+            y += lineHeight
+        }
     }
 
     override fun setAlpha(alpha: Int) {
@@ -48,10 +59,4 @@ class CoverPlaceholderDrawable(
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
-
-    private fun colorFor(seed: String?): Int {
-        val hash = abs((seed ?: "").hashCode())
-        val hue = (hash % 360).toFloat()
-        return android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.45f, 0.75f))
-    }
 }
