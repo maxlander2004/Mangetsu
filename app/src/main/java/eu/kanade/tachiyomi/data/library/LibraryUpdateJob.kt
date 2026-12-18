@@ -242,9 +242,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 instance = null
                 sendUpdate(null)
                 notifier.cancelProgressNotification()
-                if (tags.contains(WORK_NAME_MANUAL)) {
-                    runCatching { fillMissingCovers.await(limit = 500) }
-                }
+                // Do not auto-run the cover finder on a library refresh: it searches several
+                // external sources per title and can consume a lot of mobile data. Users can
+                // trigger cover repair manually from the library menu instead.
+                // if (tags.contains(WORK_NAME_MANUAL)) {
+                //     runCatching { fillMissingCovers.await(limit = 500) }
+                // }
                 LibraryCoverSyncJob.start(context)
             }
         }
