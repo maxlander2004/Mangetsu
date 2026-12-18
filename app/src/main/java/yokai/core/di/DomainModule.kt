@@ -69,7 +69,7 @@ fun domainModule() = module {
     factory { GetLibraryManga(get()) }
     factory { InsertManga(get()) }
     factory { UpdateManga(get()) }
-    factory { CoverFinder(get(), get(), get(), get(), get(), get(), get()) }
+    single { CoverFinder(get(), get(), get(), get(), get(), get(), get()) }
     factory { FillMissingCovers(get(), get()) }
 
     single<ExcludedScanlatorsRepository> { ExcludedScanlatorsRepositoryImpl(get()) }

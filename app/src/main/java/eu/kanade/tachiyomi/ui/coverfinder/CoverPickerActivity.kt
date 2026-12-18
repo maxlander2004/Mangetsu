@@ -70,7 +70,7 @@ class CoverPickerActivity : AppCompatActivity() {
 fun CoverPickerScreen(mangaId: Long) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val finder = remember { CoverFinder.create() }
+    val finder: CoverFinder = remember { Injekt.get() }
     val getManga: GetManga = remember { Injekt.get() }
     val updateManga: UpdateManga = remember { Injekt.get() }
     val coverCache: CoverCache = remember { Injekt.get() }

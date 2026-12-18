@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.data.cover
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 /** In-memory cache of lookup results, including "no match", kept for 30 days. */
 class CoverLookupCache(
     private val ttlMs: Long = TTL_MS,
@@ -9,6 +12,7 @@ class CoverLookupCache(
 
     private val entries = mutableMapOf<String, Entry>()
 
+    @Synchronized
     fun get(titleKey: String, source: String): CoverLookupResult? {
         val key = key(titleKey, source)
         val entry = entries[key] ?: return null
@@ -19,13 +23,16 @@ class CoverLookupCache(
         return entry.result
     }
 
+    @Synchronized
     fun put(titleKey: String, source: String, result: CoverLookupResult) {
         entries[key(titleKey, source)] = Entry(result, clock())
     }
 
+    @Synchronized
     fun isNoMatch(titleKey: String, source: String): Boolean =
         get(titleKey, source)?.let { it.url == null } == true
 
+    @Synchronized
     fun clear() = entries.clear()
 
     private fun key(titleKey: String, source: String) = "$source|$titleKey"
@@ -47,15 +54,18 @@ class CoverRequestQueue(
     private val now: () -> Long = System::currentTimeMillis,
     private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
 ) {
+    private val mutex = Mutex()
     private var lastRequestAt = 0L
     private var backoffUntil = 0L
     private var backoffMs = 0L
 
     suspend fun acquire(source: String) {
-        val waitUntil = maxOf(lastRequestAt + minIntervalMs(source), backoffUntil)
-        val wait = waitUntil - now()
-        if (wait > 0) sleep(wait)
-        lastRequestAt = now()
+        mutex.withLock {
+            val waitUntil = maxOf(lastRequestAt + minIntervalMs(source), backoffUntil)
+            val wait = waitUntil - now()
+            if (wait > 0) sleep(wait)
+            lastRequestAt = now()
+        }
     }
 
     /** Returns the delay to wait before the next request after a rate-limit answer. */

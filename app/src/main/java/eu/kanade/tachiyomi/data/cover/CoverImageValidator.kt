@@ -32,7 +32,6 @@ object CoverImageValidator {
         if (width < MIN_WIDTH || height < MIN_HEIGHT) {
             return Result(false, "image too small: ${width}x$height")
         }
-        if (width == 1 && height == 1) return Result(false, "1x1 placeholder")
         val aspect = width.toDouble() / height.toDouble()
         if (aspect < MIN_ASPECT || aspect > MAX_ASPECT) {
             return Result(false, "wrong aspect ratio: ${"%.2f".format(aspect)}")

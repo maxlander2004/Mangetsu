@@ -26,15 +26,4 @@ object CoverOrigins {
     const val SOURCE = "source"
     const val CUSTOM = "custom"
     fun otherSource(name: String) = "other_source:$name"
-    fun database(name: String) = name
-    fun label(origin: String?): String? = when {
-        origin.isNullOrBlank() -> null
-        origin == SOURCE -> "source"
-        origin.startsWith("other_source:") -> origin.removePrefix("other_source:")
-        origin == "anilist" -> "AniList"
-        origin == "mangadex" -> "MangaDex"
-        origin == "kitsu" -> "Kitsu"
-        origin == "jikan" -> "MyAnimeList"
-        else -> origin
-    }
 }

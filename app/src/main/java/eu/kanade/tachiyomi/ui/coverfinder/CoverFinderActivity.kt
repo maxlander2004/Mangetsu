@@ -29,7 +29,9 @@ import eu.kanade.tachiyomi.data.cover.CoverFinderJob
 import eu.kanade.tachiyomi.data.cover.CoverFinderReport
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.util.system.setThemeByPref
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.injectLazy
 
 class CoverFinderActivity : AppCompatActivity() {
@@ -53,8 +55,11 @@ fun CoverFinderScreen() {
     var running by remember { mutableStateOf(CoverFinderJob.isRunning(context)) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         while (true) {
-            report = CoverFinderReport.load(context)
-            running = CoverFinderJob.isRunning(context) && report?.running != false
+            val (loaded, isRunning) = withContext(Dispatchers.IO) {
+                CoverFinderReport.load(context) to CoverFinderJob.isRunning(context)
+            }
+            report = loaded
+            running = isRunning
             delay(400)
         }
     }
@@ -62,7 +67,7 @@ fun CoverFinderScreen() {
     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         item {
             Text("Find missing covers", style = MaterialTheme.typography.titleLarge)
-            if (current != null && (running || current.running)) {
+            if (current != null && running) {
                 Text("${current.done} / ${current.total}", style = MaterialTheme.typography.titleMedium)
                 if (current.total > 0) {
                     LinearProgressIndicator(
@@ -80,7 +85,7 @@ fun CoverFinderScreen() {
                 running = true
             }, enabled = !running) { Text("Start") }
         }
-        if (current != null && !running && !current.running) {
+        if (current != null && !running) {
             if (current.notFound.isEmpty()) {
                 item { Text("No titles are without a cover.", modifier = Modifier.padding(top = 12.dp)) }
             } else {

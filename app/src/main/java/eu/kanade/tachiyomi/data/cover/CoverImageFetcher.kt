@@ -38,19 +38,25 @@ class CoverImageFetcher(
 
     /** Fetches with the title's own source request (Referer, cookies, solver). */
     suspend fun fetchFromSource(source: HttpSource?, url: String): Loaded? {
-        val resolved = when (source) {
-            is KotatsuCatalogueSource -> KotatsuCatalogueSource.resolveCoverUrl(source.baseUrl, url)
-            else -> url
+        return try {
+            val resolved = when (source) {
+                is KotatsuCatalogueSource -> KotatsuCatalogueSource.resolveCoverUrl(source.baseUrl, url)
+                else -> url
+            }
+            val request = when (source) {
+                is KotatsuCatalogueSource -> source.coverRequest(resolved)
+                else -> Request.Builder().url(resolved).apply {
+                    source?.headers?.let { headers(it) }
+                    header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                }.build()
+            }
+            val client = source?.client ?: network.client
+            execute(client, request, resolved)
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Logger.d { "Cover source request failed for $url: ${e.message}" }
+            null
         }
-        val request = when (source) {
-            is KotatsuCatalogueSource -> source.coverRequest(resolved)
-            else -> Request.Builder().url(resolved).apply {
-                source?.headers?.let { headers(it) }
-                header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-            }.build()
-        }
-        val client = source?.client ?: network.client
-        return execute(client, request, resolved, save = false)
     }
 
     /** Fetches a public database cover without any source cookies or headers. */
@@ -61,14 +67,13 @@ class CoverImageFetcher(
             .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
             .header("User-Agent", network.defaultUserAgent)
             .build()
-        return execute(network.client, request, url, save = false)
+        return execute(network.client, request, url)
     }
 
     private suspend fun execute(
         client: okhttp3.OkHttpClient,
         request: Request,
         url: String,
-        save: Boolean,
     ): Loaded? = withTimeoutOrNull(TIMEOUT_MS) {
         try {
             val response = client.newCall(request).await()
@@ -86,7 +91,6 @@ class CoverImageFetcher(
                     Logger.d { "Rejected cover from $url: ${result.reason}" }
                     return@use null
                 }
-                if (save) coverCache.saveCoverBytes(url, bytes)
                 Loaded(url, bytes, bounds.outWidth, bounds.outHeight, result)
             }
         } catch (e: Throwable) {

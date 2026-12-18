@@ -8,12 +8,10 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import co.touchlab.kermit.Logger
@@ -23,15 +21,11 @@ import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.ui.coverfinder.CoverFinderActivity
 import eu.kanade.tachiyomi.util.system.workManager
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.withTimeoutOrNull
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import yokai.domain.base.BasePreferences
 import yokai.domain.manga.interactor.GetLibraryManga
 import yokai.domain.manga.interactor.GetManga
-import yokai.domain.manga.interactor.UpdateManga
-import eu.kanade.tachiyomi.data.preference.PreferencesHelper
-import yokai.domain.manga.models.MangaUpdate
 
 /** Finds covers for library titles. Used by the Library menu, title open, and retries. */
 class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -40,8 +34,6 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         val finder = Injekt.get<CoverFinder>()
         val getLibraryManga = Injekt.get<GetLibraryManga>()
         val getManga = Injekt.get<GetManga>()
-        val updateManga = Injekt.get<UpdateManga>()
-        val prefs = Injekt.get<PreferencesHelper>()
         val mode = inputData.getString(KEY_MODE) ?: MODE_ALL
         return when (mode) {
             MODE_SINGLE -> {
@@ -49,41 +41,50 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                 val manga = if (id > 0) getManga.awaitById(id) else null
                 if (manga != null) {
                     val result = runCatching { finder.find(manga) }.getOrNull()
-                    if (result?.outcome is CoverFinder.Outcome.NotFound) {
-                        runCatching { finder.scheduleRetry(id) }
+                    when (result?.outcome) {
+                        is CoverFinder.Outcome.NotFound -> runCatching { finder.scheduleRetry(id) }
+                        is CoverFinder.Outcome.Found, is CoverFinder.Outcome.Skipped -> runCatching { finder.clearRetry(id) }
+                        null -> Unit
                     }
                 }
                 Result.success()
             }
             MODE_RETRY -> {
-                setForegroundIfPossible(0, 0)
                 val retries = runCatching { finder.dueRetries() }.getOrDefault(emptyList())
-                for (retry in retries) {
-                    val manga = getManga.awaitById(retry.mangaId) ?: run {
-                        finder.clearRetry(retry.mangaId)
-                        continue
+                if (retries.isNotEmpty()) setForegroundIfPossible(0, retries.size)
+                try {
+                    for (retry in retries) {
+                        val manga = getManga.awaitById(retry.mangaId) ?: run {
+                            finder.clearRetry(retry.mangaId)
+                            continue
+                        }
+                        if (finder.hasValidCover(manga) || finder.hasCustomCover(manga)) {
+                            finder.clearRetry(retry.mangaId)
+                            continue
+                        }
+                        val result = runCatching { finder.find(manga) }.getOrNull()
+                        when (result?.outcome) {
+                            is CoverFinder.Outcome.NotFound -> {
+                                finder.scheduleRetry(retry.mangaId)
+                                Logger.i { "Cover still missing for ${manga.title}" }
+                            }
+                            is CoverFinder.Outcome.Found, is CoverFinder.Outcome.Skipped -> finder.clearRetry(retry.mangaId)
+                            null -> Unit
+                        }
                     }
-                    if (finder.hasValidCover(manga) || finder.hasCustomCover(manga)) {
-                        finder.clearRetry(retry.mangaId)
-                        continue
-                    }
-                    val result = runCatching { finder.find(manga) }.getOrNull()
-                    if (result?.outcome is CoverFinder.Outcome.NotFound) {
-                        finder.scheduleRetry(retry.mangaId)
-                        Logger.i { "Cover still missing for ${manga.title}" }
-                    }
+                } finally {
+                    cancelNotification()
                 }
                 scheduleRetry(applicationContext, TimeUnit.DAYS.toMillis(1))
                 Result.success()
             }
-            else -> findMissingCovers(finder, getLibraryManga, prefs)
+            else -> findMissingCovers(finder, getLibraryManga)
         }
     }
 
     private suspend fun findMissingCovers(
         finder: CoverFinder,
         getLibraryManga: GetLibraryManga,
-        prefs: PreferencesHelper,
     ): Result {
         val library = getLibraryManga.await()
         val total = library.size
@@ -243,7 +244,7 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                 .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
                 .setConstraints(constraints(context))
                 .build()
-            context.workManager.enqueueUniqueWork(TAG_RETRY, ExistingWorkPolicy.KEEP, request)
+            context.workManager.enqueueUniqueWork(TAG_RETRY, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
 
         fun isRunning(context: Context): Boolean =

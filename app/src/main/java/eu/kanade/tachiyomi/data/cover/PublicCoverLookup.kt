@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.data.cover
 import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -80,7 +82,14 @@ class PublicCoverLookup(
                 CoverCandidate(url, sourceLabel(source), source, stored.matchedTitle.orEmpty(), stored.score, CoverStep.DATABASE)
             })
         }
-        val fetched = runCatching { fetch() }.getOrDefault(emptyList())
+        val fetched = try {
+            fetch()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Logger.w(e) { "Cover lookup failed for $source" }
+            return emptyList()
+        }
         val best = fetched.maxByOrNull { it.score }
         if (best != null) {
             val lookup = CoverLookupResult(best.url, best.matchedTitle, best.score)
@@ -116,7 +125,7 @@ class PublicCoverLookup(
             .post(body.toRequestBody("application/json".toMediaType()))
             .header("Accept", "application/json")
             .build()
-        val root = requestJson("anilist", request) ?: return@cached emptyList()
+        val root = requestJson("anilist", request)
         val media = root.obj("data")?.obj("Media") ?: return@cached emptyList()
         val format = media.str("format")
         if (CoverMatching.formatRejected(format, query.isLongSeries)) return@cached emptyList()
@@ -141,7 +150,7 @@ class PublicCoverLookup(
             .addQueryParameter("contentRating[]", "pornographic")
             .build()
         val request = Request.Builder().url(url).header("Accept", "application/json").build()
-        val root = requestJson("mangadex", request) ?: return@cached emptyList()
+        val root = requestJson("mangadex", request)
         val data = (root["data"] as? JsonArray) ?: return@cached emptyList()
         val result = mutableListOf<CoverCandidate>()
         for (element in data) {
@@ -185,7 +194,7 @@ class PublicCoverLookup(
             .header("Accept", "application/vnd.api+json")
             .header("User-Agent", network.defaultUserAgent)
             .build()
-        val root = requestJson("kitsu", request) ?: return@cached emptyList()
+        val root = requestJson("kitsu", request)
         val data = (root["data"] as? JsonArray) ?: return@cached emptyList()
         val result = mutableListOf<CoverCandidate>()
         for (element in data) {
@@ -213,7 +222,7 @@ class PublicCoverLookup(
             .addQueryParameter("limit", "5")
             .build()
         val request = Request.Builder().url(url).header("Accept", "application/json").build()
-        val root = requestJson("jikan", request) ?: return@cached emptyList()
+        val root = requestJson("jikan", request)
         val data = (root["data"] as? JsonArray) ?: return@cached emptyList()
         val result = mutableListOf<CoverCandidate>()
         for (element in data) {
@@ -238,27 +247,26 @@ class PublicCoverLookup(
         result.sortedByDescending { it.score }
     }
 
-    private suspend fun requestJson(source: String, request: Request): JsonObject? {
+    private suspend fun requestJson(source: String, request: Request): JsonObject {
         repeat(3) { attempt ->
             queue.acquire(source)
             val response = withTimeoutOrNull(requestTimeoutMs) {
                 runCatching { client.newCall(request).await() }.getOrNull()
-            } ?: return null
+            } ?: throw IOException("Timeout for $source")
             response.use { res ->
                 if (res.code == 429) {
                     val retryAfter = res.header("Retry-After")?.toLongOrNull()?.times(1000L)
-                    val wait = queue.onRateLimited(retryAfter)
-                    delay(wait)
+                    delay(queue.onRateLimited(retryAfter))
                     return@use
                 }
-                if (!res.isSuccessful) return null
+                if (!res.isSuccessful) throw IOException("HTTP ${res.code} for $source")
                 queue.resetBackoff()
-                val text = res.body?.string() ?: return null
-                return runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                val text = res.body?.string() ?: throw IOException("Empty body for $source")
+                return json.parseToJsonElement(text).jsonObject
             }
-            if (attempt == 2) return null
+            if (attempt == 2) throw IOException("Rate limited by $source")
         }
-        return null
+        throw IOException("Rate limited by $source")
     }
 
     private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject

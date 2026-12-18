@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.data.cover
 
-import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import yokai.domain.manga.models.MangaUpdate
@@ -16,8 +15,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 import yokai.data.DatabaseHandler
 import yokai.domain.chapter.interactor.GetChapter
 import yokai.domain.manga.interactor.GetLibraryManga
@@ -55,8 +52,6 @@ class CoverFinder(
         val outcome: Outcome,
         val step: CoverStep? = null,
     )
-
-    fun originLabel(origin: String?): String = CoverWriteRules.originLabel(origin)
 
     fun hasCustomCover(manga: Manga): Boolean = coverCache.getCustomCoverFile(manga).exists()
 
@@ -136,7 +131,9 @@ class CoverFinder(
             val loadedList = coroutineScope {
                 otherCandidates.map { candidate ->
                     async {
-                        val otherSource = sourceManager.get(sourceIdForName(candidate.sourceName)) as? HttpSource
+                        val otherSource = runCatching {
+                            sourceManager.get(sourceIdForName(candidate.sourceName)) as? HttpSource
+                        }.getOrNull()
                         candidate to imageFetcher.fetchFromSource(otherSource, candidate.url)
                     }
                 }.awaitAll()
@@ -190,7 +187,11 @@ class CoverFinder(
             else -> if (candidate.origin.startsWith("other_source:")) {
                 val otherSource = otherSourceCandidates(manga, sourceManager.get(manga.source) as? HttpSource)
                     .firstOrNull { it.url == candidate.url }
-                    ?.let { sourceManager.get(sourceIdForName(it.sourceName)) as? HttpSource }
+                    ?.let { candidateSource ->
+                        runCatching {
+                            sourceManager.get(sourceIdForName(candidateSource.sourceName)) as? HttpSource
+                        }.getOrNull()
+                    }
                 imageFetcher.fetchFromSource(otherSource, candidate.url)
             } else {
                 imageFetcher.fetchExternal(candidate.url)
@@ -319,15 +320,5 @@ class CoverFinder(
         private const val MAX_OTHER_SOURCES = 8
         private const val SEARCH_TIMEOUT_MS = 6_000L
         private const val DETAILS_TIMEOUT_MS = 10_000L
-
-        fun create(): CoverFinder = CoverFinder(
-            coverCache = Injekt.get(),
-            network = Injekt.get(),
-            sourceManager = Injekt.get(),
-            updateManga = Injekt.get(),
-            getChapter = Injekt.get(),
-            getLibraryManga = Injekt.get(),
-            handler = Injekt.get(),
-        )
     }
 }
