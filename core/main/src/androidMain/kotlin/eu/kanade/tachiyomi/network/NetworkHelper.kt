@@ -54,7 +54,9 @@ class NetworkHelper(
             CloudflareInterceptor(context, cookieJar, ::defaultUserAgent, cloudflareUiSolver, cloudflareEnabledSourceChecker),
         )
 
-        if (preferences.preferIpv4().get() && preferences.dohProvider().get() == -1) {
+        // Always prefer IPv4 when it is available: many sources fail on IPv6-only routes,
+        // so try IPv4 addresses first and fall back to IPv6 if no IPv4 exists.
+        if (preferences.dohProvider().get() == -1) {
             builder.dns(Ipv4FirstDns())
         }
 
