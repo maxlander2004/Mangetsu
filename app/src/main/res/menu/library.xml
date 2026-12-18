@@ -20,11 +20,6 @@
         app:showAsAction="ifRoom" />
 
     <item
-        android:id="@+id/action_find_covers"
-        android:title="@string/find_missing_covers"
-        app:showAsAction="never" />
-
-    <item
         android:id="@+id/action_more"
         android:icon="@drawable/ic_more_vert_24dp"
         android:title="@string/more"

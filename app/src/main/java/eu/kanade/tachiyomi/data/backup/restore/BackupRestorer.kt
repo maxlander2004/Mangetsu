@@ -11,6 +11,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesBackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaBackupRestorer
+import eu.kanade.tachiyomi.data.cover.CoverFinderJob
 import eu.kanade.tachiyomi.data.library.LibraryCoverSyncJob
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceBackupRestorer
 import eu.kanade.tachiyomi.util.BackupUtil
@@ -57,6 +58,8 @@ class BackupRestorer(
         notifier.showRestoreComplete(time, errors.size, logFile.parent, logFile.name, hasLog)
         // Rebuild library covers in the background after a restore.
         LibraryCoverSyncJob.start(context)
+        // Auto-search covers for titles that have none, without a manual button.
+        CoverFinderJob.startAll(context)
         // Full scan of every restored title (chapters + covers), so nothing needs opening.
         eu.kanade.tachiyomi.data.library.LibraryHydrateJob.start(context)
         // Recompute the extension update badge from the actually installed extensions

@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.ui.setting.controllers
 
 import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.data.database.models.Category
+import eu.kanade.tachiyomi.data.cover.CoverFinderJob
+import eu.kanade.tachiyomi.data.library.LibraryCoverSyncJob
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.preference.DEVICE_BATTERY_NOT_LOW
 import eu.kanade.tachiyomi.data.preference.DEVICE_CHARGING
@@ -241,6 +243,16 @@ class SettingsLibraryController : SettingsLegacyController() {
                 titleRes = MR.strings.also_on_mobile_data
                 summaryRes = MR.strings.also_on_mobile_data_summary
                 defaultValue = false
+                onChange { newValue ->
+                    if (newValue == true) {
+                        val ctx = context
+                        launchIO {
+                            LibraryCoverSyncJob.start(ctx)
+                            CoverFinderJob.startAll(ctx)
+                        }
+                    }
+                    true
+                }
             }
         }
 
