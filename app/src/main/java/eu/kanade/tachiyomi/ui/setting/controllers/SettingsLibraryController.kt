@@ -194,7 +194,7 @@ class SettingsLibraryController : SettingsLegacyController() {
 
             multiSelectListPreferenceMat(activity) {
                 bindTo(preferences.libraryUpdateMangaRestriction())
-                titleRes = MR.strings.pref_library_update_manga_restriction
+                title = "Skip titles during automatic updates"
                 entriesRes = arrayOf(
                     MR.strings.pref_update_only_completely_read,
                     MR.strings.pref_update_only_started,
