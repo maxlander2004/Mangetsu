@@ -177,7 +177,7 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         val hydratePrefs = getSharedPreferences("mangetsu_hydrate", Context.MODE_PRIVATE)
         if (!hydratePrefs.getBoolean("done_v1", false)) {
             eu.kanade.tachiyomi.data.library.LibraryHydrateJob.start(this)
-            hydratePrefs.edit().putBoolean("done_v1", true).apply()
+            // Flag is set by LibraryUpdateJob once the scan actually completes.
         }
         preferences.nightMode().changes()
             .onEach { AppCompatDelegate.setDefaultNightMode(it) }

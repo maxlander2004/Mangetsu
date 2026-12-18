@@ -242,13 +242,18 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 instance = null
                 sendUpdate(null)
                 notifier.cancelProgressNotification()
+                // Mark the one-time hydrate scan as done once any update completes.
+                runCatching {
+                    context.getSharedPreferences("mangetsu_hydrate", Context.MODE_PRIVATE)
+                        .edit().putBoolean("done_v1", true).apply()
+                }
                 // Do not auto-run the cover finder on a library refresh: it searches several
                 // external sources per title and can consume a lot of mobile data. Users can
                 // trigger cover repair manually from the library menu instead.
                 // if (tags.contains(WORK_NAME_MANUAL)) {
                 //     runCatching { fillMissingCovers.await(limit = 500) }
                 // }
-                LibraryCoverSyncJob.start(context)
+                // Cover sync is now manual (see LibraryController "Find missing covers").
             }
         }
     }
@@ -638,6 +643,16 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             ensureActive()
             sourceVisitedCounts[manga.manga.source] = (sourceVisitedCounts[manga.manga.source] ?: 0) + 1
             notifier.showProgressNotification(manga.manga, progress, mangaToUpdate.size, source.name)
+            // Repair titles that have no public URL: search the source by title and relink.
+            if (manga.manga.url.isNullOrBlank()) {
+                val normalizedTitle = normalizeTitle(manga.manga.title)
+                val results = runCatching { source.getSearchManga(1, manga.manga.title, FilterList()).mangas }.getOrNull().orEmpty()
+                val matches = results.filter { normalizeTitle(it.title) == normalizedTitle }
+                if (matches.size == 1) {
+                    manga.manga.url = matches.first().url
+                    updateManga.await(manga.manga.toMangaUpdate())
+                }
+            }
             var fetchedChapters: List<SChapter> = emptyList()
             var lastError: Throwable? = null
             repeat(2) { attempt ->
