@@ -325,22 +325,27 @@ class CoverCache(val context: Context) {
     }
 
 
-    /** Saves already validated image bytes under the normal cover cache key for [url]. */
+    /** Saves already validated image bytes under the normal cover cache key for [url].
+     *  Resizes large covers to a max width of 600 px and re-encodes as JPEG to keep
+     *  stored covers small (kilobytes) and cheap to serve offline. */
     fun saveCoverBytes(url: String, bytes: ByteArray): File? {
         val file = getCoverFile(url, false) ?: return null
-        // Validate bytes before writing so a bad payload never becomes a stored cover.
+        file.parentFile?.mkdirs()
+        // Decode + resize to keep covers small.
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
-        if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidStoredCover(bytes, bounds.outWidth, bounds.outHeight)) {
+        val resized = resizeCoverBytes(bytes, bounds.outWidth, bounds.outHeight)
+        val toWrite = resized ?: bytes
+        val rb = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { android.graphics.BitmapFactory.decodeByteArray(toWrite, 0, toWrite.size, rb) }
+        if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidStoredCover(toWrite, rb.outWidth, rb.outHeight)) {
             co.touchlab.kermit.Logger.w { "CoverCache.saveCoverBytes rejected invalid bytes url=$url" }
             return null
         }
-        file.parentFile?.mkdirs()
         val tempFile = File(file.parentFile, file.name + ".tmp")
         tempFile.delete()
         return try {
-            tempFile.writeBytes(bytes)
-            // Validate the written temp file before publishing it.
+            tempFile.writeBytes(toWrite)
             if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidCover(tempFile)) {
                 tempFile.delete()
                 return null
@@ -356,14 +361,42 @@ class CoverCache(val context: Context) {
                 tempFile.copyTo(file, overwrite = true)
                 tempFile.delete()
             }
-            // Never leave a partial temp file behind.
             tempFile.delete()
             lastCoverSaveMs = System.currentTimeMillis()
-            co.touchlab.kermit.Logger.i { "CoverCache.saveCoverBytes url=$url file=${file.name} bytes=${bytes.size} exists=${file.exists()}" }
+            co.touchlab.kermit.Logger.i { "CoverCache.saveCoverBytes url=$url file=${file.name} bytes=${file.length()} exists=${file.exists()}" }
             file
         } catch (e: Exception) {
             tempFile.delete()
             co.touchlab.kermit.Logger.e(e) { "CoverCache.saveCoverBytes failed url=$url file=${file.name}" }
+            null
+        }
+    }
+
+    private fun resizeCoverBytes(bytes: ByteArray, width: Int, height: Int): ByteArray? {
+        if (width <= 0 || height <= 0) return null
+        val maxDim = 600
+        if (width <= maxDim && height <= maxDim) {
+            // Still re-encode to JPEG to shrink; if decode fails keep original.
+        }
+        return try {
+            val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val scale = if (maxOf(bitmap.width, bitmap.height) > maxDim) {
+                maxDim.toFloat() / maxOf(bitmap.width, bitmap.height)
+            } else 1f
+            val scaled = if (scale < 1f) {
+                android.graphics.Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                )
+            } else bitmap
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+            if (scaled !== bitmap) scaled.recycle()
+            bitmap.recycle()
+            out.toByteArray()
+        } catch (e: Exception) {
             null
         }
     }
@@ -395,37 +428,9 @@ class CoverCache(val context: Context) {
             if (!response.isSuccessful) return@withIOContext false
             val contentType = response.body?.contentType()
             if (contentType?.type != "image") return@withIOContext false
-            val file = getCoverFile(url, false) ?: return@withIOContext false
-            file.parentFile?.mkdirs()
-            val tempFile = File(file.parentFile, file.name + ".tmp")
-            tempFile.delete()
-            response.body!!.source().use { input ->
-                tempFile.sink().buffer().use { output ->
-                    output.writeAll(input)
-                }
-            }
-            // verify decode + full validation
-            val bytes = tempFile.readBytes()
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidStoredCover(bytes, bounds.outWidth, bounds.outHeight)) {
-                tempFile.delete()
-                return@withIOContext false
-            }
-            // Keep the old cover until the new one is saved.
-            try {
-                java.nio.file.Files.move(
-                    tempFile.toPath(),
-                    file.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                )
-            } catch (e: Exception) {
-                // Fall back to a non-atomic replace if the file system does not support atomic moves.
-                tempFile.copyTo(file, overwrite = true)
-                tempFile.delete()
-            }
-            return@withIOContext true
+            val bytes = response.body!!.bytes()
+            val saved = saveCoverBytes(url, bytes)
+            return@withIOContext saved != null
         } finally {
             response.close()
         }

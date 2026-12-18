@@ -172,8 +172,13 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
 
         // One-time migration: remove broken stored covers, then rebuild.
         eu.kanade.tachiyomi.data.cover.BrokenCoverMigrationJob.start(this)
-        // Rebuild missing library covers in the background.
-        LibraryCoverSyncJob.start(this)
+        // One-time full scan of library titles (chapters + covers) after migration,
+        // so restored/migrated titles do not stay "not scanned".
+        val hydratePrefs = getSharedPreferences("mangetsu_hydrate", Context.MODE_PRIVATE)
+        if (!hydratePrefs.getBoolean("done_v1", false)) {
+            eu.kanade.tachiyomi.data.library.LibraryHydrateJob.start(this)
+            hydratePrefs.edit().putBoolean("done_v1", true).apply()
+        }
         preferences.nightMode().changes()
             .onEach { AppCompatDelegate.setDefaultNightMode(it) }
             .launchIn(scope)
