@@ -62,6 +62,10 @@ class CoverCache(val context: Context) {
 
     private var lastClean = 0L
 
+    @Volatile
+    var lastCoverSaveMs: Long = 0L
+        private set
+
     /**
      * The interval after which this cache should be invalidated. 1 hour shouldn't cause major
      * issues, as the cache is only used for UI feedback.
@@ -77,9 +81,19 @@ class CoverCache(val context: Context) {
     }
 
     suspend fun deleteOldCovers() {
+        // Never run within 10 minutes of a cover save: freshly saved files must survive.
+        if (System.currentTimeMillis() - lastCoverSaveMs < 10 * 60 * 1000L) {
+            co.touchlab.kermit.Logger.i { "CoverCache.deleteOldCovers skipped: recent cover save" }
+            return
+        }
         var deletedSize = 0L
         val favorites = runCatching { getManga.awaitFavorites() }.getOrNull() ?: return
         if (favorites.isEmpty()) return
+        // If any favourite has a blank URL, do not delete: those titles are not "not in list".
+        if (favorites.any { it.thumbnail_url.isNullOrBlank() }) {
+            co.touchlab.kermit.Logger.i { "CoverCache.deleteOldCovers skipped: blank urls present" }
+            return
+        }
         val urls = favorites.mapNotNull {
             it.thumbnail_url?.let { url ->
                 it.updateCoverLastModified()
@@ -88,14 +102,17 @@ class CoverCache(val context: Context) {
             null
         }
         if (urls.isEmpty()) return
+        val deletedNames = mutableListOf<String>()
         val files = cacheDir.listFiles()?.iterator() ?: return
         while (files.hasNext()) {
             val file = files.next()
             if (file.isFile && file.name !in urls) {
                 deletedSize += file.length()
+                if (deletedNames.size < 5) deletedNames.add(file.name)
                 file.delete()
             }
         }
+        co.touchlab.kermit.Logger.i { "CoverCache.deleteOldCovers deleted=${deletedNames.size}+ (first5=$deletedNames)" }
         withUIContext {
             context.toast(
                 context.getString(
@@ -326,9 +343,12 @@ class CoverCache(val context: Context) {
                 tempFile.copyTo(file, overwrite = true)
                 tempFile.delete()
             }
+            lastCoverSaveMs = System.currentTimeMillis()
+            co.touchlab.kermit.Logger.i { "CoverCache.saveCoverBytes url=$url file=${file.name} bytes=${bytes.size} exists=${file.exists()}" }
             file
         } catch (e: Exception) {
             tempFile.delete()
+            co.touchlab.kermit.Logger.e(e) { "CoverCache.saveCoverBytes failed url=$url file=${file.name}" }
             null
         }
     }

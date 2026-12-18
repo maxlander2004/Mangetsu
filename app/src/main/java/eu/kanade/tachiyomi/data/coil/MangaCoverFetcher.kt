@@ -111,11 +111,19 @@ class MangaCoverFetcher(
     private suspend fun httpLoader(): FetchResult {
         val coverFile = coverFileLazy.value
         if (coverFile?.exists() == true && options.diskCachePolicy.readEnabled) {
-            if (!isInLibrary) {
-                coverFile.setLastModified(Date().time)
+            // If the cached file is corrupt, delete it so it is re-fetched instead of shown blank.
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            val decoded = runCatching { android.graphics.BitmapFactory.decodeFile(coverFile.absolutePath, bounds) }.getOrNull()
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                Logger.e { "MangaCoverFetcher: corrupt cover file ${coverFile.name}, deleting" }
+                coverFile.delete()
+            } else {
+                if (!isInLibrary) {
+                    coverFile.setLastModified(Date().time)
+                }
+                setRatioAndColorsInScope(mangaId, url, isInLibrary, UniFile.fromFile(coverFile))
+                return fileLoader(coverFile)
             }
-            setRatioAndColorsInScope(mangaId, url, isInLibrary, UniFile.fromFile(coverFile))
-            return fileLoader(coverFile)
         }
 
         var snapshot = readFromDiskCache()

@@ -100,7 +100,7 @@ class CoverImageFetcher(
         }
     }
 
-    fun save(loaded: Loaded): File? = coverCache.saveCoverBytes(loaded.url, loaded.bytes)
+    fun save(loaded: Loaded, keyUrl: String = loaded.url): File? = coverCache.saveCoverBytes(keyUrl, loaded.bytes)
 
     companion object {
         private const val TIMEOUT_MS = 15_000L

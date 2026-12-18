@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.cover
 
+import co.touchlab.kermit.Logger
+
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import yokai.domain.manga.models.MangaUpdate
@@ -213,7 +215,14 @@ class CoverFinder(
             return false
         }
         if (userChosen && hasCustomCover(manga)) coverCache.deleteCustomCover(manga)
-        val saved = imageFetcher.save(loaded) ?: return false
+        co.touchlab.kermit.Logger.i { "CoverFinder.applyCandidate loaded.url=${loaded.url} candidate.url=${candidate.url} identical=${loaded.url == candidate.url}" }
+        // Save under the key that will be read (candidate.url == future thumbnail_url).
+        // If the fetched URL differs, also save under the fetched key as a safety net.
+        val saved = imageFetcher.save(loaded, candidate.url) ?: return false
+        if (loaded.url != candidate.url) {
+            runCatching { imageFetcher.save(loaded, loaded.url) }
+            co.touchlab.kermit.Logger.w { "CoverFinder.applyCandidate URL mismatch: saved under both ${candidate.url} and ${loaded.url}" }
+        }
         if (!saved.exists()) return false
         manga.thumbnail_url = candidate.url
         manga.cover_origin = candidate.origin
