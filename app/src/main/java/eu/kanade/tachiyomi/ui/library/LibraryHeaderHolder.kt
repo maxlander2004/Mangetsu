@@ -59,6 +59,9 @@ class LibraryHeaderHolder(val view: View, val adapter: LibraryCategoryAdapter) :
             locked = false
         }
         binding.updateButton.setOnClickListener { addCategoryToUpdate() }
+        binding.updateButton.setOnLongClickListener {
+            adapter.libraryListener?.updateCategoryWithOptions(flexibleAdapterPosition) == true
+        }
         binding.categoryTitle.setOnLongClickListener { manageCategory() }
         binding.categoryTitle.setOnClickListener {
             if (category?.isHidden == false && adapter.mode == SelectableAdapter.Mode.MULTI) {

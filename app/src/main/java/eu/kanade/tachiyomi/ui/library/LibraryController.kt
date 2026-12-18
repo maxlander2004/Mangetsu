@@ -1858,6 +1858,30 @@ open class LibraryController(
         return true
     }
 
+    override fun updateCategoryWithOptions(position: Int): Boolean {
+        val category = (adapter.getItem(position) as? LibraryHeaderItem)?.category ?: return false
+        val context = view?.context ?: return false
+        context.materialAlertDialog()
+            .setTitle("Refresh ${category.name}")
+            .setItems(arrayOf("Update everything", "Only titles that are caught up")) { _, which ->
+                val onlyCaughtUp = which == 1
+                val mangaToUse = if (category.isDynamic) {
+                    presenter.getMangaInCategories(category.id)
+                } else {
+                    null
+                }
+                LibraryUpdateJob.startNow(
+                    context,
+                    category,
+                    mangaToUse = mangaToUse,
+                    onlyCaughtUp = onlyCaughtUp,
+                )
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        return true
+    }
+
     override fun toggleCategoryVisibility(position: Int) {
         if (!presenter.showAllCategories) {
             showCategories(true)

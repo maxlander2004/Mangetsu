@@ -325,6 +325,7 @@ class LibraryCategoryAdapter(val controller: LibraryController?) :
         fun onItemReleased(position: Int)
         fun canDrag(): Boolean
         fun updateCategory(position: Int): Boolean
+        fun updateCategoryWithOptions(position: Int): Boolean
         fun sortCategory(catId: Int, sortBy: Char)
         fun selectAll(position: Int)
         fun allSelected(position: Int): Boolean
