@@ -141,7 +141,7 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             Thread.sleep(5_000)
             runCatching {
                 val fill = Injekt.get<yokai.domain.manga.interactor.FillMissingCovers>()
-                kotlinx.coroutines.runBlocking { fill.await() }
+                kotlinx.coroutines.runBlocking { fill.await(limit = 50) }
             }
         }.start()
 

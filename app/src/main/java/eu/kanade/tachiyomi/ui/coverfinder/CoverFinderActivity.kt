@@ -1,0 +1,108 @@
+package eu.kanade.tachiyomi.ui.coverfinder
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.data.cover.CoverFinderJob
+import eu.kanade.tachiyomi.data.cover.CoverFinderReport
+import eu.kanade.tachiyomi.data.preference.PreferencesHelper
+import eu.kanade.tachiyomi.util.system.setThemeByPref
+import kotlinx.coroutines.delay
+import uy.kohesive.injekt.injectLazy
+
+class CoverFinderActivity : AppCompatActivity() {
+    private val preferences: PreferencesHelper by injectLazy()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setThemeByPref(preferences)
+        setContent { CoverFinderScreen() }
+    }
+
+    companion object {
+        fun newIntent(context: Context) = Intent(context, CoverFinderActivity::class.java)
+    }
+}
+
+@Composable
+fun CoverFinderScreen() {
+    val context = LocalContext.current
+    var report by remember { mutableStateOf(CoverFinderReport.load(context)) }
+    var running by remember { mutableStateOf(CoverFinderJob.isRunning(context)) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            report = CoverFinderReport.load(context)
+            running = CoverFinderJob.isRunning(context) && report?.running != false
+            delay(400)
+        }
+    }
+    val current = report
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        item {
+            Text("Find missing covers", style = MaterialTheme.typography.titleLarge)
+            if (current != null && (running || current.running)) {
+                Text("${current.done} / ${current.total}", style = MaterialTheme.typography.titleMedium)
+                if (current.total > 0) {
+                    LinearProgressIndicator(
+                        progress = { current.done.toFloat() / current.total.toFloat() },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    )
+                }
+            } else if (current != null) {
+                Text(current.summary(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+            } else {
+                Text("No cover search has run yet.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+            }
+            Button(onClick = {
+                CoverFinderJob.startAll(context)
+                running = true
+            }, enabled = !running) { Text("Start") }
+        }
+        if (current != null && !running && !current.running) {
+            if (current.notFound.isEmpty()) {
+                item { Text("No titles are without a cover.", modifier = Modifier.padding(top = 12.dp)) }
+            } else {
+                item {
+                    Text(
+                        "Still without a cover (${current.notFound.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                    )
+                }
+                items(current.notFound) { item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(item.title, modifier = Modifier.weight(1f))
+                        Button(onClick = {
+                            context.startActivity(CoverPickerActivity.newIntent(context, item.mangaId))
+                        }) { Text("Pick cover") }
+                    }
+                }
+            }
+        }
+    }
+}

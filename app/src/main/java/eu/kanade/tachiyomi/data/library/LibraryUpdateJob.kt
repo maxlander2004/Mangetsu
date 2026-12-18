@@ -21,6 +21,8 @@ import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import eu.kanade.tachiyomi.data.cache.CoverCache
+import eu.kanade.tachiyomi.data.cover.CoverFinder
+import eu.kanade.tachiyomi.data.cover.CoverOrigins
 import eu.kanade.tachiyomi.data.database.models.Category
 import eu.kanade.tachiyomi.data.database.models.Chapter
 import eu.kanade.tachiyomi.data.database.models.LibraryManga
@@ -113,6 +115,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val getTrack: GetTrack = Injekt.get()
     private val insertTrack: InsertTrack by injectLazy()
     private val fillMissingCovers: yokai.domain.manga.interactor.FillMissingCovers by injectLazy()
+    private val coverFinder: CoverFinder by injectLazy()
 
     private val coverFixedCount = AtomicInteger(0)
 
@@ -323,6 +326,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                             manga.manga.prepareCoverUpdate(coverCache, networkManga, false)
                             val thumbnailUrl = manga.manga.thumbnail_url
                             manga.manga.copyFrom(networkManga)
+                            if (!networkManga.thumbnail_url.isNullOrBlank() && !coverFinder.hasCustomCover(manga.manga)) {
+                                manga.manga.cover_origin = CoverOrigins.SOURCE
+                            }
                             manga.manga.initialized = true
                             val request: ImageRequest =
                                 if (thumbnailUrl != manga.manga.thumbnail_url) {
@@ -718,37 +724,27 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     }
 
     /**
-     * If the cover file is missing, or the thumbnail URL is empty/relative/broken,
-     * re-fetch details, save the new URL and download the cover.
+     * Repairs a missing or invalid cover. Also tries the title's own source again
+     * when the current cover was borrowed, so a working source replaces it.
      */
     private suspend fun repairCoverIfNeeded(manga: LibraryManga, source: CatalogueSource): Boolean {
-        val currentUrl = manga.manga.thumbnail_url
-        val coverFile = currentUrl?.let { coverCache.getCoverFile(it, false) }
-        val fileExists = coverFile?.exists() == true
-        if (!LibraryUpdateRules.needsCoverRepair(currentUrl, fileExists)) return false
-
-        val details = runCatching {
-            source.getMangaUpdate(
-                manga = manga.manga.copy(),
-                chapters = emptyList(),
-                fetchDetails = true,
-                fetchChapters = false,
-            ).manga
-        }.getOrNull()
-        val newUrl = details?.thumbnail_url
-        if (!newUrl.isNullOrBlank()) {
-            manga.manga.thumbnail_url = newUrl
-            runCatching { updateManga.await(manga.manga.toMangaUpdate()) }
+        if (manga.manga.isLocal()) return false
+        if (coverFinder.hasCustomCover(manga.manga)) return false
+        val origin = manga.manga.cover_origin
+        val borrowed = !origin.isNullOrBlank() && origin != CoverOrigins.SOURCE && origin != CoverOrigins.CUSTOM
+        if (!borrowed && coverFinder.hasValidCover(manga.manga)) return false
+        val result = runCatching { coverFinder.find(manga.manga) }.getOrNull() ?: return false
+        return when (val outcome = result.outcome) {
+            is CoverFinder.Outcome.Found -> {
+                Logger.i { "Cover repaired for ${manga.manga.title} (${outcome.candidate.origin})" }
+                true
+            }
+            is CoverFinder.Outcome.NotFound -> {
+                manga.manga.id?.let { runCatching { coverFinder.scheduleRetry(it) } }
+                false
+            }
+            is CoverFinder.Outcome.Skipped -> false
         }
-
-        val url = manga.manga.thumbnail_url
-        if (url.isNullOrBlank()) return false
-        val ok = runCatching { coverCache.downloadAndStore(manga.manga, source as? HttpSource) }
-            .getOrDefault(false)
-        if (ok) {
-            Logger.i { "Cover repaired for ${manga.manga.title}" }
-        }
-        return ok
     }
 
     private suspend fun handleDeadManga(
