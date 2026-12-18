@@ -1,7 +1,10 @@
 package eu.kanade.tachiyomi.ui.updateerrors
 
-import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Column
@@ -19,12 +22,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
+import eu.kanade.tachiyomi.data.library.LibraryUpdateReport
 import eu.kanade.tachiyomi.data.library.UpdateErrorStore
+import eu.kanade.tachiyomi.data.preference.PreferencesHelper
+import eu.kanade.tachiyomi.source.SourceManager
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.main.SearchActivity
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.setThemeByPref
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
-import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 
 class UpdateErrorsActivity : AppCompatActivity() {
     private val preferences: PreferencesHelper by injectLazy()
@@ -38,9 +46,72 @@ class UpdateErrorsActivity : AppCompatActivity() {
     }
 }
 
+private fun copyToClipboard(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText("Library update report", text))
+    Toast.makeText(context, "Report copied", Toast.LENGTH_SHORT).show()
+}
+
 @Composable
 fun UpdateErrorsScreen() {
     val context = LocalContext.current
+    val run = LibraryUpdateReport.loadRun(context)
+    if (run != null) {
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            item {
+                Text(run.summary(), style = MaterialTheme.typography.titleMedium)
+                if (run.cancelled) {
+                    Text("Cancelled before the end.", style = MaterialTheme.typography.bodySmall)
+                }
+                Row(modifier = Modifier.padding(vertical = 8.dp)) {
+                    Button(onClick = { copyToClipboard(context, run.reportText()) }) { Text("Copy report") }
+                    Button(onClick = { LibraryUpdateJob.startNow(context) }) { Text("Retry all") }
+                }
+            }
+            if (run.sourceGroups.isEmpty()) {
+                item { Text("No failures.", style = MaterialTheme.typography.bodyMedium) }
+            }
+            items(run.sourceGroups) { group ->
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    if (group.collapsed) {
+                        Text(
+                            "${group.sourceName}: ${group.failed} of ${group.total} failed, ${group.message}",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    } else {
+                        Text(
+                            "${group.sourceName}: ${group.failed} of ${group.total} failed",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        run.failures.filter { it.sourceId == group.sourceId }.forEach { failure ->
+                            Text("• ${failure.title}: ${failure.message}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Row {
+                        Button(onClick = {
+                            LibraryUpdateJob.startNow(context, sourceId = group.sourceId)
+                        }) { Text("Retry") }
+                        Button(onClick = {
+                            val base = runCatching {
+                                (Injekt.get<SourceManager>().get(group.sourceId) as? HttpSource)?.baseUrl
+                            }.getOrNull()
+                            val first = run.failures.firstOrNull { it.sourceId == group.sourceId }
+                            val url = base ?: first?.publicUrl ?: first?.mangaUrl
+                            if (!url.isNullOrBlank()) {
+                                val absolute = if (url.startsWith("http")) url else "https://$url"
+                                context.startActivity(
+                                    WebViewActivity.newIntent(context, absolute, group.sourceId, group.sourceName),
+                                )
+                            }
+                        }) { Text("Open in WebView") }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // Fallback: old error store when no saved run exists.
     val removed = UpdateErrorStore.entries.filter { it.cause == UpdateErrorStore.Cause.REMOVED }
     val source = UpdateErrorStore.entries.filter { it.cause == UpdateErrorStore.Cause.SOURCE }
     val network = UpdateErrorStore.entries.filter { it.cause == UpdateErrorStore.Cause.NETWORK }

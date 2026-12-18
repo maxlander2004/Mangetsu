@@ -37,6 +37,12 @@ object SourceHealthStore {
         return false
     }
 
+    fun attentionMessage(context: Context, sourceId: Long): String? {
+        if (!isUnhealthy(context, sourceId)) return null
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("attention_$sourceId", null)
+    }
+
     fun isUnhealthy(context: Context, sourceId: Long): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val markedAt = prefs.getLong(sourceId.toString(), 0L)
@@ -53,13 +59,15 @@ object SourceHealthStore {
         return true
     }
 
-    fun setUnhealthy(context: Context, sourceId: Long, unhealthy: Boolean) {
+    fun setUnhealthy(context: Context, sourceId: Long, unhealthy: Boolean, message: String? = null) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val editor = prefs.edit()
         if (unhealthy) {
             editor.putLong(sourceId.toString(), System.currentTimeMillis())
+            editor.putString("attention_$sourceId", message ?: "Some titles failed to refresh")
         } else {
             editor.remove(sourceId.toString())
+            editor.remove("attention_$sourceId")
         }
         // Remove stale entries stored as a plain set by older builds.
         val legacy = prefs.getStringSet(KEY, emptySet())

@@ -44,7 +44,7 @@ class SourceHolder(view: View, val adapter: SourceAdapter) :
         val showLanguage = source.includeLangInName(adapter.enabledLanguages)
         val sourceName = if (showLanguage && (underPinnedSection || underLastUsedSection)) source.toString() else source.name
         binding.title.text = if (SourceHealthStore.isUnhealthy(itemView.context, source.id)) {
-            "$sourceName (not working right now)"
+            "$sourceName (Needs attention)"
         } else {
             sourceName
         }

@@ -1,16 +1,77 @@
 package eu.kanade.tachiyomi.data.library
 
+import android.content.Context
+import androidx.core.content.edit
 import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * In-memory report of the last library update, used by the debug action
- * "Last library update report" in Settings > Advanced.
+ * Data store for the last library update: per-title entries, the summary of the
+ * last run and the failures grouped by source. The last run is persisted so the
+ * result screen can be opened from the notification later.
  */
 object LibraryUpdateReport {
 
     data class Entry(val title: String, val result: String)
 
+    data class Failure(
+        val title: String,
+        val sourceId: Long,
+        val sourceName: String,
+        val mangaUrl: String?,
+        val publicUrl: String?,
+        val message: String,
+    )
+
+    data class SourceGroup(
+        val sourceId: Long,
+        val sourceName: String,
+        val failed: Int,
+        val total: Int,
+        val message: String,
+        val collapsed: Boolean,
+    )
+
+    data class Run(
+        val checked: Int,
+        val newChapters: Int,
+        val noChange: Int,
+        val coverFixed: Int,
+        val failed: Int,
+        val failures: List<Failure>,
+        val sourceGroups: List<SourceGroup>,
+        val timestamp: Long,
+        val cancelled: Boolean = false,
+    ) {
+        fun summary(): String =
+            "Checked $checked, new chapters in $newChapters, no change $noChange, " +
+                "cover fixed $coverFixed, failed $failed"
+
+        fun reportText(): String = buildString {
+            appendLine(summary())
+            if (cancelled) appendLine("(cancelled)")
+            sourceGroups.forEach { group ->
+                appendLine()
+                if (group.collapsed) {
+                    appendLine("${group.sourceName}: ${group.failed} of ${group.total} failed, ${group.message}")
+                } else {
+                    appendLine("${group.sourceName}: ${group.failed} of ${group.total} failed")
+                    failures.filter { it.sourceId == group.sourceId }.forEach { failure ->
+                        appendLine("  - ${failure.title}: ${failure.message}")
+                    }
+                }
+            }
+        }
+    }
+
+    private const val PREFS = "library_update_report"
+    private const val KEY_RUN = "last_run"
+
     private val entries = ConcurrentHashMap<String, String>()
+
+    @Volatile
+    private var lastRun: Run? = null
 
     fun record(title: String, result: String) {
         entries[title] = result
@@ -23,7 +84,120 @@ object LibraryUpdateReport {
     fun entries(): List<Entry> = entries.map { Entry(it.key, it.value) }.sortedBy { it.title }
 
     fun text(): String {
-        if (entries.isEmpty()) return "No library update has run yet."
+        if (entries.isEmpty()) return lastRun?.summary() ?: "No library update has run yet."
         return entries().joinToString("\n") { "${it.title}: ${it.result}" }
+    }
+
+    fun currentRun(): Run? = lastRun
+
+    fun saveRun(context: Context, run: Run) {
+        lastRun = run
+        runCatching {
+            val json = JSONObject()
+            json.put("checked", run.checked)
+            json.put("newChapters", run.newChapters)
+            json.put("noChange", run.noChange)
+            json.put("coverFixed", run.coverFixed)
+            json.put("failed", run.failed)
+            json.put("timestamp", run.timestamp)
+            json.put("cancelled", run.cancelled)
+            val failures = JSONArray()
+            run.failures.forEach { f ->
+                failures.put(
+                    JSONObject()
+                        .put("title", f.title)
+                        .put("sourceId", f.sourceId)
+                        .put("sourceName", f.sourceName)
+                        .put("mangaUrl", f.mangaUrl)
+                        .put("publicUrl", f.publicUrl)
+                        .put("message", f.message),
+                )
+            }
+            json.put("failures", failures)
+            val groups = JSONArray()
+            run.sourceGroups.forEach { g ->
+                groups.put(
+                    JSONObject()
+                        .put("sourceId", g.sourceId)
+                        .put("sourceName", g.sourceName)
+                        .put("failed", g.failed)
+                        .put("total", g.total)
+                        .put("message", g.message)
+                        .put("collapsed", g.collapsed),
+                )
+            }
+            json.put("sourceGroups", groups)
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+                putString(KEY_RUN, json.toString())
+            }
+        }
+    }
+
+    fun loadRun(context: Context): Run? {
+        lastRun?.let { return it }
+        val text = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_RUN, null) ?: return null
+        return runCatching {
+            val json = JSONObject(text)
+            val failures = mutableListOf<Failure>()
+            val failuresJson = json.optJSONArray("failures") ?: JSONArray()
+            for (i in 0 until failuresJson.length()) {
+                val f = failuresJson.getJSONObject(i)
+                failures.add(
+                    Failure(
+                        title = f.optString("title"),
+                        sourceId = f.optLong("sourceId"),
+                        sourceName = f.optString("sourceName"),
+                        mangaUrl = f.optString("mangaUrl").takeIf { it.isNotBlank() && it != "null" },
+                        publicUrl = f.optString("publicUrl").takeIf { it.isNotBlank() && it != "null" },
+                        message = f.optString("message"),
+                    ),
+                )
+            }
+            val groups = mutableListOf<SourceGroup>()
+            val groupsJson = json.optJSONArray("sourceGroups") ?: JSONArray()
+            for (i in 0 until groupsJson.length()) {
+                val g = groupsJson.getJSONObject(i)
+                groups.add(
+                    SourceGroup(
+                        sourceId = g.optLong("sourceId"),
+                        sourceName = g.optString("sourceName"),
+                        failed = g.optInt("failed"),
+                        total = g.optInt("total"),
+                        message = g.optString("message"),
+                        collapsed = g.optBoolean("collapsed"),
+                    ),
+                )
+            }
+            Run(
+                checked = json.optInt("checked"),
+                newChapters = json.optInt("newChapters"),
+                noChange = json.optInt("noChange"),
+                coverFixed = json.optInt("coverFixed"),
+                failed = json.optInt("failed"),
+                failures = failures,
+                sourceGroups = groups,
+                timestamp = json.optLong("timestamp"),
+                cancelled = json.optBoolean("cancelled"),
+            ).also { lastRun = it }
+        }.getOrNull()
+    }
+
+    /** Turns a failure message into a short, readable cause for the result screen. */
+    fun shortCause(message: String?): String {
+        val msg = message.orEmpty()
+        val code = Regex("\\b(4\\d\\d|5\\d\\d)\\b").find(msg)?.value
+        return when {
+            msg.contains("Cloudflare", ignoreCase = true) || msg.contains("cf-mitigated", ignoreCase = true) ->
+                if (code != null) "Cloudflare, HTTP $code" else "Cloudflare"
+            code != null -> "HTTP $code"
+            msg.contains("timeout", ignoreCase = true) -> "timeout"
+            msg.contains("Unable to resolve host", ignoreCase = true) ||
+                msg.contains("UnknownHost", ignoreCase = true) -> "no connection to the site"
+            msg.contains("no book", ignoreCase = true) || msg.contains("404", ignoreCase = true) ||
+                msg.contains("not on source", ignoreCase = true) -> "not on source anymore"
+            msg.isBlank() -> "error"
+            else -> msg.take(80)
+        }
     }
 }

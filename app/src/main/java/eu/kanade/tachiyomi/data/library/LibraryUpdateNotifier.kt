@@ -85,12 +85,19 @@ class LibraryUpdateNotifier(private val context: Context) {
      * @param current the current progress.
      * @param total the total progress.
      */
-    fun showProgressNotification(manga: Manga, current: Int, total: Int) {
+    fun showProgressNotification(manga: Manga, current: Int, total: Int, sourceName: String? = null) {
+        val content = if (preferences.hideNotificationContent().get()) {
+            null
+        } else if (!sourceName.isNullOrBlank()) {
+            "$sourceName: ${manga.title}"
+        } else {
+            manga.title
+        }
         context.notificationManager.notify(
             Notifications.ID_LIBRARY_PROGRESS,
             progressNotificationBuilder
                 .setContentTitle("${context.getString(MR.strings.updating_library)} (${current + 1}/$total)")
-                .setContentText(if (preferences.hideNotificationContent().get()) null else manga.title)
+                .setContentText(content)
                 .setProgress(total, current, false)
                 .setShortCriticalText("${current + 1}/$total")
                 .build(),
@@ -175,6 +182,30 @@ class LibraryUpdateNotifier(private val context: Context) {
                 )
             }
                 .build(),
+        )
+    }
+
+    /**
+     * Shows the summary notification for a manual library refresh. Tapping it opens the
+     * result screen with the summary and the failures grouped by source.
+     */
+    fun showUpdateSummaryNotification(run: LibraryUpdateReport.Run) {
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, UpdateErrorsActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        context.notificationManager.notify(
+            Notifications.ID_LIBRARY_ERROR,
+            context.notificationBuilder(Notifications.CHANNEL_LIBRARY_ERROR) {
+                setContentTitle("Library refresh finished")
+                setContentText(run.summary())
+                setStyle(NotificationCompat.BigTextStyle().bigText(run.reportText().take(1500)))
+                setContentIntent(pendingIntent)
+                setSmallIcon(R.drawable.ic_mangetsu_notification)
+                setAutoCancel(true)
+            }.build(),
         )
     }
 
