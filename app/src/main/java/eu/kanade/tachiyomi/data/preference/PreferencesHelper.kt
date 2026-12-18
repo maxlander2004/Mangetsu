@@ -243,6 +243,9 @@ class PreferencesHelper(val context: Context, val preferenceStore: PreferenceSto
 
     fun filterContentType() = preferenceStore.getInt("pref_filter_content_type_key", 0)
 
+    /** 0 = all, 1 = not scanned, 2 = scan failed, 3 = fully read. */
+    fun filterScanState() = preferenceStore.getInt("pref_filter_scan_state_key", 0)
+
     fun showEmptyCategoriesWhileFiltering() = preferenceStore.getBoolean(Keys.showEmptyCategoriesFiltering, false)
 
     fun librarySortingMode() = preferenceStore.getInt("library_sorting_mode", 0)

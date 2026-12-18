@@ -81,7 +81,7 @@ fun CoverFinderScreen() {
                 Text("No cover search has run yet.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
             }
             Button(onClick = {
-                CoverFinderJob.startAll(context)
+                CoverFinderJob.startAll(context, force = true)
                 running = true
             }, enabled = !running) { Text("Start") }
         }

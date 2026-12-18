@@ -45,9 +45,11 @@ class LibraryCoverSyncJob(
                     stats[name] = block(stats[name] ?: CoverSyncReport.SourceStats())
                 }
 
+                val startedAt = System.currentTimeMillis()
                 var okCount = 0
                 var failedCount = 0
                 var skippedCount = 0
+                var invalidCount = 0
                 val limit = inputData.getInt(KEY_LIMIT, DEFAULT_LIMIT)
                 val missing = favorites.filter { manga ->
                     val url = manga.thumbnail_url
@@ -61,7 +63,7 @@ class LibraryCoverSyncJob(
                     if (file == null || !file.exists() || !eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidCover(file)) {
                         if (file?.exists() == true) {
                             // Heal in place: drop the corrupt file so it is re-downloaded.
-                            file.delete()
+                            if (file.delete()) invalidCount++
                         }
                         return@filter true
                     }
@@ -94,6 +96,8 @@ class LibraryCoverSyncJob(
                         skipped = skippedCount,
                         sources = stats,
                         timestamp = System.currentTimeMillis(),
+                        invalid = invalidCount,
+                        durationMs = System.currentTimeMillis() - startedAt,
                     ),
                 )
                 Logger.i { "Cover sync done: ${missing.size} attempted, $failedCount failed" }

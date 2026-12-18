@@ -70,6 +70,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
             finish()
             return
         }
+        co.touchlab.kermit.Logger.i { "Cloudflare solve start host=$host manualOnly=$manualOnly" }
 
         binding = ActivityCloudflareSolveBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -155,6 +156,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
     }
 
     private fun enterManualMode(blocked: Boolean) {
+        co.touchlab.kermit.Logger.w { "Cloudflare solve manual fallback host=$host blocked=$blocked" }
         autoMode = false
         blockedDetected = blocked
         handler.removeCallbacks(autoTimeoutRunnable)
@@ -168,6 +170,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private fun succeed() {
         if (completed) return
         completed = true
+        co.touchlab.kermit.Logger.i { "Cloudflare solve success host=$host" }
         handler.removeCallbacksAndMessages(null)
         CloudflareVerification.recordSolved(host, webViewUserAgent)
         runCatching { CookieManager.getInstance().flush() }

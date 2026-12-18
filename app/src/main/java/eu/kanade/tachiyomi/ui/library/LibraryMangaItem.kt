@@ -31,6 +31,13 @@ class LibraryMangaItem(
     var unreadType = 2
     var sourceLanguage: String? = null
 
+    val scanFailed: Boolean by lazy {
+        eu.kanade.tachiyomi.data.library.LibraryScanStateStore.isFailed(context, manga.manga.id)
+    }
+
+    val tileState: LibraryTileState
+        get() = LibraryTileStateRules.state(manga.lastFetch, manga.unread, scanFailed)
+
     override fun getLayoutRes(): Int {
         return if (libraryLayout == LAYOUT_LIST) {
             R.layout.manga_list_item

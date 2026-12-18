@@ -209,16 +209,29 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
 
         private val DATABASE_ORIGINS = setOf("anilist", "mangadex", "kitsu", "jikan")
 
+        private const val MIN_AUTO_INTERVAL_MS = 30 * 60 * 1000L
+        private const val PREFS = "cover_finder_throttle"
+        private const val KEY_LAST_START = "last_start"
+
         private fun constraints(context: Context): Constraints {
             val onMobile = runCatching {
                 Injekt.get<BasePreferences>().downloadCoversOnMobileData().get()
             }.getOrDefault(false)
             return Constraints.Builder()
                 .setRequiredNetworkType(if (onMobile) NetworkType.CONNECTED else NetworkType.UNMETERED)
+                .setRequiresBatteryNotLow(true)
                 .build()
         }
 
-        fun startAll(context: Context) {
+        /** Auto starts are skipped if the last full run was less than 30 minutes ago. */
+        fun startAll(context: Context, force: Boolean = false) {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            if (!force && now - prefs.getLong(KEY_LAST_START, 0L) < MIN_AUTO_INTERVAL_MS) {
+                Logger.i { "Cover finder skipped: recent run" }
+                return
+            }
+            prefs.edit().putLong(KEY_LAST_START, now).apply()
             val request = OneTimeWorkRequestBuilder<CoverFinderJob>()
                 .addTag(TAG_ALL)
                 .setInputData(workDataOf(KEY_MODE to MODE_ALL))

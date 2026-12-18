@@ -180,7 +180,8 @@ class LibraryPresenter(
             filterCompleted == 0 &&
             filterTracked == 0 &&
             filterMangaType == 0 &&
-            filterContentType == 0
+            filterContentType == 0 &&
+            preferences.filterScanState().get() == 0
         )
     }
 
@@ -377,7 +378,8 @@ class LibraryPresenter(
                 filterPrefs.filterCompleted == 0 &&
                 filterPrefs.filterTracked == 0 &&
                 filterPrefs.filterMangaType == 0 &&
-                filterPrefs.filterContentType == 0
+                filterPrefs.filterContentType == 0 &&
+                filterPrefs.filterScanState == 0
             )
         hasActiveFilters = !filtersOff
         val realCount = mutableMapOf<Int, Int>()
@@ -445,6 +447,16 @@ class LibraryPresenter(
         filterPrefs: ItemPreferences,
         filterTrackers: String,
     ): Boolean {
+        if (filterPrefs.filterScanState > 0) {
+            val desired = when (filterPrefs.filterScanState) {
+                1 -> LibraryTileState.UNSCANNED
+                2 -> LibraryTileState.FAILED
+                3 -> LibraryTileState.SCANNED_EMPTY
+                else -> null
+            }
+            if (desired != null && item.tileState != desired) return false
+        }
+
         (view as? FilteredLibraryController)?.let {
             return matchesCustomFilters(item, it, filterTrackers)
         }
@@ -818,6 +830,7 @@ class LibraryPresenter(
 
         preferences.collapsedCategories().changes(),
         preferences.collapsedDynamicCategories().changes(),
+        preferences.filterScanState().changes(),
     ) {
        ItemPreferences(
            filterDownloaded = it[0] as Int,
@@ -833,6 +846,7 @@ class LibraryPresenter(
            sortAscending = it[10] as Boolean,
            collapsedCategories = it[11] as Set<String>,
            collapsedDynamicCategories = it[12] as Set<String>,
+           filterScanState = it[13] as Int,
        )
     }
 
@@ -1721,6 +1735,7 @@ class LibraryPresenter(
 
         val collapsedCategories: Set<String>,
         val collapsedDynamicCategories: Set<String>,
+        val filterScanState: Int = 0,
     )
 
     data class LibraryData(

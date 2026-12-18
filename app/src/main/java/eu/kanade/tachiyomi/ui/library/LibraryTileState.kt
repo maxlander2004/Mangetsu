@@ -34,6 +34,18 @@ object LibraryTileStateRules {
     fun isFullyRead(lastFetch: Long, unread: Int, failed: Boolean): Boolean =
         lastFetch > 0L && unread == 0 && !failed
 
+    fun iconText(state: LibraryTileState): String? = when (state) {
+        LibraryTileState.UNSCANNED -> "\u2601"
+        LibraryTileState.FAILED -> "!"
+        else -> null
+    }
+
+    fun label(state: LibraryTileState): String? = when (state) {
+        LibraryTileState.UNSCANNED -> "Not scanned"
+        LibraryTileState.FAILED -> "Scan failed"
+        else -> null
+    }
+
     fun matchesFilter(state: LibraryTileState, filter: LibraryTileFilter): Boolean = when (filter) {
         LibraryTileFilter.NOT_SCANNED -> state == LibraryTileState.UNSCANNED
         LibraryTileFilter.SCAN_FAILED -> state == LibraryTileState.FAILED

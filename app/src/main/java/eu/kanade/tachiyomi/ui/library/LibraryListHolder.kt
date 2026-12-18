@@ -63,6 +63,7 @@ class LibraryListHolder(
             binding.title.textAlignment = View.TEXT_ALIGNMENT_CENTER
             binding.card.isVisible = false
             binding.unreadDownloadBadge.badgeView.isVisible = false
+            view.findViewById<View>(eu.kanade.tachiyomi.R.id.scan_state)?.isVisible = false
             binding.padding.isVisible = false
             binding.subtitle.isVisible = false
             return
@@ -85,6 +86,7 @@ class LibraryListHolder(
         }
         binding.title.text = displayTitle.highlightText(item.filter, color)
         setUnreadBadge(binding.unreadDownloadBadge.badgeView, item)
+        setScanState(item)
 
         val authorArtist =
             if (item.manga.manga.author == item.manga.manga.artist || item.manga.manga.artist.isNullOrBlank()) {

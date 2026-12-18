@@ -44,6 +44,11 @@ class NetworkHelper(
                     maxSize = 5L * 1024 * 1024, // 5 MiB
                 )
             )
+            .dispatcher(okhttp3.Dispatcher().apply {
+                maxRequests = 24
+                // Keep at most 2 requests in flight per host to reduce rate-limit blocks.
+                maxRequestsPerHost = 2
+            })
             .addInterceptor(UncaughtExceptionInterceptor())
             .addInterceptor(UserAgentInterceptor(::defaultUserAgent))
             // KeiSource asserts IgnoreGzip/Brotli are absent on the host client.

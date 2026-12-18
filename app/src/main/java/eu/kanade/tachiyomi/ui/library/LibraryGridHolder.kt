@@ -103,6 +103,7 @@ class LibraryGridHolder(
         }
 
         setUnreadBadge(binding.unreadDownloadBadge.badgeView, item)
+        setScanState(item)
         setReadingButton(item)
         setSelected(adapter.isSelected(flexibleAdapterPosition))
 

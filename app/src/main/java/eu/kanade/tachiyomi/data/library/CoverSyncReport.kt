@@ -21,8 +21,21 @@ object CoverSyncReport {
         val skipped: Int,
         val sources: Map<String, SourceStats>,
         val timestamp: Long,
+        val invalid: Int = 0,
+        val durationMs: Long = 0L,
     ) {
-        fun summary(): String {
+        fun diagnostics(): String {
+        val lines = mutableListOf<String>()
+        lines.add("Covers: ${ok} saved, ${failed} still missing, $invalid invalid removed, $skipped already valid")
+        if (durationMs > 0) lines.add("Time: ${durationMs / 1000}s")
+        sources.forEach { (name, stats) ->
+            lines.add("  $name: saved ${stats.ok}, failed ${stats.failed}, skipped ${stats.skipped}" +
+                (stats.lastError?.let { ", last error: $it" } ?: ""))
+        }
+        return lines.joinToString("\n")
+    }
+
+    fun summary(): String {
             val detail = sources.entries.joinToString(", ") { (name, stats) ->
                 if (stats.failed > 0) {
                     "$name ${stats.failed}: ${stats.lastError ?: "failed"}"
@@ -40,6 +53,8 @@ object CoverSyncReport {
         json.put("ok", report.ok)
         json.put("failed", report.failed)
         json.put("skipped", report.skipped)
+        json.put("invalid", report.invalid)
+        json.put("durationMs", report.durationMs)
         json.put("timestamp", report.timestamp)
         val sources = JSONObject()
         report.sources.forEach { (name, stats) ->
@@ -79,6 +94,8 @@ object CoverSyncReport {
                 skipped = json.optInt("skipped"),
                 sources = sources,
                 timestamp = json.optLong("timestamp"),
+                invalid = json.optInt("invalid"),
+                durationMs = json.optLong("durationMs"),
             )
         }.getOrNull()
     }

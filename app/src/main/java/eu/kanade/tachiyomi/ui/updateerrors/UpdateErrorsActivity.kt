@@ -21,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.data.cover.CoverFinderReport
+import eu.kanade.tachiyomi.data.library.CoverSyncReport
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.LibraryUpdateReport
 import eu.kanade.tachiyomi.data.library.UpdateErrorStore
@@ -56,8 +58,23 @@ private fun copyToClipboard(context: Context, text: String) {
 fun UpdateErrorsScreen() {
     val context = LocalContext.current
     val run = LibraryUpdateReport.loadRun(context)
+    val coverSync = CoverSyncReport.load(context)
+    val coverFind = CoverFinderReport.load(context)
     if (run != null) {
         LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            if (coverSync != null || coverFind != null) {
+                item {
+                    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                        Text("Cover diagnostics", style = MaterialTheme.typography.titleMedium)
+                        coverSync?.let { report ->
+                            Text(report.diagnostics(), style = MaterialTheme.typography.bodySmall)
+                        }
+                        coverFind?.let { report ->
+                            Text("Finder: ${report.summary()}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
             item {
                 Text(run.summary(), style = MaterialTheme.typography.titleMedium)
                 if (run.cancelled) {

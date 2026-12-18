@@ -248,7 +248,7 @@ class SettingsLibraryController : SettingsLegacyController() {
                         val ctx = context
                         launchIO {
                             LibraryCoverSyncJob.start(ctx)
-                            CoverFinderJob.startAll(ctx)
+                            CoverFinderJob.startAll(ctx, force = true)
                         }
                     }
                     true

@@ -731,9 +731,11 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                     sendUpdate(manga.manga.id)
                 }
             }
+            LibraryScanStateStore.markOk(context, manga.manga.id)
             return@coroutineScope hasDownloads
         } catch (e: Exception) {
             if (e !is CancellationException) {
+                LibraryScanStateStore.markFailed(context, manga.manga.id, e.message)
                 // The cover is part of refreshing a title, even when chapters fail.
                 if (runCatching { repairCoverIfNeeded(manga, source) }.getOrDefault(false)) {
                     coverFixedCount.incrementAndGet()

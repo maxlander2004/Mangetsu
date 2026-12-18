@@ -58,6 +58,17 @@ abstract class LibraryHolder(
         )
     }
 
+    fun setScanState(item: LibraryMangaItem) {
+        val view = itemView.findViewById<android.widget.TextView>(R.id.scan_state)
+        val state = item.tileState
+        val icon = LibraryTileStateRules.iconText(state)
+        view?.isVisible = icon != null
+        if (view != null && icon != null) {
+            view.text = icon
+            view.contentDescription = LibraryTileStateRules.label(state)
+        }
+    }
+
     fun setReadingButton(item: LibraryMangaItem) {
         itemView.findViewById<View>(R.id.play_layout)?.isVisible =
             item.manga.unread > 0 && !item.hideReadingButton

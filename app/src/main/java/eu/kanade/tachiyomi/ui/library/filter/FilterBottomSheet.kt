@@ -80,6 +80,8 @@ class FilterBottomSheet @JvmOverloads constructor(context: Context, attrs: Attri
 
     private lateinit var contentType: FilterTagGroup
 
+    private lateinit var scanState: FilterTagGroup
+
     private var tracked: FilterTagGroup? = null
 
     private var trackers: FilterTagGroup? = null
@@ -106,6 +108,7 @@ class FilterBottomSheet @JvmOverloads constructor(context: Context, attrs: Attri
             tracked?.let { list.add(it) }
         }
         list.add(contentType)
+        list.add(scanState)
         list
     }
 
@@ -331,6 +334,7 @@ class FilterBottomSheet @JvmOverloads constructor(context: Context, attrs: Attri
             preferences.filterTracked().get() > 0 ||
             preferences.filterMangaType().get() > 0 ||
             preferences.filterBookmarked().get() > 0 ||
+            preferences.filterScanState().get() > 0 ||
             FILTER_TRACKER.isNotEmpty()
     }
 
@@ -357,6 +361,9 @@ class FilterBottomSheet @JvmOverloads constructor(context: Context, attrs: Attri
 
         contentType = inflate(R.layout.filter_tag_group) as FilterTagGroup
         contentType.setup(this, MR.strings.sfw, MR.strings.nsfw)
+
+        scanState = inflate(R.layout.filter_tag_group) as FilterTagGroup
+        scanState.setup(this, "Scan state: all", "Not scanned", "Scan failed", "Fully read")
 
         reSortViews()
 
@@ -449,6 +456,7 @@ class FilterBottomSheet @JvmOverloads constructor(context: Context, attrs: Attri
             }
             tracked?.setState(preferences.filterTracked())
             contentType.setState(preferences.filterContentType())
+            scanState.state = preferences.filterScanState().get()
             reorderFilters()
             reSortViews()
         }
@@ -462,7 +470,7 @@ class FilterBottomSheet @JvmOverloads constructor(context: Context, attrs: Attri
                 filterItems.add(it)
             }
         }
-        listOfNotNull(unreadProgress, unread, downloaded, completed, mangaType, bookmarked, tracked, contentType)
+        listOfNotNull(unreadProgress, unread, downloaded, completed, mangaType, bookmarked, tracked, contentType, scanState)
             .forEach {
                 if (!filterItems.contains(it)) {
                     filterItems.add(it)
@@ -546,6 +554,10 @@ class FilterBottomSheet @JvmOverloads constructor(context: Context, attrs: Attri
                 null
             }
             contentType -> preferences.filterContentType()
+            scanState -> {
+                preferences.filterScanState().set(index)
+                null
+            }
             else -> null
         }?.set(index + 1)
     }
@@ -585,6 +597,7 @@ class FilterBottomSheet @JvmOverloads constructor(context: Context, attrs: Attri
         preferences.filterBookmarked().set(0)
         preferences.filterTracked().set(0)
         preferences.filterMangaType().set(0)
+        preferences.filterScanState().set(0)
         FILTER_TRACKER = ""
 
         val transition = androidx.transition.AutoTransition()
