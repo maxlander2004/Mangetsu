@@ -141,11 +141,8 @@ class CloudflareInterceptor(
         Logger.i { "Cloudflare solved in ${elapsed}ms for $host" }
         copyClearanceCookie(host)
         val solvedUserAgent = CloudflareVerification.userAgentFor(host)
-        val retryRequest = if (solvedUserAgent != null && request.header("User-Agent") != solvedUserAgent) {
-            request.newBuilder().header("User-Agent", solvedUserAgent).build()
-        } else {
-            request
-        }
+        // Remove any manual Cookie header so the shared CookieJar supplies the fresh cf_clearance.
+        val retryRequest = eu.kanade.tachiyomi.network.CloudflareRetry.buildRetryRequest(request, solvedUserAgent)
         return chain.proceed(retryRequest)
     }
 

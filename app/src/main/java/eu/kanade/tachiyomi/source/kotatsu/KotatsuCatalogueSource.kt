@@ -381,14 +381,7 @@ class KotatsuCatalogueSource(
         if (builder["User-Agent"].isNullOrBlank()) {
             builder.set("User-Agent", network.defaultUserAgent)
         }
-        // Inject any clearance cookies held by Yokai's shared CookieJar so Cloudflare
-        // cleared sessions carry over to cover image requests.
-        runCatching {
-            val cookies = network.cookieJar.loadForRequest(resolved.toHttpUrl())
-            if (cookies.isNotEmpty()) {
-                builder.set("Cookie", cookies.joinToString("; ") { "${it.name}=${it.value}" })
-            }
-        }
+        // Cookies are added by the shared CookieJar, so a fresh cf_clearance is always sent.
         return GET(resolved, builder.build())
     }
 
@@ -402,12 +395,7 @@ class KotatsuCatalogueSource(
         if (builder["User-Agent"].isNullOrBlank()) {
             builder.set("User-Agent", network.defaultUserAgent)
         }
-        runCatching {
-            val cookies = network.cookieJar.loadForRequest(url.toHttpUrl())
-            if (cookies.isNotEmpty()) {
-                builder.set("Cookie", cookies.joinToString("; ") { "${it.name}=${it.value}" })
-            }
-        }
+        // Cookies are added by the shared CookieJar, so a fresh cf_clearance is always sent.
         return GET(url, builder.build())
     }
 
