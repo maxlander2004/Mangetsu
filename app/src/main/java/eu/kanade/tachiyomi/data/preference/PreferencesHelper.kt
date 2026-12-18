@@ -311,7 +311,7 @@ class PreferencesHelper(val context: Context, val preferenceStore: PreferenceSto
 
     fun defaultMangaOrder() = preferenceStore.getString("default_manga_order", "")
 
-    fun refreshCoversToo() = preferenceStore.getBoolean(Keys.refreshCoversToo, true)
+    fun refreshCoversToo() = preferenceStore.getBoolean(Keys.refreshCoversToo, false)
 
     // TODO: SourcePref
     fun extensionUpdatesCount() = preferenceStore.getInt("ext_updates_count", 0)

@@ -48,6 +48,7 @@ class LibraryCoverSyncJob(
                 var okCount = 0
                 var failedCount = 0
                 var skippedCount = 0
+                val limit = inputData.getInt(KEY_LIMIT, DEFAULT_LIMIT)
                 val missing = favorites.filter { manga ->
                     val url = manga.thumbnail_url
                     if (url.isNullOrBlank()) {
@@ -67,7 +68,7 @@ class LibraryCoverSyncJob(
                     skippedCount++
                     updateSource(sourceName(manga)) { it.copy(skipped = it.skipped + 1) }
                     false
-                }
+                }.take(limit)
 
                 val semaphore = Semaphore(3)
                 missing.forEach { manga ->
@@ -106,8 +107,11 @@ class LibraryCoverSyncJob(
 
     companion object {
         private const val TAG = "LibraryCoverSync"
+        private const val KEY_LIMIT = "limit"
 
-        fun start(context: Context) {
+        const val DEFAULT_LIMIT = 40
+
+        fun start(context: Context, limit: Int = DEFAULT_LIMIT) {
             val basePreferences: BasePreferences = Injekt.get()
             val onMobile = basePreferences.downloadCoversOnMobileData().get()
             val constraints = Constraints.Builder()
@@ -116,6 +120,7 @@ class LibraryCoverSyncJob(
                 .build()
             val request = OneTimeWorkRequestBuilder<LibraryCoverSyncJob>()
                 .addTag(TAG)
+                .setInputData(workDataOf(KEY_LIMIT to limit))
                 .setConstraints(constraints)
                 .build()
             context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request)

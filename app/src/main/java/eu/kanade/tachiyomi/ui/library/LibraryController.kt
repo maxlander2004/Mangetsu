@@ -67,6 +67,7 @@ import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.database.models.Category
 import eu.kanade.tachiyomi.data.database.models.LibraryManga
+import eu.kanade.tachiyomi.data.library.LibraryCoverSyncJob
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.cover.CoverFinderJob
 import eu.kanade.tachiyomi.ui.coverfinder.CoverFinderActivity
@@ -2063,6 +2064,7 @@ open class LibraryController(
             R.id.action_search -> expandActionViewFromInteraction = true
             R.id.action_find_covers -> {
                 val context = view?.context ?: activity ?: return true
+                LibraryCoverSyncJob.start(context)
                 CoverFinderJob.startAll(context)
                 startActivity(CoverFinderActivity.newIntent(context))
             }
