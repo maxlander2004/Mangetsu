@@ -44,6 +44,7 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.syncChaptersWithSource
 import eu.kanade.tachiyomi.util.chapter.syncChaptersWithTrackServiceTwoWay
@@ -111,6 +112,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val updateManga: UpdateManga = Injekt.get()
     private val getTrack: GetTrack = Injekt.get()
     private val insertTrack: InsertTrack by injectLazy()
+    private val fillMissingCovers: yokai.domain.manga.interactor.FillMissingCovers by injectLazy()
+
+    private val coverFixedCount = AtomicInteger(0)
 
     private var extraDeferredJobs = mutableListOf<Deferred<Any>>()
 
@@ -148,6 +152,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val removedMangaPrefs by lazy { context.getSharedPreferences("mangetsu_removed_manga", Context.MODE_PRIVATE) }
 
     private val sourceFailureCounts = mutableMapOf<Long, Int>()
+    private val sourceVisitedCounts = mutableMapOf<Long, Int>()
+    private val sourceFailureLogCounts = mutableMapOf<Long, Int>()
+    private val cloudflareSources = mutableSetOf<Long>()
 
     private fun removedMangaIds(): Set<String> = removedMangaPrefs.getStringSet("ids", emptySet()) ?: emptySet()
 
@@ -207,7 +214,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             } else {
                 getMangaToUpdate()
             }
-            ).sortedBy { it.manga.title }
+            ).let { list ->
+                val sourceFilter = inputData.getLong(KEY_SOURCE, -1L)
+                if (sourceFilter >= 0L) list.filter { it.manga.source == sourceFilter } else list
+            }.sortedBy { it.manga.title }
 
         return withIOContext {
             try {
@@ -226,6 +236,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 instance = null
                 sendUpdate(null)
                 notifier.cancelProgressNotification()
+                if (tags.contains(WORK_NAME_MANUAL)) {
+                    runCatching { fillMissingCovers.await(limit = 500) }
+                }
                 LibraryCoverSyncJob.start(context)
             }
         }
@@ -383,6 +396,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 runExtensionUpdatesAfter = false
             }
         }
+        val newChaptersCount = newUpdates.size
         newUpdates.clear()
         val importedCount = importedChapterListsCount.get()
         if (importedCount > 0) {
@@ -441,24 +455,74 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
         }
         UpdateErrorStore.set(updateErrorEntries)
-        if (skippedUpdates.isNotEmpty() && Notifications.isNotificationChannelEnabled(context, Notifications.CHANNEL_LIBRARY_SKIPPED)) {
-            val skippedFile = writeErrorFile(
-                skippedUpdates,
-                "skipped",
-                context.getString(MR.strings.learn_why) + " - " + LibraryUpdateNotifier.HELP_SKIPPED_URL,
-            ).getUriCompat(context)
-            notifier.showUpdateSkippedNotification(skippedUpdates.map { it.key.title }, skippedFile)
+        val isManualRun = tags.contains(WORK_NAME_MANUAL)
+
+        // Build and persist the per-run report used by the result screen.
+        val failures = failedUpdates.map { (manga, message) ->
+            LibraryUpdateReport.Failure(
+                title = manga.title,
+                sourceId = manga.source,
+                sourceName = sourceManager.get(manga.source)?.name ?: manga.source.toString(),
+                mangaUrl = manga.url,
+                publicUrl = null,
+                message = message ?: "error",
+            )
         }
-        if (failedUpdates.isNotEmpty() && Notifications.isNotificationChannelEnabled(context, Notifications.CHANNEL_LIBRARY_ERROR)) {
-            val errorFile = writeErrorFile(failedUpdates).getUriCompat(context)
-            notifier.showUpdateErrorNotification(failedUpdates.map { it.key.title }, errorFile)
+        val groups = failedUpdates.entries.groupBy { it.key.source }.map { (sourceId, list) ->
+            val total = sourceVisitedCounts[sourceId] ?: list.size
+            val failed = list.size
+            val cause = LibraryUpdateReport.shortCause(list.firstOrNull()?.value)
+            LibraryUpdateReport.SourceGroup(
+                sourceId = sourceId,
+                sourceName = sourceManager.get(sourceId)?.name ?: sourceId.toString(),
+                failed = failed,
+                total = total,
+                message = cause,
+                collapsed = total > 0 && failed * 2 > total,
+            )
+        }.sortedByDescending { it.failed }
+        val failedCount = failedUpdates.size
+        val run = LibraryUpdateReport.Run(
+            checked = mangaToUpdate.size,
+            newChapters = newChaptersCount,
+            noChange = (mangaToUpdate.size - newChaptersCount - failedCount).coerceAtLeast(0),
+            coverFixed = coverFixedCount.get(),
+            failed = failedCount,
+            failures = failures,
+            sourceGroups = groups,
+            timestamp = System.currentTimeMillis(),
+            cancelled = wasStopped || isStopped,
+        )
+        LibraryUpdateReport.saveRun(context, run)
+
+        if (isManualRun) {
+            if (Notifications.isNotificationChannelEnabled(context, Notifications.CHANNEL_LIBRARY_ERROR)) {
+                notifier.showUpdateSummaryNotification(run)
+            }
+        } else {
+            if (skippedUpdates.isNotEmpty() && Notifications.isNotificationChannelEnabled(context, Notifications.CHANNEL_LIBRARY_SKIPPED)) {
+                val skippedFile = writeErrorFile(
+                    skippedUpdates,
+                    "skipped",
+                    context.getString(MR.strings.learn_why) + " - " + LibraryUpdateNotifier.HELP_SKIPPED_URL,
+                ).getUriCompat(context)
+                notifier.showUpdateSkippedNotification(skippedUpdates.map { it.key.title }, skippedFile)
+            }
+            if (failedUpdates.isNotEmpty() && Notifications.isNotificationChannelEnabled(context, Notifications.CHANNEL_LIBRARY_ERROR)) {
+                val errorFile = writeErrorFile(failedUpdates).getUriCompat(context)
+                notifier.showUpdateErrorNotification(failedUpdates.map { it.key.title }, errorFile)
+            }
         }
         mangaShortcutManager.updateShortcuts(context)
         mangaToUpdateMap.keys.forEach { sourceId ->
+            val failed = sourceFailureCounts[sourceId] ?: 0
+            val total = sourceVisitedCounts[sourceId] ?: 0
+            val needsAttention = failed >= 3 && total > 0 && failed * 2 > total
             eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore.setUnhealthy(
                 context,
                 sourceId,
-                (sourceFailureCounts[sourceId] ?: 0) >= 3,
+                needsAttention,
+                if (needsAttention) "$failed of $total failed, ${LibraryUpdateReport.shortCause(failedUpdates.entries.firstOrNull { it.key.source == sourceId }?.value)}" else null,
             )
         }
         failedUpdates.clear()
@@ -483,8 +547,35 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         if (list.isEmpty()) return false
         var count = 0
         var hasDownloads = false
+        var retried = false
         val sourceObj = sourceManager.get(source) as? CatalogueSource ?: return false
-        while (count < list.size && (sourceFailureCounts[source] ?: 0) < 3) {
+        while (true) {
+            if (count >= list.size) {
+                // If a Cloudflare/403 check was seen, retry the failed titles of this source once.
+                if (!retried && source in cloudflareSources) {
+                    retried = true
+                    val failedHere = list.filter { it.manga in failedUpdates }
+                    if (failedHere.isNotEmpty()) {
+                        failedHere.forEach { failed ->
+                            failedUpdates.remove(failed.manga)
+                            sourceFailureCounts[source] = (sourceFailureCounts[source] ?: 0) - 1
+                            sourceVisitedCounts[source] = ((sourceVisitedCounts[source] ?: 1) - 1).coerceAtLeast(0)
+                            if (updateMangaChapters(
+                                    failed,
+                                    this.count.andIncrement,
+                                    sourceObj,
+                                    failed.manga.shouldDownloadNewChapters(preferences),
+                                )
+                            ) {
+                                hasDownloads = true
+                            }
+                            sendUpdate(failed.manga.id)
+                        }
+                        continue
+                    }
+                }
+                break
+            }
             val manga = list[count]
             if (isRemovedManga(manga.manga.id)) {
                 skippedUpdates[manga.manga] = "Not on source anymore"
@@ -496,6 +587,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             if (updateMangaChapters(manga, this.count.andIncrement, sourceObj, shouldDownload)) {
                 hasDownloads = true
             }
+            // Recompute unread counts and update the grid for this title.
+            sendUpdate(manga.manga.id)
             count++
         }
         mangaToUpdateMap[source] = emptyList()
@@ -511,7 +604,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         try {
             var hasDownloads = false
             ensureActive()
-            notifier.showProgressNotification(manga.manga, progress, mangaToUpdate.size)
+            sourceVisitedCounts[manga.manga.source] = (sourceVisitedCounts[manga.manga.source] ?: 0) + 1
+            notifier.showProgressNotification(manga.manga, progress, mangaToUpdate.size, source.name)
             var fetchedChapters: List<SChapter> = emptyList()
             var lastError: Throwable? = null
             repeat(2) { attempt ->
@@ -538,6 +632,11 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 }
             }
             if (lastError != null) throw lastError!!
+
+            // Repair missing or invalid covers even when the chapter list did not change.
+            if (runCatching { repairCoverIfNeeded(manga, source) }.getOrDefault(false)) {
+                coverFixedCount.incrementAndGet()
+            }
 
             if (fetchedChapters.isNotEmpty()) {
                 val syncResult = syncChaptersWithSource(fetchedChapters, manga.manga, source)
@@ -588,14 +687,68 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             return@coroutineScope hasDownloads
         } catch (e: Exception) {
             if (e !is CancellationException) {
+                // The cover is part of refreshing a title, even when chapters fail.
+                if (runCatching { repairCoverIfNeeded(manga, source) }.getOrDefault(false)) {
+                    coverFixedCount.incrementAndGet()
+                }
                 failedUpdates[manga.manga] = e.message
                 LibraryUpdateReport.record(manga.manga.title, "error: ${e.message}")
                 sourceFailureCounts[manga.manga.source] = (sourceFailureCounts[manga.manga.source] ?: 0) + 1
+                val msg = e.message.orEmpty()
+                if (msg.contains("403") || msg.contains("Cloudflare", ignoreCase = true) ||
+                    msg.contains("cf-mitigated", ignoreCase = true) || msg.contains("Just a moment", ignoreCase = true)
+                ) {
+                    cloudflareSources.add(manga.manga.source)
+                }
+                // Log the first 3 failures of each source in detail.
+                val logCount = sourceFailureLogCounts[manga.manga.source] ?: 0
+                if (logCount < 3) {
+                    sourceFailureLogCounts[manga.manga.source] = logCount + 1
+                    val detail = msg.take(200)
+                    Logger.e {
+                        "Library update failure source=${source.name} url=${manga.manga.url} " +
+                            "http=${LibraryUpdateReport.shortCause(msg)} body=$detail"
+                    }
+                }
                 handleDeadManga(manga, source, e)
                 Logger.e { "Failed updating: ${manga.manga.title}: $e" }
             }
             return@coroutineScope false
         }
+    }
+
+    /**
+     * If the cover file is missing, or the thumbnail URL is empty/relative/broken,
+     * re-fetch details, save the new URL and download the cover.
+     */
+    private suspend fun repairCoverIfNeeded(manga: LibraryManga, source: CatalogueSource): Boolean {
+        val currentUrl = manga.manga.thumbnail_url
+        val coverFile = currentUrl?.let { coverCache.getCoverFile(it, false) }
+        val fileExists = coverFile?.exists() == true
+        if (!LibraryUpdateRules.needsCoverRepair(currentUrl, fileExists)) return false
+
+        val details = runCatching {
+            source.getMangaUpdate(
+                manga = manga.manga.copy(),
+                chapters = emptyList(),
+                fetchDetails = true,
+                fetchChapters = false,
+            ).manga
+        }.getOrNull()
+        val newUrl = details?.thumbnail_url
+        if (!newUrl.isNullOrBlank()) {
+            manga.manga.thumbnail_url = newUrl
+            runCatching { updateManga.await(manga.manga.toMangaUpdate()) }
+        }
+
+        val url = manga.manga.thumbnail_url
+        if (url.isNullOrBlank()) return false
+        val ok = runCatching { coverCache.downloadAndStore(manga.manga, source as? HttpSource) }
+            .getOrDefault(false)
+        if (ok) {
+            Logger.i { "Cover repaired for ${manga.manga.title}" }
+        }
+        return ok
     }
 
     private suspend fun handleDeadManga(
@@ -640,40 +793,43 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
     private fun filterMangaToUpdate(mangaToAdd: List<LibraryManga>): List<LibraryManga> {
         val restrictions = preferences.libraryUpdateMangaRestriction().get()
-        return mangaToAdd.filter { manga ->
-
-            if (tags.contains(WORK_NAME_AUTO) && manga.manga.isLocal()) {
-                // This prevents data loss if files are temporarily moved when a background job runs.
-                 return@filter false
-            }
-
-            if (!tags.contains(WORK_NAME_AUTO) && manga.manga.isLocal()) {
-                return@filter true
-            }
-
-            when {
-                MANGA_NON_COMPLETED in restrictions && manga.manga.status == SManga.COMPLETED -> {
-                    skippedUpdates[manga.manga] = context.getString(MR.strings.skipped_reason_completed)
-                    LibraryUpdateReport.record(manga.manga.title, "skipped: completed")
-                }
-                MANGA_HAS_UNREAD in restrictions && manga.unread != 0 -> {
-                    skippedUpdates[manga.manga] = context.getString(MR.strings.skipped_reason_not_caught_up)
-                    LibraryUpdateReport.record(manga.manga.title, "skipped: has unread")
-                }
-                MANGA_NON_READ in restrictions && manga.totalChapters > 0 && !manga.hasRead -> {
-                    skippedUpdates[manga.manga] = context.getString(MR.strings.skipped_reason_not_started)
-                    LibraryUpdateReport.record(manga.manga.title, "skipped: not started")
-                }
-                manga.manga.update_strategy != UpdateStrategy.ALWAYS_UPDATE -> {
-                    skippedUpdates[manga.manga] = context.getString(MR.strings.skipped_reason_not_always_update)
-                    LibraryUpdateReport.record(manga.manga.title, "skipped: not always update")
-                }
-                else -> {
-                    return@filter true
-                }
-            }
-            return@filter false
+        val isAuto = tags.contains(WORK_NAME_AUTO)
+        val isManual = tags.contains(WORK_NAME_MANUAL)
+        val onlyCaughtUp = inputData.getBoolean(KEY_ONLY_CAUGHT_UP, false)
+        val candidates = mangaToAdd.mapIndexed { index, manga ->
+            LibraryUpdateCandidate(
+                index = index,
+                isLocal = manga.manga.isLocal(),
+                isCompleted = manga.manga.status == SManga.COMPLETED,
+                unread = manga.unread,
+                totalChapters = manga.totalChapters,
+                hasRead = manga.hasRead,
+                alwaysUpdate = manga.manga.update_strategy == UpdateStrategy.ALWAYS_UPDATE,
+            )
         }
+        val result = LibraryUpdateRules.filter(
+            candidates = candidates,
+            restrictions = restrictions,
+            isAuto = isAuto,
+            isManual = isManual,
+            onlyCaughtUp = onlyCaughtUp,
+        )
+        result.skipped.forEach { (candidate, reason) ->
+            val manga = mangaToAdd[candidate.index]
+            val (reasonText, reasonName) = when (reason) {
+                LibraryUpdateSkipReason.COMPLETED ->
+                    context.getString(MR.strings.skipped_reason_completed) to "completed"
+                LibraryUpdateSkipReason.HAS_UNREAD ->
+                    context.getString(MR.strings.skipped_reason_not_caught_up) to "has unread"
+                LibraryUpdateSkipReason.NOT_STARTED ->
+                    context.getString(MR.strings.skipped_reason_not_started) to "not started"
+                LibraryUpdateSkipReason.NOT_ALWAYS_UPDATE ->
+                    context.getString(MR.strings.skipped_reason_not_always_update) to "not always update"
+            }
+            skippedUpdates[manga.manga] = reasonText
+            LibraryUpdateReport.record(manga.manga.title, "skipped: $reasonName")
+        }
+        return result.toUpdate.map { mangaToAdd[it.index] }
     }
 
     private suspend fun getMangaToUpdate(): List<LibraryManga> {
@@ -830,6 +986,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         private const val KEY_TARGET = "target"
 
         private const val KEY_MANGAS = "mangas"
+        private const val KEY_ONLY_CAUGHT_UP = "only_caught_up"
+        private const val KEY_SOURCE = "source"
 
         private var instance: WeakReference<LibraryUpdateJob>? = null
 
@@ -900,6 +1058,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             category: Category? = null,
             target: Target = Target.CHAPTERS,
             mangaToUse: List<LibraryManga>? = null,
+            onlyCaughtUp: Boolean = false,
+            sourceId: Long? = null,
         ): Boolean {
             if (isRunning(context)) {
                 if (target == Target.CHAPTERS) {
@@ -917,6 +1077,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
             val builder = Data.Builder()
             builder.putString(KEY_TARGET, target.name)
+            if (onlyCaughtUp) builder.putBoolean(KEY_ONLY_CAUGHT_UP, true)
+            if (sourceId != null) builder.putLong(KEY_SOURCE, sourceId)
             category?.id?.let { id ->
                 builder.putInt(KEY_CATEGORY, id)
                 if (mangaToUse != null) {
