@@ -118,6 +118,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val coverFinder: CoverFinder by injectLazy()
 
     private val coverFixedCount = AtomicInteger(0)
+    private val notCheckedCount = AtomicInteger(0)
+    private val circuitBreaker = LibraryUpdateCircuitBreaker()
 
     private var extraDeferredJobs = mutableListOf<Deferred<Any>>()
 
@@ -143,6 +145,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val skippedUpdates = mutableMapOf<Manga, String?>()
 
     val count = AtomicInteger(0)
+    private val sourceNotCheckedCounts = mutableMapOf<Long, Int>()
 
     // Boolean to determine if user wants to automatically download new chapters.
     private val downloadNew: Boolean = preferences.downloadNewChapters().get()
@@ -491,9 +494,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         val run = LibraryUpdateReport.Run(
             checked = mangaToUpdate.size,
             newChapters = newChaptersCount,
-            noChange = (mangaToUpdate.size - newChaptersCount - failedCount).coerceAtLeast(0),
+            noChange = (mangaToUpdate.size - newChaptersCount - failedCount - notCheckedCount.get()).coerceAtLeast(0),
             coverFixed = coverFixedCount.get(),
             failed = failedCount,
+            notChecked = notCheckedCount.get(),
             failures = failures,
             sourceGroups = groups,
             timestamp = System.currentTimeMillis(),
@@ -582,6 +586,18 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 }
                 break
             }
+            // Circuit breaker: stop this source for the run once it keeps failing.
+            if (circuitBreaker.state(source).paused || circuitBreaker.state(source).stopped) {
+                for (i in count until list.size) {
+                    val m = list[i]
+                    if (isRemovedManga(m.manga.id)) continue
+                    notCheckedCount.incrementAndGet()
+                    sourceNotCheckedCounts[source] = (sourceNotCheckedCounts[source] ?: 0) + 1
+                    LibraryUpdateReport.record(m.manga.title, "not checked: source paused")
+                }
+                circuitBreaker.markStopped(source)
+                break
+            }
             val manga = list[count]
             if (isRemovedManga(manga.manga.id)) {
                 skippedUpdates[manga.manga] = "Not on source anymore"
@@ -590,8 +606,15 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 continue
             }
             val shouldDownload = manga.manga.shouldDownloadNewChapters(preferences)
+            val failedBefore = failedUpdates.size
             if (updateMangaChapters(manga, this.count.andIncrement, sourceObj, shouldDownload)) {
                 hasDownloads = true
+            }
+            if (manga.manga in failedUpdates && failedUpdates.size > failedBefore) {
+                val paused = circuitBreaker.recordFailure(source, failedUpdates[manga.manga])
+                if (paused) circuitBreaker.markStopped(source)
+            } else {
+                circuitBreaker.recordSuccess(source)
             }
             // Recompute unread counts and update the grid for this title.
             sendUpdate(manga.manga.id)
@@ -706,14 +729,28 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 ) {
                     cloudflareSources.add(manga.manga.source)
                 }
-                // Log the first 3 failures of each source in detail.
+                // Log the first 3 failures of each source in detail, including DNS resolution
+                // so IPv6-only failures can be told apart from real blocking.
                 val logCount = sourceFailureLogCounts[manga.manga.source] ?: 0
                 if (logCount < 3) {
                     sourceFailureLogCounts[manga.manga.source] = logCount + 1
                     val detail = msg.take(200)
+                    val host = runCatching { java.net.URL((source as? eu.kanade.tachiyomi.source.online.HttpSource)?.baseUrl ?: "").host }.getOrNull()
+                    val ips = host?.let { h ->
+                        runCatching { java.net.InetAddress.getAllByName(h).joinToString(",") { it.hostAddress ?: "?" } }.getOrNull()
+                    } ?: "?"
+                    val rootOk = host?.let { h ->
+                        runCatching {
+                            val conn = java.net.URL("https://$h/").openConnection() as java.net.HttpURLConnection
+                            conn.connectTimeout = 5000
+                            conn.readTimeout = 5000
+                            conn.responseCode in 200..399
+                        }.getOrDefault(false)
+                    } ?: false
                     Logger.e {
                         "Library update failure source=${source.name} url=${manga.manga.url} " +
-                            "http=${LibraryUpdateReport.shortCause(msg)} body=$detail"
+                            "class=${e::class.qualifiedName} cause=${e.cause?.let { it::class.simpleName + ": " + it.message } ?: "none"} " +
+                            "host=$host ips=$ips rootOk=$rootOk http=${LibraryUpdateReport.shortCause(msg)} body=$detail"
                     }
                 }
                 handleDeadManga(manga, source, e)

@@ -11,6 +11,8 @@ class NetworkPreferences(
 
     fun dohProvider() = preferenceStore.getInt("doh_provider", -1)
 
+    fun preferIpv4() = preferenceStore.getBoolean("prefer_ipv4", false)
+
     fun defaultUserAgent() = preferenceStore.getString("default_user_agent", DEFAULT_USER_AGENT)
 
     companion object {

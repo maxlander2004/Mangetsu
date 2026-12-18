@@ -339,6 +339,15 @@ object SettingsAdvancedScreen : ComposableSettings() {
                     true
                 },
             ))
+            add(Preference.PreferenceItem.SwitchPreference(
+                pref = networkPreferences.preferIpv4(),
+                title = "Prefer IPv4",
+                subtitle = "Sort IPv4 addresses first when resolving source hosts.",
+                onValueChanged = {
+                    context.toast(MR.strings.requires_app_restart)
+                    true
+                },
+            ))
             add(Preference.PreferenceItem.EditTextPreference(
                 pref = networkPreferences.defaultUserAgent(),
                 title = stringResource(MR.strings.user_agent_string),

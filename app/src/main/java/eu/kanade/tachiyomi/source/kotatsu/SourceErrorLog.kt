@@ -22,7 +22,8 @@ object SourceErrorLog {
     fun log(context: Context?, source: String, method: String, url: String, error: Throwable) {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         val stack = error.stackTraceToString().lineSequence().take(8).joinToString("\n")
-        val text = "$time source=$source method=$method url=$url\n${error.detailMessage()}\n$stack\n---"
+        val className = error::class.qualifiedName ?: error::class.java.name
+        val text = "$time source=$source method=$method url=$url\n${error.detailMessage()}\nclass=$className\n$stack\n---"
         while (entries.size >= MAX) {
             entries.poll()
         }

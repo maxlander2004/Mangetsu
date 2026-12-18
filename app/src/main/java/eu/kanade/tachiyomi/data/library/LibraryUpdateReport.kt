@@ -39,6 +39,7 @@ object LibraryUpdateReport {
         val noChange: Int,
         val coverFixed: Int,
         val failed: Int,
+        val notChecked: Int = 0,
         val failures: List<Failure>,
         val sourceGroups: List<SourceGroup>,
         val timestamp: Long,
@@ -46,7 +47,7 @@ object LibraryUpdateReport {
     ) {
         fun summary(): String =
             "Checked $checked, new chapters in $newChapters, no change $noChange, " +
-                "cover fixed $coverFixed, failed $failed"
+                "cover fixed $coverFixed, failed $failed, not checked $notChecked"
 
         fun reportText(): String = buildString {
             appendLine(summary())
@@ -99,6 +100,7 @@ object LibraryUpdateReport {
             json.put("noChange", run.noChange)
             json.put("coverFixed", run.coverFixed)
             json.put("failed", run.failed)
+            json.put("notChecked", run.notChecked)
             json.put("timestamp", run.timestamp)
             json.put("cancelled", run.cancelled)
             val failures = JSONArray()
@@ -175,6 +177,7 @@ object LibraryUpdateReport {
                 noChange = json.optInt("noChange"),
                 coverFixed = json.optInt("coverFixed"),
                 failed = json.optInt("failed"),
+                notChecked = json.optInt("notChecked"),
                 failures = failures,
                 sourceGroups = groups,
                 timestamp = json.optLong("timestamp"),

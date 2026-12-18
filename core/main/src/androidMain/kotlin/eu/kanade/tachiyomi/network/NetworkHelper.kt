@@ -54,6 +54,10 @@ class NetworkHelper(
             CloudflareInterceptor(context, cookieJar, ::defaultUserAgent, cloudflareUiSolver, cloudflareEnabledSourceChecker),
         )
 
+        if (preferences.preferIpv4().get() && preferences.dohProvider().get() == -1) {
+            builder.dns(Ipv4FirstDns())
+        }
+
         when (preferences.dohProvider().get()) {
             PREF_DOH_CLOUDFLARE -> builder.dohCloudflare()
             PREF_DOH_GOOGLE -> builder.dohGoogle()
