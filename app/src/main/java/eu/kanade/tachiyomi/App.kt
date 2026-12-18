@@ -170,6 +170,8 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
 
         MangaCoverMetadata.load()
 
+        // One-time migration: remove broken stored covers, then rebuild.
+        eu.kanade.tachiyomi.data.cover.BrokenCoverMigrationJob.start(this)
         // Rebuild missing library covers in the background.
         LibraryCoverSyncJob.start(this)
         preferences.nightMode().changes()

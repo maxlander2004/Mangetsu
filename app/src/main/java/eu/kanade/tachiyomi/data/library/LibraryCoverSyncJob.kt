@@ -56,14 +56,17 @@ class LibraryCoverSyncJob(
                         return@filter false
                     }
                     val file = coverCache.getCoverFile(url, false)
-                    if (file?.exists() != true) return@filter true
-                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
-                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) true else {
-                        skippedCount++
-                        updateSource(sourceName(manga)) { it.copy(skipped = it.skipped + 1) }
-                        false
+                    // Treat "exists but invalid" the same as missing.
+                    if (file == null || !file.exists() || !eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidCover(file)) {
+                        if (file?.exists() == true) {
+                            // Heal in place: drop the corrupt file so it is re-downloaded.
+                            file.delete()
+                        }
+                        return@filter true
                     }
+                    skippedCount++
+                    updateSource(sourceName(manga)) { it.copy(skipped = it.skipped + 1) }
+                    false
                 }
 
                 val semaphore = Semaphore(3)

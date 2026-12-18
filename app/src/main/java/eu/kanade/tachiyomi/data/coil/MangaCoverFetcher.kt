@@ -38,6 +38,8 @@ import okio.Source
 import okio.buffer
 import okio.sink
 import okio.source
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.manga.models.MangaCover
 
@@ -111,12 +113,28 @@ class MangaCoverFetcher(
     private suspend fun httpLoader(): FetchResult {
         val coverFile = coverFileLazy.value
         if (coverFile?.exists() == true && options.diskCachePolicy.readEnabled) {
-            // If the cached file is corrupt, delete it so it is re-fetched instead of shown blank.
+            // Validate the stored file before serving it. Older downloads may have saved an
+            // HTML/Cloudflare page, a 1x1 placeholder or a tiny image; such a file exists() but
+            // cannot be decoded, so Coil would show a blank/error tile and nothing would heal it.
+            val bytes = runCatching { coverFile.readBytes() }.getOrNull()
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            val decoded = runCatching { android.graphics.BitmapFactory.decodeFile(coverFile.absolutePath, bounds) }.getOrNull()
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                Logger.e { "MangaCoverFetcher: corrupt cover file ${coverFile.name}, deleting" }
+            if (bytes != null) runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
+            val valid = bytes != null && bytes.size >= 1024 &&
+                bounds.outWidth > 0 && bounds.outHeight > 0 &&
+                bounds.outWidth >= 150 && bounds.outHeight >= 200 &&
+                (bounds.outWidth.toDouble() / bounds.outHeight.toDouble()) in 0.4..1.0 &&
+                eu.kanade.tachiyomi.data.cover.CoverImageValidator.hasImageSignature(bytes) &&
+                !eu.kanade.tachiyomi.data.cover.CoverImageValidator.looksLikeHtml(bytes)
+            if (!valid) {
+                Logger.w { "MangaCoverFetcher: invalid stored cover ${coverFile.name}, deleting and re-fetching" }
                 coverFile.delete()
+                // Clear the stored origin so a borrowed/DB cover is not trusted again.
+                if (mangaId != null) {
+                    runCatching {
+                        val updateManga = Injekt.get<yokai.domain.manga.interactor.UpdateManga>()
+                        updateManga.await(yokai.domain.manga.models.MangaUpdate(id = mangaId!!, coverOrigin = null))
+                    }
+                }
             } else {
                 if (!isInLibrary) {
                     coverFile.setLastModified(Date().time)
@@ -304,9 +322,29 @@ class MangaCoverFetcher(
     private fun writeResponseToCoverCache(response: Response, cacheFile: File?): File? {
         if (cacheFile == null || !options.diskCachePolicy.writeEnabled) return null
         return try {
-            response.peekBody(Long.MAX_VALUE).source().use { input ->
-                writeSourceToCoverCache(input, cacheFile)
+            val bytes = response.peekBody(Long.MAX_VALUE).bytes()
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
+            if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidStoredCover(bytes, bounds.outWidth, bounds.outHeight)) {
+                Logger.w { "Rejected cover response for ${cacheFile.name}: invalid image" }
+                return null
             }
+            cacheFile.parentFile?.mkdirs()
+            val tempFile = File(cacheFile.parentFile, cacheFile.name + ".tmp")
+            tempFile.delete()
+            tempFile.writeBytes(bytes)
+            try {
+                java.nio.file.Files.move(
+                    tempFile.toPath(),
+                    cacheFile.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (e: Exception) {
+                tempFile.copyTo(cacheFile, overwrite = true)
+                tempFile.delete()
+            }
+            tempFile.delete()
             cacheFile.takeIf { it.exists() }
         } catch (e: Exception) {
             Logger.e(e) { "Failed to write response data to cover cache ${cacheFile.name}" }
@@ -316,12 +354,33 @@ class MangaCoverFetcher(
 
     private fun writeSourceToCoverCache(input: Source, cacheFile: File) {
         cacheFile.parentFile?.mkdirs()
-        cacheFile.delete()
+        val tempFile = File(cacheFile.parentFile, cacheFile.name + ".tmp")
+        tempFile.delete()
         try {
-            cacheFile.sink().buffer().use { output ->
+            tempFile.sink().buffer().use { output ->
                 output.writeAll(input)
             }
+            val bytes = tempFile.readBytes()
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
+            if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidStoredCover(bytes, bounds.outWidth, bounds.outHeight)) {
+                tempFile.delete()
+                throw java.io.IOException("invalid cover image")
+            }
+            try {
+                java.nio.file.Files.move(
+                    tempFile.toPath(),
+                    cacheFile.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (e: Exception) {
+                tempFile.copyTo(cacheFile, overwrite = true)
+                tempFile.delete()
+            }
+            tempFile.delete()
         } catch (e: Exception) {
+            tempFile.delete()
             cacheFile.delete()
             throw e
         }

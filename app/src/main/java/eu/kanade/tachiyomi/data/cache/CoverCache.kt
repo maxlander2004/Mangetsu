@@ -50,7 +50,7 @@ class CoverCache(val context: Context) {
     private val network: NetworkHelper by injectLazy()
 
     /** Cache directory used for cache management.*/
-    private val cacheDir = getCacheDir(COVERS_DIR)
+    val cacheDir = getCacheDir(COVERS_DIR)
 
     /** Cache directory used for custom cover cache management.*/
     private val customCoverCacheDir = getCacheDir(CUSTOM_COVERS_DIR)
@@ -328,10 +328,23 @@ class CoverCache(val context: Context) {
     /** Saves already validated image bytes under the normal cover cache key for [url]. */
     fun saveCoverBytes(url: String, bytes: ByteArray): File? {
         val file = getCoverFile(url, false) ?: return null
+        // Validate bytes before writing so a bad payload never becomes a stored cover.
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
+        if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidStoredCover(bytes, bounds.outWidth, bounds.outHeight)) {
+            co.touchlab.kermit.Logger.w { "CoverCache.saveCoverBytes rejected invalid bytes url=$url" }
+            return null
+        }
         file.parentFile?.mkdirs()
         val tempFile = File(file.parentFile, file.name + ".tmp")
+        tempFile.delete()
         return try {
             tempFile.writeBytes(bytes)
+            // Validate the written temp file before publishing it.
+            if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidCover(tempFile)) {
+                tempFile.delete()
+                return null
+            }
             try {
                 java.nio.file.Files.move(
                     tempFile.toPath(),
@@ -343,6 +356,8 @@ class CoverCache(val context: Context) {
                 tempFile.copyTo(file, overwrite = true)
                 tempFile.delete()
             }
+            // Never leave a partial temp file behind.
+            tempFile.delete()
             lastCoverSaveMs = System.currentTimeMillis()
             co.touchlab.kermit.Logger.i { "CoverCache.saveCoverBytes url=$url file=${file.name} bytes=${bytes.size} exists=${file.exists()}" }
             file
@@ -389,10 +404,11 @@ class CoverCache(val context: Context) {
                     output.writeAll(input)
                 }
             }
-            // verify decode
+            // verify decode + full validation
+            val bytes = tempFile.readBytes()
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidStoredCover(bytes, bounds.outWidth, bounds.outHeight)) {
                 tempFile.delete()
                 return@withIOContext false
             }

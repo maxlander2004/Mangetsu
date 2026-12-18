@@ -57,6 +57,8 @@ class BackupRestorer(
         notifier.showRestoreComplete(time, errors.size, logFile.parent, logFile.name, hasLog)
         // Rebuild library covers in the background after a restore.
         LibraryCoverSyncJob.start(context)
+        // Full scan of every restored title (chapters + covers), so nothing needs opening.
+        eu.kanade.tachiyomi.data.library.LibraryHydrateJob.start(context)
         // Recompute the extension update badge from the actually installed extensions
         // so a stale count restored from a backup does not linger.
         runCatching { Injekt.get<ExtensionManager>().refreshInstalledExtensions() }

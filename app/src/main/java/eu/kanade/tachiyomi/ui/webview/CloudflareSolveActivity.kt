@@ -228,7 +228,7 @@ class AndroidCloudflareUiSolver(private val app: Context) : CloudflareUiSolver {
     override fun resolve(url: String, host: String, timeoutMs: Long): Boolean {
         val waiter = CloudflareVerification.begin(host)
         return try {
-            val intent = CloudflareSolveActivity.newIntent(app, url, host, manualOnly = true)
+            val intent = CloudflareSolveActivity.newIntent(app, url, host, manualOnly = false)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             app.startActivity(intent)
             CloudflareVerification.await(host, waiter, UI_WAIT_MS)

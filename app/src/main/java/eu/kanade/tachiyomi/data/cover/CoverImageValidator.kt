@@ -70,4 +70,25 @@ object CoverImageValidator {
 
     fun md5Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /** Cheap validation for a stored cover file (used by self-healing). */
+    fun isValidStoredCover(bytes: ByteArray, width: Int, height: Int): Boolean {
+        if (bytes.size < 1024) return false
+        if (width <= 0 || height <= 0) return false
+        if (width < 150 || height < 200) return false
+        val aspect = width.toDouble() / height.toDouble()
+        if (aspect < 0.4 || aspect > 1.0) return false
+        if (looksLikeHtml(bytes)) return false
+        if (!hasImageSignature(bytes)) return false
+        return true
+    }
+
+    /** Validates a stored cover file on disk. */
+    fun isValidCover(file: java.io.File): Boolean {
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return false
+        if (bytes.size < 1024) return false
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
+        return isValidStoredCover(bytes, bounds.outWidth, bounds.outHeight)
+    }
 }
