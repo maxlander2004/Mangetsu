@@ -307,6 +307,32 @@ class CoverCache(val context: Context) {
         if (deleteCustom) deleteCustomCover(manga)
     }
 
+
+    /** Saves already validated image bytes under the normal cover cache key for [url]. */
+    fun saveCoverBytes(url: String, bytes: ByteArray): File? {
+        val file = getCoverFile(url, false) ?: return null
+        file.parentFile?.mkdirs()
+        val tempFile = File(file.parentFile, file.name + ".tmp")
+        return try {
+            tempFile.writeBytes(bytes)
+            try {
+                java.nio.file.Files.move(
+                    tempFile.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (e: Exception) {
+                tempFile.copyTo(file, overwrite = true)
+                tempFile.delete()
+            }
+            file
+        } catch (e: Exception) {
+            tempFile.delete()
+            null
+        }
+    }
+
     /**
      * Downloads the cover for [manga] and stores it in the library cover folder.
      * Returns true on success.

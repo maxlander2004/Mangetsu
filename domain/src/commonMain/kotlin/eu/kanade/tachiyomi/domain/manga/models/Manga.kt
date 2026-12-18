@@ -32,6 +32,12 @@ interface Manga : SManga {
     var ogGenre: String?
     var ogStatus: Int
 
+    var alt_title: String?
+
+    var cover_origin: String?
+
+    var cover_score: Double
+
     var cover_last_modified: Long
 
     @Deprecated("Use ogTitle directly instead", ReplaceWith("ogTitle"))
@@ -216,6 +222,7 @@ interface Manga : SManga {
             dateAdded = date_added,
             updateStrategy = update_strategy,
             memo = safeMemo().encodeMemo(),
+            altTitle = alt_title,
         )
     }
 

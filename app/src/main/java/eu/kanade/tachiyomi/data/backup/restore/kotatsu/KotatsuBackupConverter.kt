@@ -184,6 +184,7 @@ class KotatsuBackupConverter(
                     genre = manga.tagTitles,
                     status = statusOf(manga.state),
                     thumbnailUrl = (manga.coverUrl ?: manga.largeCoverUrl)?.takeIf { it.isNotBlank() },
+                    altTitle = manga.altTitle?.takeIf { it.isNotBlank() },
                     dateAdded = toEpochMillis(
                         rows.firstOrNull()?.createdAt?.takeIf { it > 0 }
                             ?: historyEntry?.createdAt?.takeIf { it > 0 }

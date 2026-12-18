@@ -40,6 +40,9 @@ data class MangaChapterHistory(val manga: Manga, val chapter: Chapter, val histo
             updateStrategy: Long,
             coverLastModified: Long,
             memo: String,
+            altTitle: String?,
+            coverOrigin: String?,
+            coverScore: Double,
             // chapter
             chapterId: Long?,
             chapterMangaId: Long?,
@@ -82,6 +85,9 @@ data class MangaChapterHistory(val manga: Manga, val chapter: Chapter, val histo
                 updateStrategy = updateStrategy,
                 coverLastModified = coverLastModified,
                 memo = memo,
+                altTitle = altTitle,
+                coverOrigin = coverOrigin,
+                coverScore = coverScore,
             )
 
             val chapter = try {

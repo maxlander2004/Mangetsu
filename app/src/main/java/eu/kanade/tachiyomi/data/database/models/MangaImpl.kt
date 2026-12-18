@@ -84,6 +84,12 @@ open class MangaImpl(
 
     override var cover_last_modified: Long = 0L
 
+    override var alt_title: String? = null
+
+    override var cover_origin: String? = null
+
+    override var cover_score: Double = 0.0
+
     override fun copyFrom(other: SManga) {
         val remoteTitle = try {
             if (other is Manga) other.ogTitle else other.title

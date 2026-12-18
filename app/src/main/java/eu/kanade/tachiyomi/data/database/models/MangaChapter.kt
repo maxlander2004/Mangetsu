@@ -26,6 +26,9 @@ class MangaChapter(val manga: Manga, val chapter: Chapter) {
             updateStrategy: Long,
             coverLastModified: Long,
             memo: String,
+            altTitle: String?,
+            coverOrigin: String?,
+            coverScore: Double,
             // chapter
             chapterId: Long,
             _mangaId: Long,
@@ -63,6 +66,9 @@ class MangaChapter(val manga: Manga, val chapter: Chapter) {
                 updateStrategy = updateStrategy,
                 coverLastModified = coverLastModified,
                 memo = memo,
+                altTitle = altTitle,
+                coverOrigin = coverOrigin,
+                coverScore = coverScore,
             ),
             Chapter.mapper(
                 id = chapterId,

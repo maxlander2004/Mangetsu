@@ -20,7 +20,10 @@ CREATE TABLE mangas(
     date_added INTEGER,
     update_strategy INTEGER NOT NULL DEFAULT 0,
     cover_last_modified INTEGER NOT NULL DEFAULT 0,
-    memo TEXT NOT NULL DEFAULT '{}'
+    memo TEXT NOT NULL DEFAULT '{}',
+    alt_title TEXT,
+    cover_origin TEXT,
+    cover_score REAL NOT NULL DEFAULT 0
 );
 
 CREATE INDEX mangas_url_index ON mangas(url);
@@ -59,8 +62,8 @@ WHERE favorite = 0 AND _id IN (
 );
 
 insert:
-INSERT INTO mangas (source, url, artist, author, description, genre, title, status, thumbnail_url, favorite, last_update, initialized, viewer, hide_title, chapter_flags, date_added, update_strategy, cover_last_modified, memo)
-VALUES (:source, :url, :artist, :author, :description, :genre, :title, :status, :thumbnailUrl, :favorite, :lastUpdate, :initialized, :viewer, :hideTitle, :chapterFlags, :dateAdded, :updateStrategy, :coverLastModified, :memo);
+INSERT INTO mangas (source, url, artist, author, description, genre, title, status, thumbnail_url, favorite, last_update, initialized, viewer, hide_title, chapter_flags, date_added, update_strategy, cover_last_modified, memo, alt_title, cover_origin, cover_score)
+VALUES (:source, :url, :artist, :author, :description, :genre, :title, :status, :thumbnailUrl, :favorite, :lastUpdate, :initialized, :viewer, :hideTitle, :chapterFlags, :dateAdded, :updateStrategy, :coverLastModified, :memo, :altTitle, :coverOrigin, :coverScore);
 
 update:
 UPDATE mangas SET
@@ -82,7 +85,10 @@ UPDATE mangas SET
     date_added = coalesce(:dateAdded, date_added),
     update_strategy = coalesce(:updateStrategy, update_strategy),
     cover_last_modified = coalesce(:coverLastModified, cover_last_modified),
-    memo = coalesce(:memo, memo)
+    memo = coalesce(:memo, memo),
+    alt_title = coalesce(:altTitle, alt_title),
+    cover_origin = coalesce(:coverOrigin, cover_origin),
+    cover_score = coalesce(:coverScore, cover_score)
 WHERE _id = :mangaId;
 
 selectLastInsertedRowId:

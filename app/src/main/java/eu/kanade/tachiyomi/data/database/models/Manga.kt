@@ -212,6 +212,9 @@ fun Manga.Companion.mapper(
     updateStrategy: Long,
     coverLastModified: Long,
     memo: String,
+    altTitle: String?,
+    coverOrigin: String?,
+    coverScore: Double,
 ) = create(url, title, source).apply {
     this.id = id
     this.artist = artist
@@ -230,6 +233,9 @@ fun Manga.Companion.mapper(
     this.update_strategy = updateStrategy.let(updateStrategyAdapter::decode)
     this.cover_last_modified = coverLastModified
     this.memo = memo.decodeMemo()
+    this.alt_title = altTitle
+    this.cover_origin = coverOrigin
+    this.cover_score = coverScore
 }
 
 fun Manga.hasCustomCover(coverCache: CoverCache = Injekt.get()): Boolean {

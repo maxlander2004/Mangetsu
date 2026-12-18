@@ -87,6 +87,9 @@ class MangaRepositoryImpl(private val handler: DatabaseHandler) : MangaRepositor
                     updateStrategy = update.updateStrategy?.let(updateStrategyAdapter::encode),
                     coverLastModified = update.coverLastModified,
                     memo = update.memo,
+                    altTitle = update.altTitle,
+                    coverOrigin = update.coverOrigin,
+                    coverScore = update.coverScore,
                     mangaId = update.id,
                 )
             }
@@ -115,6 +118,9 @@ class MangaRepositoryImpl(private val handler: DatabaseHandler) : MangaRepositor
                 updateStrategy = manga.update_strategy.let(updateStrategyAdapter::encode),
                 coverLastModified = manga.cover_last_modified,
                 memo = manga.safeMemo().encodeMemo(),
+                altTitle = manga.alt_title,
+                coverOrigin = manga.cover_origin,
+                coverScore = manga.cover_score,
             )
             mangasQueries.selectLastInsertedRowId()
         }

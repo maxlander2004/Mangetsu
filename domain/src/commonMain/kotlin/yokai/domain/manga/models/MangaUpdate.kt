@@ -23,4 +23,7 @@ data class MangaUpdate(
     var hideTitle: Boolean? = null,
     var coverLastModified: Long? = null,
     var memo: String? = null,
+    var altTitle: String? = null,
+    var coverOrigin: String? = null,
+    var coverScore: Double? = null,
 )

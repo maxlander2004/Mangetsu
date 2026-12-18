@@ -48,6 +48,7 @@ data class BackupManga(
     @ProtoNumber(104) var history: List<BackupHistory> = emptyList(),
     @ProtoNumber(105) var updateStrategy: UpdateStrategy = UpdateStrategy.ALWAYS_UPDATE,
     @ProtoNumber(108) var excludedScanlators: List<String> = emptyList(),
+    @ProtoNumber(109) var altTitle: String? = null,
     // Matches Mihon for extension-lib 1.6 memo
     @ProtoNumber(112) var memo: ByteArray = ByteArray(0),
 
@@ -88,6 +89,7 @@ data class BackupManga(
             genre = this@BackupManga.genre.joinToString()
             status = this@BackupManga.status
             thumbnail_url = this@BackupManga.thumbnailUrl
+            alt_title = this@BackupManga.altTitle
             favorite = this@BackupManga.favorite
             date_added = this@BackupManga.dateAdded
             viewer_flags = (
@@ -153,6 +155,7 @@ data class BackupManga(
                 chapterFlags = manga.chapter_flags,
                 updateStrategy = manga.update_strategy,
                 excludedScanlators = excludedScanlators.toList(),
+                altTitle = manga.alt_title,
                 memo = manga.safeMemo().encodeMemoBytes(),
             ).also { backupManga ->
                 customMangaManager?.getManga(manga)?.let {

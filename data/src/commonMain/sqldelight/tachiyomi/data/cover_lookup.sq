@@ -1,0 +1,43 @@
+CREATE TABLE cover_lookup(
+    title_key TEXT NOT NULL,
+    source TEXT NOT NULL,
+    url TEXT,
+    matched_title TEXT,
+    score REAL NOT NULL DEFAULT 0,
+    fetched_at INTEGER NOT NULL,
+    PRIMARY KEY(title_key, source)
+);
+
+CREATE TABLE cover_retry(
+    manga_id INTEGER NOT NULL PRIMARY KEY,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_retry_at INTEGER NOT NULL DEFAULT 0
+);
+
+find:
+SELECT *
+FROM cover_lookup
+WHERE title_key = :titleKey AND source = :source;
+
+upsert:
+INSERT OR REPLACE INTO cover_lookup(title_key, source, url, matched_title, score, fetched_at)
+VALUES (:titleKey, :source, :url, :matchedTitle, :score, :fetchedAt);
+
+getRetry:
+SELECT *
+FROM cover_retry
+WHERE manga_id = :mangaId;
+
+getDueRetries:
+SELECT *
+FROM cover_retry
+WHERE next_retry_at <= :now
+ORDER BY next_retry_at;
+
+upsertRetry:
+INSERT OR REPLACE INTO cover_retry(manga_id, attempts, next_retry_at)
+VALUES (:mangaId, :attempts, :nextRetryAt);
+
+deleteRetry:
+DELETE FROM cover_retry
+WHERE manga_id = :mangaId;
