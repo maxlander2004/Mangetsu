@@ -8,6 +8,16 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import yokai.presentation.theme.AppComposeScreen
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,7 +66,26 @@ class CoverPickerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setThemeByPref(preferences)
         val mangaId = intent.getLongExtra(EXTRA_MANGA_ID, 0L)
-        setContent { CoverPickerScreen(mangaId) }
+        setContent {
+            AppComposeScreen {
+                Scaffold(
+                    topBar = {
+                        TopAppBar(
+                            title = { Text("Find another cover") },
+                            navigationIcon = {
+                                IconButton(onClick = { finish() }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            },
+                        )
+                    },
+                ) { padding ->
+                    Box(modifier = androidx.compose.ui.Modifier.padding(padding)) {
+                        CoverPickerScreen(mangaId)
+                    }
+                }
+            }
+        }
     }
 
     companion object {
