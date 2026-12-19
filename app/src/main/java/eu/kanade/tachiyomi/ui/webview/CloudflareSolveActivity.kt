@@ -16,6 +16,7 @@ import androidx.core.view.WindowCompat
 import eu.kanade.tachiyomi.databinding.ActivityCloudflareSolveBinding
 import eu.kanade.tachiyomi.network.AppVisibility
 import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
+import eu.kanade.tachiyomi.network.CloudflareSolveResult
 import eu.kanade.tachiyomi.network.CloudflareUiSolver
 import eu.kanade.tachiyomi.network.CloudflareVerification
 import eu.kanade.tachiyomi.util.system.WebViewClientCompat
@@ -48,6 +49,10 @@ class CloudflareSolveActivity : AppCompatActivity() {
 
     private val autoTimeoutRunnable = Runnable {
         if (!completed && autoMode) enterManualMode(blocked = blockedDetected)
+    }
+
+    private val manualTimeoutRunnable = Runnable {
+        if (!completed) timeoutVerification()
     }
 
     private val pollRunnable = object : Runnable {
@@ -111,6 +116,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
             autoMode = false
             binding.autoOverlay.visibility = View.GONE
             binding.manualBar.visibility = View.VISIBLE
+            handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
         } else {
             handler.postDelayed(autoTimeoutRunnable, AUTO_TIMEOUT_MS)
         }
@@ -158,13 +164,15 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private fun enterManualMode(blocked: Boolean) {
         co.touchlab.kermit.Logger.w { "Cloudflare solve manual fallback host=$host blocked=$blocked" }
         autoMode = false
-        blockedDetected = blocked
+        blockedDetected = blocked || blockedDetected
         handler.removeCallbacks(autoTimeoutRunnable)
+        handler.removeCallbacks(manualTimeoutRunnable)
         binding.autoOverlay.visibility = View.GONE
         binding.manualBar.visibility = View.VISIBLE
         binding.manualText.text = getString(
-            if (blocked) MR.strings.cloudflare_blocked_message else MR.strings.captcha_automatic_check_failed,
+            if (blockedDetected) MR.strings.cloudflare_blocked_message else MR.strings.captcha_automatic_check_failed,
         )
+        handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
     }
 
     private fun succeed() {
@@ -175,7 +183,10 @@ class CloudflareSolveActivity : AppCompatActivity() {
         CloudflareVerification.recordSolved(host, webViewUserAgent)
         eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordSuccess(host)
         runCatching { CookieManager.getInstance().flush() }
-        CloudflareVerification.complete(host, true)
+        CloudflareVerification.complete(
+            host,
+            if (autoMode) CloudflareSolveResult.SOLVED_AUTO else CloudflareSolveResult.SOLVED_MANUAL,
+        )
         setResult(RESULT_OK)
         finish()
     }
@@ -184,7 +195,22 @@ class CloudflareSolveActivity : AppCompatActivity() {
         if (completed) return
         completed = true
         handler.removeCallbacksAndMessages(null)
-        CloudflareVerification.complete(host, false)
+        CloudflareVerification.complete(
+            host,
+            if (blockedDetected) CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE else CloudflareSolveResult.USER_CANCELLED,
+        )
+        setResult(RESULT_CANCELED)
+        finish()
+    }
+
+    private fun timeoutVerification() {
+        if (completed) return
+        completed = true
+        handler.removeCallbacksAndMessages(null)
+        CloudflareVerification.complete(
+            host,
+            if (blockedDetected) CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE else CloudflareSolveResult.TIMED_OUT_MANUAL,
+        )
         setResult(RESULT_CANCELED)
         finish()
     }
@@ -200,7 +226,10 @@ class CloudflareSolveActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (!completed) {
-            CloudflareVerification.complete(host, false)
+            CloudflareVerification.complete(
+                host,
+                if (blockedDetected) CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE else CloudflareSolveResult.REQUEST_CANCELLED,
+            )
         }
         runCatching {
             binding.webView.stopLoading()
@@ -213,7 +242,8 @@ class CloudflareSolveActivity : AppCompatActivity() {
         private const val EXTRA_URL = "cloudflare_url"
         private const val EXTRA_HOST = "cloudflare_host"
         private const val EXTRA_MANUAL_ONLY = "manual_only"
-        private const val AUTO_TIMEOUT_MS = 18_000L
+        private const val AUTO_TIMEOUT_MS = 15_000L
+        private const val MANUAL_TIMEOUT_MS = 90_000L
         private const val POLL_INTERVAL_MS = 900L
 
         fun newIntent(context: Context, url: String, host: String, manualOnly: Boolean = false): Intent =
@@ -235,16 +265,30 @@ class AndroidCloudflareUiSolver(private val app: Context) : CloudflareUiSolver {
         timeoutMs: Long,
         manualOnly: Boolean,
         isCanceled: () -> Boolean,
-    ): Boolean {
+    ): CloudflareSolveResult {
+        val prefs = app.getSharedPreferences("cloudflare_dialog_cancel", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val pausedUntil = prefs.getLong("paused_$host", 0L)
+        if (pausedUntil > now) {
+            return CloudflareSolveResult.USER_CANCELLED
+        }
         val waiter = CloudflareVerification.begin(host)
         return try {
             val intent = CloudflareSolveActivity.newIntent(app, url, host, manualOnly = manualOnly)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             app.startActivity(intent)
-            CloudflareVerification.await(host, waiter, timeoutMs, isCanceled)
+            val result = CloudflareVerification.await(host, waiter, timeoutMs, isCanceled)
+            if (result == CloudflareSolveResult.USER_CANCELLED) {
+                val lastCancel = prefs.getLong("last_cancel_$host", 0L)
+                if (lastCancel > 0L && now - lastCancel < 5L * 60L * 1000L) {
+                    prefs.edit().putLong("paused_$host", now + 5L * 60L * 1000L).apply()
+                }
+                prefs.edit().putLong("last_cancel_$host", now).apply()
+            }
+            result
         } catch (e: Throwable) {
             CloudflareVerification.cancel(host, waiter)
-            false
+            CloudflareSolveResult.REQUEST_CANCELLED
         }
     }
 
