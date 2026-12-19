@@ -327,7 +327,7 @@
     <string name="badges">Insigne</string>
     <string name="no_chapters_error">Nu a fost găsit niciun capitol</string>
     <string name="last_used">Data ultimei utilizări</string>
-    <string name="unofficial_extension_message">Aceasta extensie nu face parte din lista oficială de extensii Tachiyomi.</string>
+    <string name="unofficial_extension_message">Aceasta extensie nu face parte din lista oficială de extensii Mangetsu.</string>
     <string name="nsfw_short">Peste 18</string>
     <string name="unofficial">Neoficial</string>
     <string name="next_page">Pagina următoare</string>
@@ -516,7 +516,7 @@
     <string name="when_grouping_by_sources_tags">Atunci când se grupează biblioteca în funcție de surse, stare etc.</string>
     <string name="move_dynamic_to_bottom">Mutați categoriile dinamice restrânse în partea de jos</string>
     <string name="preview">Previzualizare</string>
-    <string name="webview_is_required">WebView este necesar pentru Tachiyomi</string>
+    <string name="webview_is_required">WebView este necesar pentru Mangetsu</string>
     <string name="view_all_updates">Vezi toate actualizările</string>
     <string name="view_history">Vezi istoricul</string>
     <string name="continue_reading">Continuă să citești</string>
@@ -648,7 +648,7 @@
     <string name="not_bookmarked">Fara semn de carte</string>
     <string name="show_outline_around_covers">Pune margini in jurul copertelor</string>
     <string name="notification_size_warning">Actulizarile masive descarca bateria mai rapid si sursele devin mai incete. Apasa pentru mai multe informatii.</string>
-    <string name="download_queue_size_warning">Atentie : actualizarile mari la gramada vor face sursele mai incete si pot/vor bloca Tachiyomi. Apasa pentru mai multe informatii.</string>
+    <string name="download_queue_size_warning">Atentie : actualizarile mari la gramada vor face sursele mai incete si pot/vor bloca Mangetsu. Apasa pentru mai multe informatii.</string>
     <string name="scanlators">Scanlatori</string>
     <string name="getting_started_guide">Ghidul de inceput</string>
     <string name="local_invalid_format">Format de capitol invalid</string>

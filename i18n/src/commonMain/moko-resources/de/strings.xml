@@ -564,7 +564,7 @@
     <string name="error_saving_cover">Fehler beim Speichern des Covers</string>
     <string name="cover_saved">Cover gespeichert</string>
     <string name="enable_zoom_out">Rauszoomen aktivieren</string>
-    <string name="unofficial_extension_message">Diese Erweiterung stammt nicht von der offiziellen Tachiyomi-Erweiterungsliste.</string>
+    <string name="unofficial_extension_message">Diese Erweiterung stammt nicht von der offiziellen Mangetsu-Erweiterungsliste.</string>
     <string name="nsfw_short">Ü18</string>
     <string name="unofficial">Inoffiziell</string>
     <string name="may_contain_nsfw">Kann NSFW/Ü18-Inhalte enthalten</string>
@@ -835,7 +835,7 @@
     <string name="ext_installer_shizuku_unavailable_dialog">Installiere und starte Shizuku, um Shizuku als Installationsprogramm für Erweiterungen zu verwenden.</string>
     <string name="classic_blue">Klassisches Blau</string>
     <string name="lime_time">Limettenzeit</string>
-    <string name="download_queue_size_warning">Achtung: Große Downloads könnten dazu führen, dass Quellen langsamer werden und/oder Tachiyomi blockieren. Tippe, um mehr zu erfahren.</string>
+    <string name="download_queue_size_warning">Achtung: Große Downloads könnten dazu führen, dass Quellen langsamer werden und/oder Mangetsu blockieren. Tippe, um mehr zu erfahren.</string>
     <string name="every_3_days">Alle 3 Tage</string>
     <string name="save_chapters_as_cbz">Als CBZ-Archiv speichern</string>
     <string name="cancelled">Abgebrochen</string>

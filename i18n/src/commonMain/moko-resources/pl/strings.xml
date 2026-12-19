@@ -571,7 +571,7 @@
     <string name="locale">Język</string>
     <string name="no_chapters_error">Nie znaleziono rozdziałów</string>
     <string name="badges">Plakietki</string>
-    <string name="unofficial_extension_message">Te rozszerzenie nie jest na liście oficjalnych rozszerzeń Tachiyomi.</string>
+    <string name="unofficial_extension_message">Te rozszerzenie nie jest na liście oficjalnych rozszerzeń Mangetsu.</string>
     <string name="open_log">Otwórz log</string>
     <string name="nsfw_short">18+</string>
     <string name="unofficial">Nieoficjalne</string>
@@ -720,7 +720,7 @@
     <string name="clear_filters">Wyczyść filtry</string>
     <string name="beta">BETA</string>
     <string name="add_to_">Dodaj do %1$s</string>
-    <string name="webview_is_required">WebView jest wymagane dla Tachiyomi</string>
+    <string name="webview_is_required">WebView jest wymagane dla Mangetsu</string>
     <string name="couldnt_download_low_space">Nie można pobrać rozdziałów z powodu małej ilości miejsca na dysku</string>
     <string name="some_extensions_may_not_update">Niektóre rozszerzenia mogą nie być automatycznie aktualizowanie, jeśli zostały zainstalowane poza tą aplikacją</string>
     <string name="auto_update_extensions">Automatycznie aktualizuj rozszerzenia</string>

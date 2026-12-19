@@ -413,7 +413,7 @@
     <string name="myanimelist_relogin">Por favor inicie sessão no MAL novamente</string>
     <string name="no_chapters_error">Nenhum capítulo encontrado</string>
     <string name="last_used">Último usado</string>
-    <string name="unofficial_extension_message">Esta extensão não vem da lista oficial de extensões do Tachiyomi.</string>
+    <string name="unofficial_extension_message">Esta extensão não vem da lista oficial de extensões do Mangetsu.</string>
     <string name="nsfw_short">18+</string>
     <string name="unofficial">Não oficial</string>
     <string name="may_contain_nsfw">Pode conter conteúdo NSFW (18+)</string>
@@ -527,7 +527,7 @@
     <string name="beta">BETA</string>
     <string name="added_to_">Adicionado em %1$s</string>
     <string name="add_to_">Adicionar em %1$s</string>
-    <string name="webview_is_required">A WebView é necessária para o Tachiyomi</string>
+    <string name="webview_is_required">A WebView é necessária para o Mangetsu</string>
     <string name="automatic_removal">Remoção automática</string>
     <string name="always_delete">Sempre apagar</string>
     <string name="always_keep">Sempre manter</string>
@@ -812,7 +812,7 @@
     <string name="log_out">Terminar sessão</string>
     <string name="log_out_from_">Terminar sessão em %1$s?</string>
     <string name="every_3_days">A cada 3 dias</string>
-    <string name="download_queue_size_warning">Aviso: downloads grandes em massa podem levar as fontes a ficarem lentas e/ou começarem a bloquear o Tachiyomi. Toque para saber mais.</string>
+    <string name="download_queue_size_warning">Aviso: downloads grandes em massa podem levar as fontes a ficarem lentas e/ou começarem a bloquear o Mangetsu. Toque para saber mais.</string>
     <string name="ext_installer_shizuku_stopped">O Shizuku não está em execução</string>
     <string name="ext_installer_shizuku_unavailable_dialog">Instale e inicie o Shizuku para utilizá-lo como o instalador de extensões.</string>
     <string name="help_translate">Ajude a traduzir</string>

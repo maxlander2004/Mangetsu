@@ -171,7 +171,7 @@ class BackupRestorer(
 
     internal fun writeErrorLog(): File {
         try {
-            val file = context.createFileInCacheDir("yokai_restore.txt")
+            val file = context.createFileInCacheDir("mangetsu_restore.txt")
             val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
             file.bufferedWriter().use { out ->
                 errors.forEach { (date, message) ->

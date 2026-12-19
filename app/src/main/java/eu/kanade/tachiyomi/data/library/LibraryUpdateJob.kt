@@ -337,10 +337,22 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                             null
                         }
                         if (networkManga != null) {
-                            manga.manga.prepareCoverUpdate(coverCache, networkManga, false)
+                            val borrowedCover = manga.manga.cover_origin != null &&
+                                manga.manga.cover_origin != CoverOrigins.SOURCE &&
+                                manga.manga.cover_origin != CoverOrigins.CUSTOM
+                            val oldThumbnailUrl = manga.manga.thumbnail_url
+                            val oldCoverOrigin = manga.manga.cover_origin
+                            if (!(borrowedCover && coverFinder.hasValidCover(manga.manga))) {
+                                manga.manga.prepareCoverUpdate(coverCache, networkManga, false)
+                            }
                             val thumbnailUrl = manga.manga.thumbnail_url
                             manga.manga.copyFrom(networkManga)
-                            if (!networkManga.thumbnail_url.isNullOrBlank() && !coverFinder.hasCustomCover(manga.manga)) {
+                            // Keep borrowed covers permanent during a refresh: do not silently
+                            // replace a valid borrowed cover with the title's own source cover.
+                            if (borrowedCover && coverFinder.hasValidCover(manga.manga)) {
+                                manga.manga.thumbnail_url = oldThumbnailUrl
+                                manga.manga.cover_origin = oldCoverOrigin
+                            } else if (!networkManga.thumbnail_url.isNullOrBlank() && !coverFinder.hasCustomCover(manga.manga)) {
                                 manga.manga.cover_origin = CoverOrigins.SOURCE
                             }
                             manga.manga.initialized = true
@@ -701,7 +713,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                     val msg = e.message.orEmpty()
                     val retryable = msg.contains("timeout", ignoreCase = true) ||
                         msg.contains("connection closed", ignoreCase = true) ||
-                        msg.contains("522")
+                        msg.contains("522") ||
+                        msg.contains("resolve host", ignoreCase = true) ||
+                        msg.contains("UnknownHost", ignoreCase = true) ||
+                        msg.contains("Unable to resolve", ignoreCase = true)
                     if (attempt == 0 && retryable) {
                         kotlinx.coroutines.delay(1500)
                     } else {
@@ -992,7 +1007,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private fun writeErrorFile(errors: Map<Manga, String?>, fileName: String = "errors", additionalInfo: String? = null): File {
         try {
             if (errors.isNotEmpty()) {
-                val file = context.createFileInCacheDir("tachiyomi_update_$fileName.txt")
+                val file = context.createFileInCacheDir("mangetsu_update_$fileName.txt")
                 file.bufferedWriter().use { out ->
                     additionalInfo?.let { out.write("$it\n\n") }
                     // Error file format:

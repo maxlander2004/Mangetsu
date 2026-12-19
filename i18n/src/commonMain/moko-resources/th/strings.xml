@@ -300,7 +300,7 @@
     <string name="edge_nav">ขอบ</string>
     <string name="kindlish_nav">เหมือน Kindle</string>
     <string name="l_nav">รูปตัว L</string>
-    <string name="unofficial_extension_message">ส่วนขยายนี้ไม่ได้มาจากรายการส่วนขยายทางการของ Tachiyomi</string>
+    <string name="unofficial_extension_message">ส่วนขยายนี้ไม่ได้มาจากรายการส่วนขยายทางการของ Mangetsu</string>
     <string name="obsolete_extension_message">ส่วนขยายนี้ไม่สามารถใช้ได้อีกต่อไป</string>
     <string name="none">ไม่มี</string>
     <string name="landscape">แนวนอน</string>
@@ -334,7 +334,7 @@
     <string name="search_settings">การตั้งค่าการค้นหา</string>
     <string name="pauses_reading_history">หยุดประวัติการอ่านชั่วคราว</string>
     <string name="please_update_webview">โปรดอัปเดตแอป WebView เพื่อความเข้ากันได้ที่ดีขึ้น</string>
-    <string name="webview_is_required">Tachiyomi จำเป็นต้องใช้ WebView</string>
+    <string name="webview_is_required">Mangetsu จำเป็นต้องใช้ WebView</string>
     <string name="name">ชื่อ</string>
     <string name="no_pages_found">ไม่พบหน้า</string>
     <string name="unofficial">ไม่เป็นทางการ</string>
@@ -399,7 +399,7 @@
     <string name="chapter_not_found">ไม่พบตอน</string>
     <string name="source_unsupported">ไม่รองรับแหล่งที่มานี้</string>
     <string name="about_dont_kill_my_app">ผู้ผลิตบางรายมีข้อจำกัดเพิ่มเติมของแอปที่ปิดบริการพื้นหลัง เว็บไซต์นี้มีข้อมูลเพิ่มเติมเกี่ยวกับวิธีการแก้ไข</string>
-    <string name="download_queue_size_warning">คำเตือน: การดาวน์โหลดจำนวนมากอาจทำให้แหล่งที่มาทำงานช้าลงและ/หรือปิดกั้น Tachiyomi แตะเพื่อเรียนรู้เพิ่มเติม</string>
+    <string name="download_queue_size_warning">คำเตือน: การดาวน์โหลดจำนวนมากอาจทำให้แหล่งที่มาทำงานช้าลงและ/หรือปิดกั้น Mangetsu แตะเพื่อเรียนรู้เพิ่มเติม</string>
     <string name="ext_installer_shizuku_unavailable_dialog">ติดตั้งและเริ่ม Shizuku เพื่อใช้ Shizuku เป็นตัวติดตั้งส่วนขยาย</string>
     <string name="help_translate">แปลเป็นภาษาไทยโดย altinat</string>
     <string name="cover_saved">บันทึกปกแล้ว</string>

@@ -302,7 +302,7 @@
     <string name="allow_notifications_recommended">គួរអនុញ្ញាតការជូនដំណឹង ដើម្បីឱ្យបណ្ណាល័យ និងកម្មវិធីរបស់អ្នកទាន់សម័យជានិច្ច។</string>
     <string name="new_chapters_found">រកឃើញជំពូកថ្មី</string>
     <string name="notification_size_warning">ការអាប់ដេតច្រើនអាចធ្វើឱ្យថ្មអស់លឿន និងប្រភពដើរយឺត។ ចុចដើម្បីដឹងបន្ថែម។</string>
-    <string name="download_queue_size_warning">បម្រាម៖ ការទាញយកច្រើនពេកអាចធ្វើឱ្យប្រភពដើរយឺត ឬហាមឃាត់ Tachiyomi។ ចុចដើម្បីដឹងបន្ថែម។</string>
+    <string name="download_queue_size_warning">បម្រាម៖ ការទាញយកច្រើនពេកអាចធ្វើឱ្យប្រភពដើរយឺត ឬហាមឃាត់ Mangetsu។ ចុចដើម្បីដឹងបន្ថែម។</string>
     <string name="notification_update_error">ការអាប់ដេត %1$d បានបរាជ័យ</string>
     <string name="notification_update_skipped">ការអាប់ដេត %1$d ត្រូវបានរំលង</string>
     <string name="skipped_reason_completed">រំលងព្រោះរឿងបានបញ្ចប់</string>
@@ -413,7 +413,7 @@
     <string name="untrusted_extension">ផ្នែកបន្ថែមមិនទុកចិត្ត</string>
     <string name="untrusted_extension_message">ផ្នែកបន្ថែមដែលមានចេតនាអាក្រក់អាចអានព័ត៌មានចូល ឬដំណើរការកូដផ្សេងៗ។\n\nការទុកចិត្តផ្នែកបន្ថែមនេះ មានន័យថាអ្នកទទួលយកហានិភ័យទាំងនេះ។</string>
     <string name="obsolete_extension_message">ផ្នែកបន្ថែមនេះលែងមានទៀតហើយ។</string>
-    <string name="unofficial_extension_message">ផ្នែកបន្ថែមនេះមិនមែនមកពីបញ្ជីផ្លូវការរបស់ Tachiyomi ទេ។</string>
+    <string name="unofficial_extension_message">ផ្នែកបន្ថែមនេះមិនមែនមកពីបញ្ជីផ្លូវការរបស់ Mangetsu ទេ។</string>
     <string name="version_">កំណែ៖ %1$s</string>
     <string name="language_">ភាសា៖ %1$s</string>
     <string name="nsfw_short">18+</string>
@@ -966,7 +966,7 @@
     <string name="information_cloudflare_help">ចុចទីនេះដើម្បីទទួលបានជំនួយអំពី Cloudflare</string>
     <string name="please_update_webview">សូមអាប់ដេតកម្មវិធី WebView ដើម្បីឱ្យដំណើរការបានល្អជាងមុន</string>
     <string name="information_webview_required">តម្រូវឱ្យមាន WebView ទើបកម្មវិធីដំណើរការបាន</string>
-    <string name="webview_is_required">តម្រូវឱ្យមាន WebView សម្រាប់ Tachiyomi</string>
+    <string name="webview_is_required">តម្រូវឱ្យមាន WebView សម្រាប់ Mangetsu</string>
     <string name="action_webview_back">ថយក្រោយ</string>
     <string name="action_webview_forward">ទៅមុខ</string>
     <string name="action_webview_refresh">ផ្ទុកឡើងវិញ</string>

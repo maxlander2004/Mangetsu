@@ -542,7 +542,7 @@
     <string name="file_picker_error">لم يتم العثور على تطبيق منتقي الملفات</string>
     <string name="open_log">فتح السجل</string>
     <string name="badges">شارات</string>
-    <string name="unofficial_extension_message">هذه الإضافة ليست من قائمة إضافات Tachiyomi الرسمية.</string>
+    <string name="unofficial_extension_message">هذه الإضافة ليست من قائمة إضافات Mangetsu الرسمية.</string>
     <string name="nsfw_short">١٨+</string>
     <string name="unofficial">غير رسمي</string>
     <string name="may_contain_nsfw">قد تحتوى على محتوًى خادش للحياء (١٨+)</string>
@@ -793,7 +793,7 @@
     <string name="theme_buttons_based_on_cover">سَمْ الأزرار حسب الغُلُف</string>
     <string name="show_in_sources_and_extensions">أظهر في قائمة المصادر و الملحقات</string>
     <string name="every_3_days">كل ثلاثة ايام</string>
-    <string name="download_queue_size_warning">تحذير: يمكن أن تؤدِّي التنزيلات كبيرة الحجم والعدد إلى إبطاء المصادر، وقد يُحظر Tachiyomi منها بسبب ذلك. اضغط لمعرفة المزيد۔</string>
+    <string name="download_queue_size_warning">تحذير: يمكن أن تؤدِّي التنزيلات كبيرة الحجم والعدد إلى إبطاء المصادر، وقد يُحظر Mangetsu منها بسبب ذلك. اضغط لمعرفة المزيد۔</string>
     <string name="ext_installer_shizuku_unavailable_dialog">ثبِّت «شيزوكو» وشغِّله لتستخدمه مثبِّت إضافات.</string>
     <string name="ext_installer_shizuku_stopped">«Shizuku» لا يعمل</string>
     <string name="lime_time">وقت الليمون الأخضر</string>

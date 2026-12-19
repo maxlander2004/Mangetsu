@@ -422,7 +422,7 @@
     <string name="badges">Σήματα</string>
     <string name="next">Επόμενο</string>
     <string name="open_log">Άνοιγμα αρχείου καταγραφής</string>
-    <string name="unofficial_extension_message">Αυτή η επέκταση δεν προέρχεται από την επίσημη λίστα επεκτάσεων Tachiyomi.</string>
+    <string name="unofficial_extension_message">Αυτή η επέκταση δεν προέρχεται από την επίσημη λίστα επεκτάσεων Mangetsu.</string>
     <string name="nsfw_short">18+</string>
     <string name="unofficial">Ανεπίσημη</string>
     <string name="may_contain_nsfw">Μπορεί να περιέχει NSFW (18+) περιεχόμενο</string>
@@ -471,7 +471,7 @@
     <string name="mark_all_as_read">Επισήμανση όλων ως αναγνωσμένων</string>
     <string name="keep">Διατήρηση</string>
     <string name="enabled">Ενεργοποιημένο</string>
-    <string name="webview_is_required">Το WebView απαιτείται για το Tachiyomi</string>
+    <string name="webview_is_required">Το WebView απαιτείται για το Mangetsu</string>
     <string name="downloading_">Γίνεται λήψη %1$s</string>
     <string name="sort_and_filter">Ταξινόμηση &amp; φιλτράρισμα</string>
     <string name="select_none">Επιλογή κανενός</string>
@@ -796,7 +796,7 @@
     <string name="show_outline_around_covers">Εμφάνιση περιγράμματος γύρω από τα εξώφυλλα</string>
     <string name="ext_installer_shizuku_stopped">Το Shizuku δεν τρέχει</string>
     <string name="ext_installer_shizuku_unavailable_dialog">Εγκαταστήστε και ξεκινήστε το Shizuku για να χρησιμοποιήσετε το Shizuku ως πρόγραμμα εγκατάστασης επεκτάσεων.</string>
-    <string name="download_queue_size_warning">Προειδοποίηση: οι μαζικές λήψεις ενδέχεται να οδηγήσουν σε επιβράδυνση των πηγών ή/και αποκλεισμό του Tachiyomi. Πατήστε για να μάθετε περισσότερα.</string>
+    <string name="download_queue_size_warning">Προειδοποίηση: οι μαζικές λήψεις ενδέχεται να οδηγήσουν σε επιβράδυνση των πηγών ή/και αποκλεισμό του Mangetsu. Πατήστε για να μάθετε περισσότερα.</string>
     <string name="every_3_days">Κάθε 3 ημέρες</string>
     <string name="save_chapters_as_cbz">Αποθήκευση ως αρχείο CBZ</string>
     <string name="classic_blue">Κλασικό Μπλε</string>

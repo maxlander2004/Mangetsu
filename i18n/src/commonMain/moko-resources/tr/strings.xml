@@ -446,7 +446,7 @@
     <string name="no_chapters_error">Bölüm bulunamadı</string>
     <string name="badges">Rozetler</string>
     <string name="last_used">Son kullanılan</string>
-    <string name="unofficial_extension_message">Bu uzantı resmi Tachiyomi uzantıları dizelgesinden değil.</string>
+    <string name="unofficial_extension_message">Bu uzantı resmi Mangetsu uzantıları dizelgesinden değil.</string>
     <string name="nsfw_short">18+</string>
     <string name="unofficial">Resmi olmayan</string>
     <string name="may_contain_nsfw">Yetişkin (18+) içerik içerebilir</string>
@@ -650,7 +650,7 @@
     <string name="enable">Etkinleştir</string>
     <string name="change">Değiştir</string>
     <string name="clear_filters">Filtreleri temizle</string>
-    <string name="webview_is_required">WebView, Tachiyomi için gereklidir</string>
+    <string name="webview_is_required">WebView, Mangetsu için gereklidir</string>
     <string name="disabled">Devre dışı</string>
     <string name="doh">HTTPS üzerinden DNS</string>
     <string name="pauses_reading_history">Okuma geçmişini duraklatır</string>
@@ -797,7 +797,7 @@
     <string name="ext_installer_shizuku_stopped">Shizuku çalışmıyor</string>
     <string name="ext_installer_shizuku_unavailable_dialog">Uzantı yükleyici olarak kullanmak için Shizuku\'yu yükleyin ve başlatın.</string>
     <string name="every_3_days">Her 3 günde</string>
-    <string name="download_queue_size_warning">Uyarı: Büyük toplu indirmeler kaynakların yavaşlamasına ve/veya Tachiyomi\'nin engellenmesine neden olabilir. Daha fazla bilgi için dokunun.</string>
+    <string name="download_queue_size_warning">Uyarı: Büyük toplu indirmeler kaynakların yavaşlamasına ve/veya Mangetsu\'nin engellenmesine neden olabilir. Daha fazla bilgi için dokunun.</string>
     <string name="lime_time">Limon Zamanı</string>
     <string name="save_chapters_as_cbz">CBZ arşivi olarak kaydet</string>
     <string name="classic_blue">Klasik Mavi</string>

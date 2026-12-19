@@ -177,7 +177,7 @@
     <string name="allow_notifications_recommended">ライブラリとアプリを最新の状態に保つために、通知を許可することをお勧めします。</string>
     <string name="new_chapters_found">新しい章が見つかりました</string>
     <string name="notification_size_warning">大規模なアップデートは電池を急激に消耗し、ソースを遅くする可能性があります。タップして詳細をご確認ください。</string>
-    <string name="download_queue_size_warning">警告：大量の一括ダウンロードにより、ソースは遅くなったり、Tachiyomiを接続禁止したりする恐れがあります。詳しくはタップでご覧ください。</string>
+    <string name="download_queue_size_warning">警告：大量の一括ダウンロードにより、ソースは遅くなったり、Mangetsuを接続禁止したりする恐れがあります。詳しくはタップでご覧ください。</string>
     <string name="notification_update_error">%1$d件の更新に失敗しました</string>
     <string name="notification_update_skipped">%1$d件の更新がスキップされました</string>
     <string name="skipped_reason_completed">完結済みの為スキップしました</string>
@@ -302,7 +302,7 @@
     <string name="untrusted_extension">信頼できない拡張</string>
     <string name="untrusted_extension_message">悪意のある拡張機能は、保存されたログイン情報を読み取ったり、任意のコードを実行することができます。\n\nこの拡張機能を信頼することにより、あなたは、これらのリスクを受け入れることになります。</string>
     <string name="obsolete_extension_message">この拡張機能は利用不可になりました。</string>
-    <string name="unofficial_extension_message">この拡張機能はTachiyomiの公式拡張機能リストに含まれていません。</string>
+    <string name="unofficial_extension_message">この拡張機能はMangetsuの公式拡張機能リストに含まれていません。</string>
     <string name="version_">バージョン：%1$s</string>
     <string name="language_">言語： %1$s</string>
     <string name="nsfw_short">成人向け</string>

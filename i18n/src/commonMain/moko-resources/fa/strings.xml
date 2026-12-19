@@ -421,7 +421,7 @@
     <string name="by_update_date">بر اساس تاریخ آپلود</string>
     <string name="channel_errors">خطاها</string>
     <string name="landscape">افقی</string>
-    <string name="webview_is_required">WebView برای Tachiyomi مورد نیاز است</string>
+    <string name="webview_is_required">WebView برای Mangetsu مورد نیاز است</string>
     <string name="no_pages_found">صفحه ای یافت نشد</string>
     <string name="name">نام</string>
     <string name="set_as_default">تنظیم به عنوان پیشفرض</string>

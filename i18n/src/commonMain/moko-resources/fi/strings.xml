@@ -404,7 +404,7 @@
     <string name="no_chapters_error">Lukuja ei löytynyt</string>
     <string name="badges">Merkit</string>
     <string name="last_used">Viimeksi käytetty</string>
-    <string name="unofficial_extension_message">Tämä laajennus ei ole virallisesta Tachiyomi-laajennusluettelosta.</string>
+    <string name="unofficial_extension_message">Tämä laajennus ei ole virallisesta Mangetsu-laajennusluettelosta.</string>
     <string name="nsfw_short">18+</string>
     <string name="unofficial">Epävirallinen</string>
     <string name="may_contain_nsfw">Voi sisältää NSFW (18+) -sisältöä</string>
@@ -647,7 +647,7 @@
     <string name="label_global_search">Globaali haku</string>
     <string name="search_">Hae %1$s</string>
     <string name="clear_filters">Tyhjennä suodattimet</string>
-    <string name="webview_is_required">WebView on pakollinen Tachiyomissa</string>
+    <string name="webview_is_required">WebView on pakollinen Mangetsussa</string>
     <string name="automatic_removal">Automaattinen poistaminen</string>
     <string name="couldnt_download_low_space">Lukuja ei voitu ladata vähäisen tallennustilan vuoksi</string>
     <string name="disabled">Pois käytöstä</string>
@@ -717,7 +717,7 @@
     <string name="not_bookmarked">Ei kirjanmerkeissä</string>
     <string name="by_source_order">Lähteen järjestyksen mukaan</string>
     <string name="notification_size_warning">Laajat päivitykset voivat johtaa akun käytön lisääntymiseen ja lähteiden hidastumiseen. Napauta saadaksesi lisätietoja.</string>
-    <string name="download_queue_size_warning">Varoitus: massalataukset voivat johtaa siihen, että lähteet muuttuvat hitaammiksi käyttää ja/tai ne estävät Tachiyomin käytön. Napauta saadaksesi lisätietoja.</string>
+    <string name="download_queue_size_warning">Varoitus: massalataukset voivat johtaa siihen, että lähteet muuttuvat hitaammiksi käyttää ja/tai ne estävät Mangetsun käytön. Napauta saadaksesi lisätietoja.</string>
     <string name="affects_library_grid">Vaikuttaa kirjaston kansiin ruudukossa</string>
     <string name="could_not_install_update">Päivitystä ei voitu asentaa</string>
     <string name="update_completed">Päivitys asennettu</string>

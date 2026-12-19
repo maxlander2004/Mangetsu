@@ -557,7 +557,7 @@
     <string name="error_sharing_cover">Ошибка отправки обложки</string>
     <string name="error_saving_cover">Ошибка сохранения обложки</string>
     <string name="cover_saved">Обложка сохранена</string>
-    <string name="unofficial_extension_message">Это расширение не входит в официальный список расширений Tachiyomi.</string>
+    <string name="unofficial_extension_message">Это расширение не входит в официальный список расширений Mangetsu.</string>
     <string name="nsfw_short">18+</string>
     <string name="unofficial">Неофициальное</string>
     <string name="may_contain_nsfw">Может содержать контент NSFW (18+)</string>
@@ -684,7 +684,7 @@
     <string name="when_grouping_by_sources_tags">При группировке библиотеки по источникам, статусу, и т.д.</string>
     <string name="move_dynamic_to_bottom">Переместить вниз свёрнутые категории</string>
     <string name="clear_filters">Сбросить фильтры</string>
-    <string name="webview_is_required">Для Tachiyomi необходим WebView</string>
+    <string name="webview_is_required">Для Mangetsu необходим WebView</string>
     <string name="disabled">Отключено</string>
     <string name="doh">DNS по HTTPS</string>
     <string name="pauses_reading_history">Приостанавливает историю чтения</string>
@@ -829,7 +829,7 @@
     <string name="classic_blue">Классический Синий</string>
     <string name="lime_time">Время Лайма</string>
     <string name="save_chapters_as_cbz">Сохранить как архив CBZ</string>
-    <string name="download_queue_size_warning">Предупреждение: Большое количество загрузок может привести к замедлению работы источников и/или блокировке Tachiyomi. Нажмите для подробностей.</string>
+    <string name="download_queue_size_warning">Предупреждение: Большое количество загрузок может привести к замедлению работы источников и/или блокировке Mangetsu. Нажмите для подробностей.</string>
     <string name="every_3_days">Каждые 3 дня</string>
     <string name="publishing_finished">Публикация завершена</string>
     <string name="cancelled">Отменено</string>

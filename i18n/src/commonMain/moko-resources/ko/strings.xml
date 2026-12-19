@@ -357,7 +357,7 @@
     <string name="enhanced_tracking_info">특정 소스에 향상된 서비스를 제공합니다. 서재에 만화가 추가될 시 자동으로 트래킹 됩니다.</string>
     <string name="ext_installer_shizuku_stopped">Shizuku가 실행 중이 아닙니다</string>
     <string name="obsolete_extension_message">이 확장 앱은 더 이상 이용이 불가능합니다.</string>
-    <string name="unofficial_extension_message">이 확장 앱은 Tachiyomi 공식 앱이 아닙니다.</string>
+    <string name="unofficial_extension_message">이 확장 앱은 Mangetsu 공식 앱이 아닙니다.</string>
     <string name="crash_log_saved">오류 로그가 저장되었습니다</string>
     <string name="about_dont_kill_my_app">일부 제조사는 백그라운드 서비스를 종료하는 추가적인 제한 사항이 있습니다. 자세한 사항은 웹사이트를 참조하세요.</string>
     <string name="battery_optimization_disabled">배터리 최적화가 이미 꺼져 있습니다</string>
@@ -365,7 +365,7 @@
     <string name="long_strip_side_padding_25">25%</string>
     <string name="cancel_all_for_series">이 만화의 항목을 모두 취소</string>
     <string name="no_chapters_error">챕터를 찾을 수 없습니다</string>
-    <string name="download_queue_size_warning">경고: 대량 다운로드는 소스가 느려지거나 Tachiyomi를 차단할 수 있습니다. 탭하여 자세히 알아보기.</string>
+    <string name="download_queue_size_warning">경고: 대량 다운로드는 소스가 느려지거나 Mangetsu를 차단할 수 있습니다. 탭하여 자세히 알아보기.</string>
     <string name="add_tracking">트래커 추가</string>
     <string name="backup_in_progress">백업이 이미 진행중입니다</string>
     <string name="publishing_finished">완결됨</string>
@@ -390,7 +390,7 @@
     <string name="show_in_sources_and_extensions">소스 또는 확장 앱 목록에 보이기</string>
     <string name="does_not_prevent_unofficial_nsfw">오류 또는 잘못된 분류로 인하여 성인 컨텐츠가 표시될 가능성이 있습니다.</string>
     <string name="please_update_webview">호환성을 위해 WebView 어플리케이션을 업데이트 해 주세요</string>
-    <string name="webview_is_required">Tachiyomi를 사용하려면 WebView가 필요합니다</string>
+    <string name="webview_is_required">Mangetsu를 사용하려면 WebView가 필요합니다</string>
     <string name="bottom">아래</string>
     <string name="include_">포함: %s</string>
     <string name="less">상세정보 숨김</string>

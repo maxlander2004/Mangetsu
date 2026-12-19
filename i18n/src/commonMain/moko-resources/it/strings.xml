@@ -571,7 +571,7 @@
     <string name="does_not_prevent_unofficial_nsfw">Questo non impedisce a estensioni non ufficiali o potenzialmente segnalate in modo errato mostrare contenuti 18+ all\'interno dell\'applicazione.</string>
     <string name="file_picker_error">Nessuna app per la selezione dei file trovata</string>
     <string name="badges">Caratteristiche</string>
-    <string name="unofficial_extension_message">Questa estensione non è presente nella lista ufficiale delle estensioni di Tachiyomi.</string>
+    <string name="unofficial_extension_message">Questa estensione non è presente nella lista ufficiale delle estensioni di Mangetsu.</string>
     <string name="nsfw_short">18+</string>
     <string name="unofficial">Non ufficiale</string>
     <string name="may_contain_nsfw">Potrebbe contenere materiale 18+</string>
@@ -660,7 +660,7 @@
     <string name="beta">BETA</string>
     <string name="added_to_">Aggiunto a %1$s</string>
     <string name="add_to_">Aggiungi a %1$s</string>
-    <string name="webview_is_required">È necessaria l\'app WebView per Tachiyomi</string>
+    <string name="webview_is_required">È necessaria l\'app WebView per Mangetsu</string>
     <string name="automatic_removal">Rimozione automatica</string>
     <string name="couldnt_download_low_space">Impossibile scaricare i capitoli a causa dello spazio di archiviazione insufficiente</string>
     <string name="whats_new_this_release">Cosa c\'è di nuovo in questa versione</string>

@@ -532,7 +532,7 @@
     <string name="locale">语言</string>
     <string name="automatic_backups">自动备份</string>
     <string name="invalid_backup_file">无效的备份文件</string>
-    <string name="unofficial_extension_message">此插件不是 Tachiyomi 官方插件。</string>
+    <string name="unofficial_extension_message">此插件不是 Mangetsu 官方插件。</string>
     <string name="nsfw_short">18+</string>
     <string name="unofficial">非官方</string>
     <string name="may_contain_nsfw">可能包含 NSFW (18+) 内容</string>
@@ -650,7 +650,7 @@
     <string name="pages_">页 %1$s</string>
     <string name="remove_crop">移除裁剪</string>
     <string name="clear_filters">清除过滤器</string>
-    <string name="webview_is_required">Tachiyomi 需要 WebView才能正常工作</string>
+    <string name="webview_is_required">Mangetsu 需要 WebView才能正常工作</string>
     <string name="disabled">关闭</string>
     <string name="doh">DNS over HTTPS</string>
     <string name="pauses_reading_history">暂停阅读历史记录</string>
@@ -799,7 +799,7 @@
     <string name="lime_time">石灰时代</string>
     <string name="classic_blue">经典蓝</string>
     <string name="every_3_days">每 3 天</string>
-    <string name="download_queue_size_warning">警告：批量下载可能导致图源变慢，甚至会使得它们屏蔽 Tachiyomi。点击了解详情。</string>
+    <string name="download_queue_size_warning">警告：批量下载可能导致图源变慢，甚至会使得它们屏蔽 Mangetsu。点击了解详情。</string>
     <string name="save_chapters_as_cbz">保存为 CBZ 存档</string>
     <string name="update_tracking_scoring_type">更新 %1$s 的评分类型</string>
     <string name="scoring_type_updated">已更新评分类型</string>

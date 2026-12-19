@@ -551,7 +551,7 @@
     <string name="does_not_prevent_unofficial_nsfw">Custu no impedit a estensiones no ufitziales o potentzialmente non curretas de ammustrare cuntenutos NSFW (18+) in s\'aplicatzione.</string>
     <string name="no_chapters_error">Perunu capìtulu agatadu</string>
     <string name="badges">Distintivos</string>
-    <string name="unofficial_extension_message">Custa estensione non benit dae sa lista de estensiones ufitziales de Tachiyomi.</string>
+    <string name="unofficial_extension_message">Custa estensione non benit dae sa lista de estensiones ufitziales de Mangetsu.</string>
     <string name="nsfw_short">18+</string>
     <string name="unofficial">No ufitziale</string>
     <string name="may_contain_nsfw">Diat pòdere cuntènnere cuntenutos NSFW (18+)</string>
@@ -650,7 +650,7 @@
     <string name="label_global_search">Chirca globale</string>
     <string name="search_">Chirca %1$s</string>
     <string name="clear_filters">Isbòida sos filtros</string>
-    <string name="webview_is_required">Pro Tachiyomi b\'at bisòngiu de WebView</string>
+    <string name="webview_is_required">Pro Mangetsu b\'at bisòngiu de WebView</string>
     <string name="couldnt_download_low_space">Iscarrigamentu de sos capìtulos fallidu pro neghe de su pagu ispàtziu lìberu in su discu</string>
     <string name="disabled">Disabilitadu</string>
     <string name="doh">DNS pro mèdiu de HTTPS</string>
@@ -796,7 +796,7 @@
     <string name="show_outline_around_covers">Ammustra sos oros de sas coberteddas</string>
     <string name="ext_installer_shizuku_stopped">Shizuku no est in esecutzione</string>
     <string name="ext_installer_shizuku_unavailable_dialog">Installa e avia Shizuku pro l\'impreare comente installadore de estensiones.</string>
-    <string name="download_queue_size_warning">Dae cara: sos iscarrigamentos de massa mannos diant pòdere rallentare sas fontes e/o blocare Tachiyomi. Toca pro nde ischire de prus.</string>
+    <string name="download_queue_size_warning">Dae cara: sos iscarrigamentos de massa mannos diant pòdere rallentare sas fontes e/o blocare Mangetsu. Toca pro nde ischire de prus.</string>
     <string name="every_3_days">Cada 3 dies</string>
     <string name="classic_blue">Biaitu clàssicu</string>
     <string name="lime_time">Tempus de lime</string>

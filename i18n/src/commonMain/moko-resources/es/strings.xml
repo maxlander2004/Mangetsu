@@ -536,7 +536,7 @@
     <string name="default_reading_mode">Modo de lectura predeterminado</string>
     <string name="no_chapters_error">No hay capítulos</string>
     <string name="badges">Insignias</string>
-    <string name="unofficial_extension_message">Esta extensión no es de la lista oficial de extensiones de Tachiyomi.</string>
+    <string name="unofficial_extension_message">Esta extensión no es de la lista oficial de extensiones de Mangetsu.</string>
     <string name="l_nav">En forma de L</string>
     <string name="kindlish_nav">Estilo Kindle</string>
     <string name="edge_nav">Borde</string>
@@ -643,7 +643,7 @@
     <string name="bottom">Inferior</string>
     <string name="beta">BETA</string>
     <string name="added_to_">Añadido a %1$s</string>
-    <string name="webview_is_required">WebView es requerido para usar Tachiyomi</string>
+    <string name="webview_is_required">WebView es requerido para usar Mangetsu</string>
     <string name="ask_on_chapters_page">Eliminar en actualizaciones globales, preguntar en páginas de capítulos</string>
     <string name="delete_downloaded_if_removed_online">Eliminar capítulos descargados si la fuente ha removido los capítulos de la red</string>
     <string name="couldnt_download_low_space">No fue posible descargar capítulos debido a poco almacenamiento</string>
@@ -829,7 +829,7 @@
     <string name="ext_installer_shizuku_unavailable_dialog">Instala e inicia Shizuku para utilizar Shizuku como instalador de extensiones.</string>
     <string name="classic_blue">Azul clásico</string>
     <string name="lime_time">Lima limonera</string>
-    <string name="download_queue_size_warning">Advertencia: Las descargas grandes pueden llevar a que las fuentes se vuelvan cada vez más lentas y en casos extremos que los servidores limiten o impidan el acceso a Tachiyomi. Toca aquí para más información.</string>
+    <string name="download_queue_size_warning">Advertencia: Las descargas grandes pueden llevar a que las fuentes se vuelvan cada vez más lentas y en casos extremos que los servidores limiten o impidan el acceso a Mangetsu. Toca aquí para más información.</string>
     <string name="every_3_days">Cada 3 días</string>
     <string name="save_chapters_as_cbz">Guardar como archivo CBZ</string>
     <string name="publishing_finished">Serie terminada</string>

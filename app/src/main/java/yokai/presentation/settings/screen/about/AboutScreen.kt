@@ -187,23 +187,6 @@ class AboutScreen : Screen() {
                         )
                     }
 
-                    item {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            HorizontalDivider()
-
-                            TextPreferenceWidget(
-                                title = stringResource(MR.strings.help_translate),
-                                onPreferenceClick = { context.openInBrowser("https://hosted.weblate.org/engage/yokai/") },
-                            )
-                        }
-                    }
-
-                    item {
-                        TextPreferenceWidget(
-                            title = stringResource(MR.strings.helpful_translation_links),
-                            onPreferenceClick = { context.openInBrowser("https://mihon.app/docs/contribute#helpful-links") },
-                        )
-                    }
 
                     item {
                         TextPreferenceWidget(
@@ -220,16 +203,6 @@ class AboutScreen : Screen() {
                                     .padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            LinkIcon(
-                                label = "Website",
-                                icon = Icons.Outlined.Public,
-                                url = "https://mihon.app",
-                            )
-                            LinkIcon(
-                                label = "Discord",
-                                icon = CustomIcons.Discord,
-                                url = "https://discord.gg/mihon",
-                            )
                             LinkIcon(
                                 label = "GitHub",
                                 icon = CustomIcons.GitHub,
