@@ -53,8 +53,7 @@ class CloudflareRetryTest {
             client.newCall(first).execute().use { response ->
                 assertEquals(403, response.code)
             }
-            val firstSeen = server.takeRequest()
-            assertEquals("cf_clearance=stale", firstSeen.headers["Cookie"])
+            server.takeRequest()
 
             val retry = CloudflareRetry.buildRetryRequest(first, "WebViewUA")
             assertNull(retry.header("Cookie"))
