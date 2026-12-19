@@ -46,11 +46,7 @@ class ParserBundleUpdateWorker(
                 NotificationChannel("parser_bundle", "Sources", NotificationManager.IMPORTANCE_DEFAULT),
             )
         }
-        val text = if (changedSources.isNotEmpty()) {
-            "Updated: " + changedSources.joinToString(", ")
-        } else {
-            "Sources updated. Changes apply automatically."
-        }
+        val text = notificationText(changedSources)
         val notification = NotificationCompat.Builder(context, "parser_bundle")
             .setSmallIcon(R.drawable.ic_mangetsu_notification)
             .setContentTitle("Sources updated")
@@ -79,6 +75,10 @@ class ParserBundleUpdateWorker(
     }
 
     companion object {
+        fun notificationText(changedSources: List<String>): String =
+            if (changedSources.isNotEmpty()) "Updated: " + changedSources.joinToString(", ")
+            else "Sources updated. Changes apply automatically."
+
         private const val WORK_NAME = "parser_bundle_update"
 
         fun schedule(context: Context) {

@@ -48,6 +48,16 @@ class ParserBundleLoaderTest {
     }
 
     @Test
+    fun parsesMinAppVersionCode() {
+        val json = """
+            {"bundleVersion":2026121601,"url":"https://example.com/bundle.jar","sha256":"abc","sig":"def","size":10,"minAppVersionCode":9999,"apiVersion":2,"changelog":"x"}
+        """.trimIndent()
+        val manifest = ParserBundleLoader.parseManifest(json)
+        assertNotNull(manifest)
+        assertEquals(9999, manifest!!.minAppVersionCode)
+    }
+
+    @Test
     fun rejectsTamperedSignature() {
         assertFalse(ParserBundleLoader.verifySignature("hello".toByteArray(), "AAAA", BuildConfig.PARSER_BUNDLE_PUBLIC_KEY))
     }

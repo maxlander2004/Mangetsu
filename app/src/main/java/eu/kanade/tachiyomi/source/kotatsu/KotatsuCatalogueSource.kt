@@ -146,7 +146,7 @@ class KotatsuCatalogueSource(
     private val dupGuardLogged = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicBoolean>()
 
     private fun requestKey(kind: String, query: String, filters: Any?): String =
-        "$kind|$query|${filters?.toString().orEmpty()}"
+        Companion.companionRequestKey(kind, query, filters)
 
     private fun lastPageSize(key: String): Int = lastRawPageSize.getOrDefault(key, 20)
 
@@ -1008,6 +1008,12 @@ class KotatsuCatalogueSource(
         private const val PAGE_SIZE = 30
 
         /** Resolves a possibly relative cover URL against the source base URL. */
+        fun requestKeyForTest(kind: String, query: String, filters: Any?): String =
+            companionRequestKey(kind, query, filters)
+
+        fun companionRequestKey(kind: String, query: String, filters: Any?): String =
+            "$kind|$query|${filters?.toString().orEmpty()}"
+
         fun resolveCoverUrl(baseUrl: String, url: String): String {
             if (url.startsWith("http", ignoreCase = true)) return url
             val base = baseUrl.trimEnd('/')

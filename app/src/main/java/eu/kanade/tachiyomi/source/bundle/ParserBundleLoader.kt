@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.source.bundle
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
 import dalvik.system.DexClassLoader
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -135,8 +134,8 @@ object ParserBundleLoader {
 
     fun verifySignature(bytes: ByteArray, signatureBase64: String, publicKeyBase64: String): Boolean {
         return runCatching {
-            val rawKey = Base64.decode(publicKeyBase64, Base64.DEFAULT or Base64.NO_WRAP)
-            val sigBytes = Base64.decode(signatureBase64, Base64.DEFAULT or Base64.NO_WRAP)
+            val rawKey = java.util.Base64.getDecoder().decode(publicKeyBase64)
+            val sigBytes = java.util.Base64.getDecoder().decode(signatureBase64)
             val pubParams = org.bouncycastle.crypto.params.Ed25519PublicKeyParameters(rawKey, 0)
             val verifier = org.bouncycastle.crypto.signers.Ed25519Signer()
             verifier.init(false, pubParams)
