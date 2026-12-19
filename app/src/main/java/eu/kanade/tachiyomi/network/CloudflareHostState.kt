@@ -1,39 +1,33 @@
 package eu.kanade.tachiyomi.network
 
-import java.util.concurrent.ConcurrentHashMap
-
+/**
+ * App-facing view of the shared Cloudflare per-host circuit breaker.
+ */
 object CloudflareHostState {
-    private val pausedHosts = ConcurrentHashMap<String, Long>()
-    private val lastSolved = ConcurrentHashMap<String, Long>()
+    private val lastSolved = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    fun pause(host: String) {
-        pausedHosts[host] = System.currentTimeMillis()
-    }
+    fun pause(host: String) = CloudflareHostBreaker.pause(host)
 
-    fun resume(host: String) {
-        pausedHosts.remove(host)
-    }
+    fun resume(host: String) = CloudflareHostBreaker.resume(host)
 
-    fun isPaused(host: String): Boolean = pausedHosts.containsKey(host)
+    fun isPaused(host: String): Boolean = CloudflareHostBreaker.isPaused(host)
 
     fun markSolved(host: String) {
         lastSolved[host] = System.currentTimeMillis()
-        pausedHosts.remove(host)
+        CloudflareHostBreaker.recordSuccess(host)
     }
 
     fun lastSolvedAt(host: String): Long? = lastSolved[host]
 
-    fun pausedHosts(): Map<String, Long> = pausedHosts.toMap()
-
-    fun solvedHosts(): Map<String, Long> = lastSolved.toMap()
+    fun pausedHosts(): Map<String, Long> = CloudflareHostBreaker.pausedHosts()
 
     fun clear(host: String) {
-        pausedHosts.remove(host)
         lastSolved.remove(host)
+        CloudflareHostBreaker.resume(host)
     }
 
     fun clearAll() {
-        pausedHosts.clear()
         lastSolved.clear()
+        CloudflareHostBreaker.clear()
     }
 }

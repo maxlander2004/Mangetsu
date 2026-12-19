@@ -741,6 +741,16 @@ class BrowseController :
      * Opens a catalogue with the given controller.
      */
     private fun openCatalogue(source: CatalogueSource, controller: BrowseSourceController) {
+        // Opening a source counts as a manual verify: clear any Cloudflare pause for its host.
+        runCatching {
+            (source as? eu.kanade.tachiyomi.source.online.HttpSource)?.baseUrl
+                ?.let { java.net.URL(it).host }
+        }.getOrNull()?.let { host ->
+            eu.kanade.tachiyomi.network.CloudflareHostBreaker.resume(host)
+            view?.context?.let { ctx ->
+                eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore.setUnhealthy(ctx, source.id, false)
+            }
+        }
         if (!preferences.incognitoMode().get()) {
             preferences.lastUsedCatalogueSource().set(source.id)
             if (source !is LocalSource) {

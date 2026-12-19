@@ -173,6 +173,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
         co.touchlab.kermit.Logger.i { "Cloudflare solve success host=$host" }
         handler.removeCallbacksAndMessages(null)
         CloudflareVerification.recordSolved(host, webViewUserAgent)
+        eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordSuccess(host)
         runCatching { CookieManager.getInstance().flush() }
         CloudflareVerification.complete(host, true)
         setResult(RESULT_OK)

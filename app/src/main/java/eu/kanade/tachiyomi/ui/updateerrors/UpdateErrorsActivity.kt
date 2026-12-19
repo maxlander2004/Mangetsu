@@ -85,6 +85,19 @@ fun UpdateErrorsScreen() {
                     Button(onClick = { LibraryUpdateJob.startNow(context) }) { Text("Retry all") }
                 }
             }
+            if (run.captchaTitles.isNotEmpty()) {
+                item {
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Text(
+                            "Needs captcha (${run.captchaTitles.size})",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        run.captchaTitles.forEach { title ->
+                            Text("• $title", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
             if (run.sourceGroups.isEmpty()) {
                 item { Text("No failures.", style = MaterialTheme.typography.bodyMedium) }
             }

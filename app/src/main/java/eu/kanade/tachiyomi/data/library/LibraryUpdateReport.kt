@@ -40,6 +40,8 @@ object LibraryUpdateReport {
         val coverFixed: Int,
         val failed: Int,
         val notChecked: Int = 0,
+        val needsCaptcha: Int = 0,
+        val captchaTitles: List<String> = emptyList(),
         val failures: List<Failure>,
         val sourceGroups: List<SourceGroup>,
         val timestamp: Long,
@@ -47,11 +49,16 @@ object LibraryUpdateReport {
     ) {
         fun summary(): String =
             "Checked $checked, new chapters in $newChapters, no change $noChange, " +
-                "cover fixed $coverFixed, failed $failed, not checked $notChecked"
+                "cover fixed $coverFixed, failed $failed, not checked $notChecked, needs captcha $needsCaptcha"
 
         fun reportText(): String = buildString {
             appendLine(summary())
             if (cancelled) appendLine("(cancelled)")
+            if (captchaTitles.isNotEmpty()) {
+                appendLine()
+                appendLine("Needs captcha (${captchaTitles.size}):")
+                captchaTitles.forEach { title -> appendLine("  - $title") }
+            }
             sourceGroups.forEach { group ->
                 appendLine()
                 if (group.collapsed) {
@@ -101,6 +108,8 @@ object LibraryUpdateReport {
             json.put("coverFixed", run.coverFixed)
             json.put("failed", run.failed)
             json.put("notChecked", run.notChecked)
+            json.put("needsCaptcha", run.needsCaptcha)
+            json.put("captchaTitles", JSONArray(run.captchaTitles))
             json.put("timestamp", run.timestamp)
             json.put("cancelled", run.cancelled)
             val failures = JSONArray()
@@ -178,6 +187,11 @@ object LibraryUpdateReport {
                 coverFixed = json.optInt("coverFixed"),
                 failed = json.optInt("failed"),
                 notChecked = json.optInt("notChecked"),
+                needsCaptcha = json.optInt("needsCaptcha"),
+                captchaTitles = buildList {
+                    val array = json.optJSONArray("captchaTitles") ?: JSONArray()
+                    for (i in 0 until array.length()) add(array.optString(i))
+                },
                 failures = failures,
                 sourceGroups = groups,
                 timestamp = json.optLong("timestamp"),

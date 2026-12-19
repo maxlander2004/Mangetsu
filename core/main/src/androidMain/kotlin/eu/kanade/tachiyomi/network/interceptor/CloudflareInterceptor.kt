@@ -11,6 +11,8 @@ import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.network.AppVisibility
 import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
+import eu.kanade.tachiyomi.network.CloudflareHostBreaker
+import eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker
 import eu.kanade.tachiyomi.network.CloudflareUiSolver
 import eu.kanade.tachiyomi.network.CloudflareVerification
 import eu.kanade.tachiyomi.util.system.WebViewClientCompat
@@ -63,6 +65,10 @@ class CloudflareInterceptor(
         if (!enabledSourceChecker(host)) {
             return response
         }
+        if (CloudflareHostBreaker.isPaused(host)) {
+            response.close()
+            throw IOException(CloudflareHostCircuitBreaker.PAUSED_MESSAGE)
+        }
         val lock = hostLocks.getOrPut(host) { Mutex() }
         val requestStartedAt = System.currentTimeMillis()
 
@@ -107,6 +113,7 @@ class CloudflareInterceptor(
                     }
                     if (result.solved) {
                         CloudflareVerification.recordSolved(host, result.userAgent)
+                        CloudflareHostBreaker.recordSuccess(host)
                         solved = true
                     }
                 }
@@ -121,7 +128,9 @@ class CloudflareInterceptor(
                     if (manualSolved) return@withLock finishSolve(chain, request, startedAt)
                 }
 
-                Logger.w { "Cloudflare challenge not solved for $host" }
+                val paused = CloudflareHostBreaker.recordFailure(host)
+                Logger.w { "Cloudflare challenge not solved for $host paused=$paused" }
+                if (paused) throw IOException(CloudflareHostCircuitBreaker.PAUSED_MESSAGE, lastError)
                 throw IOException(failureMessage(), lastError)
             }
         }
@@ -139,6 +148,7 @@ class CloudflareInterceptor(
         val host = request.url.host
         val elapsed = System.currentTimeMillis() - startedAt
         Logger.i { "Cloudflare solved in ${elapsed}ms for $host" }
+        CloudflareHostBreaker.recordSuccess(host)
         copyClearanceCookie(host)
         val solvedUserAgent = CloudflareVerification.userAgentFor(host)
         // Remove any manual Cookie header so the shared CookieJar supplies the fresh cf_clearance.

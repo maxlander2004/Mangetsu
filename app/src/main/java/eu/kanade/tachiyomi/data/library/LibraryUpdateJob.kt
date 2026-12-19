@@ -141,6 +141,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     // List containing failed updates
     private val failedUpdates = mutableMapOf<Manga, String?>()
 
+    // Titles skipped because their host needs a captcha check (not counted as failed).
+    private val captchaUpdates = mutableMapOf<Manga, String?>()
+
     // List containing skipped updates
     private val skippedUpdates = mutableMapOf<Manga, String?>()
 
@@ -498,6 +501,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 collapsed = total > 0 && failed * 2 > total,
             )
         }.sortedByDescending { it.failed }
+        val captchaTitles = captchaUpdates.keys.map { it.title }
         val failedCount = failedUpdates.size
         val run = LibraryUpdateReport.Run(
             checked = mangaToUpdate.size,
@@ -506,6 +510,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             coverFixed = coverFixedCount.get(),
             failed = failedCount,
             notChecked = notCheckedCount.get(),
+            needsCaptcha = captchaUpdates.size,
+            captchaTitles = captchaTitles,
             failures = failures,
             sourceGroups = groups,
             timestamp = System.currentTimeMillis(),
@@ -535,15 +541,22 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         mangaToUpdateMap.keys.forEach { sourceId ->
             val failed = sourceFailureCounts[sourceId] ?: 0
             val total = sourceVisitedCounts[sourceId] ?: 0
-            val needsAttention = failed >= 3 && total > 0 && failed * 2 > total
+            val captcha = captchaUpdates.keys.count { it.source == sourceId }
+            val needsAttention = captcha > 0 || (failed >= 3 && total > 0 && failed * 2 > total)
+            val message = when {
+                captcha > 0 -> "$captcha titles need a captcha check. ${eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker.PAUSED_MESSAGE}"
+                needsAttention -> "$failed of $total failed, ${LibraryUpdateReport.shortCause(failedUpdates.entries.firstOrNull { it.key.source == sourceId }?.value)}"
+                else -> null
+            }
             eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore.setUnhealthy(
                 context,
                 sourceId,
                 needsAttention,
-                if (needsAttention) "$failed of $total failed, ${LibraryUpdateReport.shortCause(failedUpdates.entries.firstOrNull { it.key.source == sourceId }?.value)}" else null,
+                message,
             )
         }
         failedUpdates.clear()
+        captchaUpdates.clear()
         notifier.cancelProgressNotification()
         if (runExtensionUpdatesAfter && !DownloadJob.isRunning(context)) {
             runExtensionUpdatesAfter = false
@@ -567,7 +580,25 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         var hasDownloads = false
         var retried = false
         val sourceObj = sourceManager.get(source) as? CatalogueSource ?: return false
+        val sourceHost = (sourceObj as? eu.kanade.tachiyomi.source.online.HttpSource)?.baseUrl
+            ?.let { runCatching { java.net.URL(it).host }.getOrNull() }
         while (true) {
+            // Circuit breaker: if this host is paused for captcha, skip its remaining titles.
+            if (sourceHost != null && eu.kanade.tachiyomi.network.CloudflareHostBreaker.isPaused(sourceHost)) {
+                for (i in count until list.size) {
+                    val m = list[i]
+                    if (isRemovedManga(m.manga.id)) continue
+                    captchaUpdates[m.manga] = eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker.PAUSED_MESSAGE
+                    LibraryUpdateReport.record(m.manga.title, "needs captcha")
+                }
+                eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore.setUnhealthy(
+                    context,
+                    source,
+                    true,
+                    eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker.PAUSED_MESSAGE,
+                )
+                break
+            }
             if (count >= list.size) {
                 // If a Cloudflare/403 check was seen, retry the failed titles of this source once.
                 if (!retried && source in cloudflareSources) {
@@ -736,6 +767,19 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         } catch (e: Exception) {
             if (e !is CancellationException) {
                 LibraryScanStateStore.markFailed(context, manga.manga.id, e.message)
+                val earlyMsg = e.message.orEmpty()
+                // A paused Cloudflare host is not a failure; count it as "Needs captcha".
+                if (earlyMsg.contains(eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker.PAUSED_MESSAGE, ignoreCase = true)) {
+                    captchaUpdates[manga.manga] = e.message
+                    LibraryUpdateReport.record(manga.manga.title, "needs captcha")
+                    eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore.setUnhealthy(
+                        context,
+                        manga.manga.source,
+                        true,
+                        eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker.PAUSED_MESSAGE,
+                    )
+                    return@coroutineScope false
+                }
                 // The cover is part of refreshing a title, even when chapters fail.
                 if (runCatching { repairCoverIfNeeded(manga, source) }.getOrDefault(false)) {
                     coverFixedCount.incrementAndGet()
