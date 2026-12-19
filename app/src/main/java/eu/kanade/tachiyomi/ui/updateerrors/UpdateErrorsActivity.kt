@@ -7,6 +7,16 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import yokai.presentation.theme.AppComposeScreen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +53,24 @@ class UpdateErrorsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setThemeByPref(preferences)
         setContent {
-            UpdateErrorsScreen()
+            AppComposeScreen {
+                Scaffold(
+                    topBar = {
+                        TopAppBar(
+                            title = { Text("Library refresh report") },
+                            navigationIcon = {
+                                IconButton(onClick = { finish() }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            },
+                        )
+                    },
+                ) { padding ->
+                    Box(modifier = androidx.compose.ui.Modifier.padding(padding)) {
+                        UpdateErrorsScreen()
+                    }
+                }
+            }
         }
     }
 }
@@ -93,7 +120,7 @@ fun UpdateErrorsScreen() {
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         run.captchaTitles.forEach { title ->
-                            Text("• $title", style = MaterialTheme.typography.bodySmall)
+                            Text("• $title", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -114,7 +141,21 @@ fun UpdateErrorsScreen() {
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         run.failures.filter { it.sourceId == group.sourceId }.forEach { failure ->
-                            Text("• ${failure.title}: ${failure.message}", style = MaterialTheme.typography.bodySmall)
+                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Text(
+                                    failure.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                failure.message?.let { message ->
+                                    Text(
+                                        message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.3f,
+                                    )
+                                }
+                            }
                         }
                     }
                     Row {
