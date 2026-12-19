@@ -5,14 +5,110 @@ on:
     - cron: "0 3 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build bundle
-        run: echo "Build mangetsu-parsers.jar here"
-      - name: Sign bundle
-        run: echo "Sign with PARSER_BUNDLE_SIGNING_KEY"
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build parser bundle
+        working-directory: kotatsu-parsers-redo
+        run: |
+          chmod +x gradlew
+          ./gradlew parsersBundleZip --offline 2>&1 | tail -40 || ./gradlew parsersBundleZip 2>&1 | tail -40
+
+      - name: Sign and write manifest
+        env:
+          PARSER_BUNDLE_SIGNING_KEY: ${{ secrets.PARSER_BUNDLE_SIGNING_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, hashlib, base64, json, glob, subprocess
+          key_b64 = os.environ.get("PARSER_BUNDLE_SIGNING_KEY", "").strip()
+          if not key_b64:
+              raise SystemExit("PARSER_BUNDLE_SIGNING_KEY secret is missing")
+          seed = base64.b64decode(key_b64)
+          if len(seed) == 64:
+              seed = seed[:32]
+          if len(seed) != 32:
+              raise SystemExit("signing key must be 32-byte seed (base64)")
+          try:
+              from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+          except ImportError:
+              subprocess.check_call(["pip", "install", "--quiet", "cryptography"])
+              from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+          priv = Ed25519PrivateKey.from_private_bytes(seed)
+          pub = priv.public_key().public_bytes_raw()
+
+          # find the built zip
+          zips = glob.glob("kotatsu-parsers-redo/build/parsersBundle/out/*.zip")
+          if not zips:
+              raise SystemExit("no bundle zip built")
+          zip_path = sorted(zips)[-1]
+          data = open(zip_path, "rb").read()
+          sha = hashlib.sha256(data).hexdigest()
+          sig = priv.sign(data)
+          sig_b64 = base64.b64encode(sig).decode()
+
+          # version = commit timestamp
+          version = subprocess.check_output(["git", "log", "-1", "--format=%ct"]).decode().strip()
+          if not version.isdigit():
+              import time
+              version = str(int(time.time()))
+          version = int(version)
+
+          # api version is fixed by contract
+          api_version = 2
+          min_app = 1
+
+          # changelog from git log since last tag (best effort)
+          changelog = ""
+
+          # tag name
+          tag = f"parsers-{version}"
+
+          manifest = {
+              "bundleVersion": version,
+              "url": f"https://github.com/${{ github.repository }}/releases/download/{tag}/mangetsu-parsers.zip",
+              "sha256": sha,
+              "sig": sig_b64,
+              "size": len(data),
+              "minAppVersionCode": min_app,
+              "apiVersion": api_version,
+              "changelog": changelog,
+          }
+
+          os.makedirs("dist", exist_ok=True)
+          # copy bundle under stable name
+          import shutil
+          shutil.copyfile(zip_path, "dist/mangetsu-parsers.zip")
+          with open("dist/manifest.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+          print("version=", version)
+          print("sha256=", sha)
+          print("size=", len(data))
+          PY
+
       - name: Publish release
-        run: echo "Publish parsers-YYYYMMDD-NN"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(python3 -c "import json;print(json.load(open('dist/manifest.json'))['bundleVersion'])")
+          TAG="parsers-${VERSION}"
+          gh release create "$TAG" dist/mangetsu-parsers.zip dist/manifest.json \
+            --title "Parser bundle ${VERSION}" \
+            --notes "Automated parser bundle update." || \
+          gh release upload "$TAG" dist/mangetsu-parsers.zip dist/manifest.json --clobber
