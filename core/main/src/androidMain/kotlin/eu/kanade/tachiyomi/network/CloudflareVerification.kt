@@ -17,7 +17,7 @@ object CloudflareVerification {
         internal val latch = CountDownLatch(1)
 
         @Volatile
-        internal var result: Boolean? = null
+        internal var result: CloudflareSolveResult? = null
     }
 
     private val pending = ConcurrentHashMap<String, Waiter>()
@@ -30,34 +30,36 @@ object CloudflareVerification {
         return waiter
     }
 
-    fun await(host: String, waiter: Waiter, timeoutMs: Long): Boolean {
+    fun await(host: String, waiter: Waiter, timeoutMs: Long): CloudflareSolveResult {
         val finished = runCatching { waiter.latch.await(timeoutMs, TimeUnit.MILLISECONDS) }.getOrDefault(false)
         pending.remove(host, waiter)
-        return finished && waiter.result == true
+        return waiter.result ?: if (finished) CloudflareSolveResult.REQUEST_CANCELLED else CloudflareSolveResult.TIMED_OUT_AUTO
     }
 
     /** Waits like [await], but stops early when [isCanceled] becomes true. */
-    fun await(host: String, waiter: Waiter, timeoutMs: Long, isCanceled: () -> Boolean): Boolean {
+    fun await(host: String, waiter: Waiter, timeoutMs: Long, isCanceled: () -> Boolean): CloudflareSolveResult {
         val deadline = System.currentTimeMillis() + timeoutMs
         var finished = false
         try {
             while (true) {
                 if (isCanceled()) {
-                    waiter.result = false
-                    return false
+                    waiter.result = CloudflareSolveResult.REQUEST_CANCELLED
+                    return CloudflareSolveResult.REQUEST_CANCELLED
                 }
                 val remaining = deadline - System.currentTimeMillis()
-                if (remaining <= 0L) return false
+                if (remaining <= 0L) {
+                    return waiter.result ?: CloudflareSolveResult.TIMED_OUT_AUTO
+                }
                 if (waiter.latch.await(minOf(remaining, 100L), TimeUnit.MILLISECONDS)) {
                     finished = true
                     break
                 }
             }
-            return finished && waiter.result == true
+            return waiter.result ?: if (finished) CloudflareSolveResult.REQUEST_CANCELLED else CloudflareSolveResult.TIMED_OUT_AUTO
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
-            waiter.result = false
-            return false
+            waiter.result = CloudflareSolveResult.REQUEST_CANCELLED
+            return CloudflareSolveResult.REQUEST_CANCELLED
         } finally {
             pending.remove(host, waiter)
         }
@@ -65,14 +67,14 @@ object CloudflareVerification {
 
     fun cancel(host: String, waiter: Waiter) {
         pending.remove(host, waiter)
-        waiter.result = false
+        waiter.result = CloudflareSolveResult.REQUEST_CANCELLED
         waiter.latch.countDown()
     }
 
-    fun complete(host: String, success: Boolean) {
+    fun complete(host: String, result: CloudflareSolveResult) {
         val waiter = pending.remove(host) ?: return
-        if (success) solvedAt[host] = System.currentTimeMillis()
-        waiter.result = success
+        if (result.isSolved) solvedAt[host] = System.currentTimeMillis()
+        waiter.result = result
         waiter.latch.countDown()
     }
 
@@ -82,6 +84,11 @@ object CloudflareVerification {
         if (!userAgent.isNullOrBlank()) {
             solvedUserAgents[host] = userAgent
         }
+    }
+
+    /** Backwards-compatible boolean entry point. */
+    fun complete(host: String, success: Boolean) {
+        complete(host, if (success) CloudflareSolveResult.SOLVED_MANUAL else CloudflareSolveResult.USER_CANCELLED)
     }
 
     fun lastSolvedAt(host: String): Long? = solvedAt[host]

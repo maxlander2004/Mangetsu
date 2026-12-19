@@ -8,7 +8,7 @@ interface CloudflareUiSolver {
     fun canShowUi(): Boolean
 
     /**
-     * Show the verification UI for [url] and return true only when clearance was obtained.
+     * Show the verification UI for [url] and return the typed result.
      * When [manualOnly] is true the dialog opens straight in manual mode.
      * [isCanceled] lets the caller stop waiting when the HTTP call is canceled.
      */
@@ -18,7 +18,7 @@ interface CloudflareUiSolver {
         timeoutMs: Long,
         manualOnly: Boolean = false,
         isCanceled: () -> Boolean = { false },
-    ): Boolean
+    ): CloudflareSolveResult
 
     /**
      * Posts one notification for [host] (the app throttles it) that opens the verify dialog.
