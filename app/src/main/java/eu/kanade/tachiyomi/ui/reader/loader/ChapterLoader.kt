@@ -39,27 +39,44 @@ class ChapterLoader(
         chapter.state = ReaderChapter.State.Loading
         withIOContext {
             Logger.d { "Loading pages for ${chapter.chapter.name}" }
-            try {
-                val loader = getPageLoader(chapter)
-                chapter.pageLoader = loader
+            var lastError: Throwable? = null
+            repeat(2) { attempt ->
+                try {
+                    val loader = getPageLoader(chapter)
+                    chapter.pageLoader = loader
 
-                val pages = loader.getPages()
-                    .onEach { it.chapter = chapter }
+                    val pages = loader.getPages()
+                        .onEach { it.chapter = chapter }
 
-                if (pages.isEmpty()) {
-                    throw Exception(context.getString(MR.strings.no_pages_found))
+                    if (pages.isEmpty()) {
+                        throw Exception(context.getString(MR.strings.no_pages_found))
+                    }
+
+                    // If the chapter is partially read, set the starting page to the last the user read
+                    // otherwise use the requested page.
+                    if (!chapter.chapter.read) {
+                        chapter.requestedPage = chapter.chapter.last_page_read
+                    }
+
+                    chapter.state = ReaderChapter.State.Loaded(pages)
+                    lastError = null
+                    return@withIOContext
+                } catch (e: Throwable) {
+                    lastError = e
+                    val msg = e.message.orEmpty().lowercase()
+                    val retryable = msg.contains("timeout") || msg.contains("resolve host") ||
+                        msg.contains("unknownhost") || msg.contains("connection") || msg.contains("unable to")
+                    if (attempt == 0 && retryable) {
+                        kotlinx.coroutines.delay(1000)
+                    } else {
+                        chapter.state = ReaderChapter.State.Error(e)
+                        throw e
+                    }
                 }
-
-                // If the chapter is partially read, set the starting page to the last the user read
-                // otherwise use the requested page.
-                if (!chapter.chapter.read) {
-                    chapter.requestedPage = chapter.chapter.last_page_read
-                }
-
-                chapter.state = ReaderChapter.State.Loaded(pages)
-            } catch (e: Throwable) {
-                chapter.state = ReaderChapter.State.Error(e)
-                throw e
+            }
+            if (lastError != null) {
+                chapter.state = ReaderChapter.State.Error(lastError!!)
+                throw lastError!!
             }
         }
     }

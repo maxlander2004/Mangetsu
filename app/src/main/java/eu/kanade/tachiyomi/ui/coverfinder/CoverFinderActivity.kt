@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.cover.CoverFinderJob
 import eu.kanade.tachiyomi.data.cover.CoverFinderReport
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
+import yokai.domain.base.BasePreferences
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.util.system.setThemeByPref
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -82,6 +84,9 @@ fun CoverFinderScreen() {
     val context = LocalContext.current
     var report by remember { mutableStateOf(CoverFinderReport.load(context)) }
     var running by remember { mutableStateOf(CoverFinderJob.isRunning(context)) }
+    var showConfirm by remember { mutableStateOf(false) }
+    val basePrefs = remember { Injekt.get<BasePreferences>() }
+    var mobileData by remember { mutableStateOf(basePrefs.downloadCoversOnMobileData().get()) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         while (true) {
             val (loaded, isRunning) = withContext(Dispatchers.IO) {
@@ -109,10 +114,44 @@ fun CoverFinderScreen() {
             } else {
                 Text("No cover search has run yet.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
             }
-            Button(onClick = {
-                CoverFinderJob.startAll(context, force = true)
-                running = true
-            }, enabled = !running) { Text("Start") }
+            if (showConfirm) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showConfirm = false },
+                    title = { Text("Recover missing covers") },
+                    text = { Text("Search every library title for a missing cover. This may use network data.") },
+                    confirmButton = {
+                        Button(onClick = {
+                            showConfirm = false
+                            CoverFinderJob.startAll(context, force = true)
+                            running = true
+                        }) { Text("Start") }
+                    },
+                    dismissButton = {
+                        Button(onClick = { showConfirm = false }) { Text("Cancel") }
+                    },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { showConfirm = true }, enabled = !running) { Text("Start") }
+                Button(onClick = {
+                    CoverFinderJob.stop(context)
+                    running = false
+                }, enabled = running) { Text("Stop") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Text("Use mobile data")
+                androidx.compose.material3.Switch(
+                    checked = mobileData,
+                    onCheckedChange = {
+                        mobileData = it
+                        basePrefs.downloadCoversOnMobileData().set(it)
+                    },
+                )
+            }
         }
         if (current != null && !running) {
             if (current.notFound.isEmpty()) {
@@ -131,9 +170,14 @@ fun CoverFinderScreen() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(item.title, modifier = Modifier.weight(1f))
-                        Button(onClick = {
-                            context.startActivity(CoverPickerActivity.newIntent(context, item.mangaId))
-                        }) { Text("Pick cover") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                CoverFinderJob.startSingle(context, item.mangaId)
+                            }) { Text("Retry") }
+                            Button(onClick = {
+                                context.startActivity(CoverPickerActivity.newIntent(context, item.mangaId))
+                            }) { Text("Pick cover") }
+                        }
                     }
                 }
             }

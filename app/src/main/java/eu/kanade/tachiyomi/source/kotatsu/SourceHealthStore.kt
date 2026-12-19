@@ -19,12 +19,20 @@ object SourceHealthStore {
      * Transient errors (timeout, 5xx, Cloudflare challenge, single manga removals) do NOT
      * mark the source, so a working source is not labelled "not working right now".
      */
-    fun isSourceDown(error: Throwable, networkAvailable: Boolean): Boolean {
+    fun isSourceDown(
+        error: Throwable,
+        networkAvailable: Boolean,
+        repeatedDnsFailure: Boolean = false,
+        dohFallbackFailed: Boolean = true,
+        controlHostResolved: Boolean = true,
+    ): Boolean {
         val isHostResolution = error is UnknownHostException ||
             error.cause is UnknownHostException ||
             error.message.orEmpty().contains("Unable to resolve host", ignoreCase = true)
         if (isHostResolution) {
-            return networkAvailable
+            // A single DNS glitch never marks the source. Only the strict rule does.
+            if (!networkAvailable) return false
+            return repeatedDnsFailure && dohFallbackFailed && controlHostResolved
         }
         // Check the cause chain too.
         error.cause?.let { cause ->

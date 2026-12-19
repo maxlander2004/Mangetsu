@@ -43,6 +43,8 @@ class CrashLogUtil(private val context: Context) {
                     }
                     append("----- Cloudflare solver -----\n")
                     append(eu.kanade.tachiyomi.network.CloudflareSolverLog.text())
+                    append("\n\n----- DNS events -----\n")
+                    append(eu.kanade.tachiyomi.network.DnsEventLog.text())
                     append("\n\n----- logcat -----\n")
                     append(logcat)
                 },

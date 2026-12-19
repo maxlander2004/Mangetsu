@@ -20,7 +20,7 @@ class ReadableErrorTest {
         val offline = e.toReadableMessage(networkAvailable = false)
         val online = e.toReadableMessage(networkAvailable = true)
         org.junit.jupiter.api.Assertions.assertEquals("No internet connection", offline)
-        assertTrue(online.contains("could not be found"))
+        assertTrue(online.contains("Couldn't reach"))
     }
 
     @Test

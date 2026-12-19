@@ -17,6 +17,7 @@ import androidx.work.workDataOf
 import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.Notifications.CHANNEL_LIBRARY_PROGRESS
+import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.ui.coverfinder.CoverFinderActivity
 import eu.kanade.tachiyomi.util.system.workManager
@@ -175,6 +176,11 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
             .setOnlyAlertOnce(true)
             .setContentIntent(intent)
         if (total > 0) builder.setProgress(total, done, false) else builder.setProgress(0, 0, true)
+        builder.addAction(
+            R.drawable.ic_close_24dp,
+            "Cancel",
+            NotificationReceiver.cancelCoverFinderPendingBroadcast(applicationContext),
+        )
         val notification = builder.build()
         runCatching {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -264,5 +270,9 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
             runCatching {
                 context.workManager.getWorkInfosForUniqueWork(TAG_ALL).get().any { !it.state.isFinished }
             }.getOrDefault(false)
+
+        fun stop(context: Context) {
+            context.workManager.cancelUniqueWork(TAG_ALL)
+        }
     }
 }

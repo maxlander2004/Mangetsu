@@ -59,26 +59,29 @@ class NetworkHelper(
             CloudflareInterceptor(context, cookieJar, ::defaultUserAgent, cloudflareUiSolver, cloudflareEnabledSourceChecker),
         )
 
-        // Always prefer IPv4 when it is available: many sources fail on IPv6-only routes,
-        // so try IPv4 addresses first and fall back to IPv6 if no IPv4 exists.
-        if (preferences.dohProvider().get() == -1) {
-            builder.dns(Ipv4FirstDns())
+        // Determine the underlying resolver the user selected, then wrap it in RetryingDns
+        // so a one-off failed lookup is retried and a DoH fallback is attempted.
+        val delegateDns: okhttp3.Dns = if (preferences.dohProvider().get() == -1) {
+            Ipv4FirstDns()
+        } else {
+            val delegateBuilder = OkHttpClient.Builder()
+            when (preferences.dohProvider().get()) {
+                PREF_DOH_CLOUDFLARE -> delegateBuilder.dohCloudflare()
+                PREF_DOH_GOOGLE -> delegateBuilder.dohGoogle()
+                PREF_DOH_ADGUARD -> delegateBuilder.dohAdGuard()
+                PREF_DOH_QUAD9 -> delegateBuilder.dohQuad9()
+                PREF_DOH_ALIDNS -> delegateBuilder.dohAliDNS()
+                PREF_DOH_DNSPOD -> delegateBuilder.dohDNSPod()
+                PREF_DOH_360 -> delegateBuilder.doh360()
+                PREF_DOH_QUAD101 -> delegateBuilder.dohQuad101()
+                PREF_DOH_MULLVAD -> delegateBuilder.dohMullvad()
+                PREF_DOH_CONTROLD -> delegateBuilder.dohControlD()
+                PREF_DOH_NJALLA -> delegateBuilder.dohNajalla()
+                PREF_DOH_SHECAN -> delegateBuilder.dohShecan()
+            }
+            delegateBuilder.build().dns
         }
-
-        when (preferences.dohProvider().get()) {
-            PREF_DOH_CLOUDFLARE -> builder.dohCloudflare()
-            PREF_DOH_GOOGLE -> builder.dohGoogle()
-            PREF_DOH_ADGUARD -> builder.dohAdGuard()
-            PREF_DOH_QUAD9 -> builder.dohQuad9()
-            PREF_DOH_ALIDNS -> builder.dohAliDNS()
-            PREF_DOH_DNSPOD -> builder.dohDNSPod()
-            PREF_DOH_360 -> builder.doh360()
-            PREF_DOH_QUAD101 -> builder.dohQuad101()
-            PREF_DOH_MULLVAD -> builder.dohMullvad()
-            PREF_DOH_CONTROLD -> builder.dohControlD()
-            PREF_DOH_NJALLA -> builder.dohNajalla()
-            PREF_DOH_SHECAN -> builder.dohShecan()
-        }
+        builder.dns(RetryingDns(delegateDns))
 
         builder.build()
     }

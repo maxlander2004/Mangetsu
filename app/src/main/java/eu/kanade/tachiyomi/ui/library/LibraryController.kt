@@ -221,6 +221,7 @@ open class LibraryController(
 
     var snack: Snackbar? = null
     var displaySheet: TabbedLibraryDisplaySheet? = null
+    private var sourceMovedPromptShown = false
 
     private var scrollDistance = 0f
     private val scrollDistanceTilHidden = 1000.dpToPx
@@ -978,6 +979,23 @@ open class LibraryController(
         }
     }
 
+    private fun promptSourceMovedMigrationIfNeeded() {
+        if (sourceMovedPromptShown) return
+        val view = view ?: return
+        val prefs = view.context.getSharedPreferences("mangetsu_removed_manga", Context.MODE_PRIVATE)
+        val ids = prefs.all.keys
+            .filter { it.startsWith("source_unavailable_since_") }
+            .mapNotNull { it.removePrefix("source_unavailable_since_").toLongOrNull() }
+        if (ids.isEmpty()) return
+        sourceMovedPromptShown = true
+        snack = view.snack("Some library titles have an unavailable source") {
+            anchorView = anchorView()
+            setAction("Migrate") {
+                router.pushController(PreMigrationController.create(ids).withFadeTransaction())
+            }
+        }
+    }
+
     private fun updateLibrary(category: Category? = null) {
         val view = view ?: return
         LibraryUpdateJob.startNow(view.context, category)
@@ -1108,6 +1126,7 @@ open class LibraryController(
         if (observeLater) {
             presenter.updateLibrary()
         }
+        promptSourceMovedMigrationIfNeeded()
     }
 
     override fun onActivityPaused(activity: Activity) {

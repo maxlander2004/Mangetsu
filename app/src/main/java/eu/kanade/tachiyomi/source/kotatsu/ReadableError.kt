@@ -27,7 +27,12 @@ fun isNetworkAvailable(context: Context?): Boolean {
  *
  * @param networkAvailable when null, it is checked from the system at call time.
  */
-fun Throwable.toReadableMessage(networkAvailable: Boolean? = null): String {
+fun Throwable.toReadableMessage(
+    networkAvailable: Boolean? = null,
+    repeatedDnsFailure: Boolean = false,
+    dohFallbackFailed: Boolean = true,
+    controlHostResolved: Boolean = true,
+): String {
     val net = networkAvailable ?: isNetworkAvailable(runCatching { Injekt.get<Application>() }.getOrNull())
     val message = message.orEmpty()
     val host = extractHost(message) ?: extractHost(cause?.message.orEmpty())
@@ -38,10 +43,16 @@ fun Throwable.toReadableMessage(networkAvailable: Boolean? = null): String {
         message.contains("Unable to resolve host", ignoreCase = true)
     if (isHostResolution) {
         if (!net) return "No internet connection"
-        return if (host != null) {
-            "$host could not be found. This source may be closed or has moved."
+        val closed = if (host != null) {
+            DnsFailureTracker.recordFailure(host, dohFailed = dohFallbackFailed, controlResolved = controlHostResolved)
+            repeatedDnsFailure || DnsFailureTracker.isLikelyClosed(host)
         } else {
-            "Host could not be found. This source may be closed or has moved."
+            false
+        }
+        return if (host != null) {
+            if (closed) "$host may be closed or has moved" else "Couldn't reach $host right now. Check your connection and try again."
+        } else {
+            if (closed) "Host may be closed or has moved" else "Couldn't reach the server right now. Check your connection and try again."
         }
     }
 

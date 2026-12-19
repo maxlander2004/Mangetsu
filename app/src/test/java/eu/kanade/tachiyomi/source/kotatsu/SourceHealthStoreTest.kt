@@ -8,9 +8,15 @@ import org.junit.jupiter.api.Test
 class SourceHealthStoreTest {
 
     @Test
-    fun hostResolutionMarksDownWhenNetworkAvailable() {
+    fun hostResolutionDoesNotMarkDownOnSingleFailure() {
         val e = UnknownHostException("Unable to resolve host example.com")
-        assertTrue(SourceHealthStore.isSourceDown(e, networkAvailable = true))
+        assertFalse(SourceHealthStore.isSourceDown(e, networkAvailable = true))
+    }
+
+    @Test
+    fun hostResolutionMarksDownWhenRepeatedStrict() {
+        val e = UnknownHostException("Unable to resolve host example.com")
+        assertTrue(SourceHealthStore.isSourceDown(e, networkAvailable = true, repeatedDnsFailure = true))
     }
 
     @Test
@@ -40,7 +46,7 @@ class SourceHealthStoreTest {
 
     @Test
     fun causeChainIsChecked() {
-        val cause = UnknownHostException("Unable to resolve host example.com")
+        val cause = Exception("HTTP 404 Not Found")
         val wrapper = Exception("wrapper", cause)
         assertTrue(SourceHealthStore.isSourceDown(wrapper, networkAvailable = true))
     }
