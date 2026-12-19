@@ -13,7 +13,10 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.R
 import yokai.i18n.MR
 import yokai.util.lang.getString
+import eu.kanade.tachiyomi.data.cover.CoverFinder
+import eu.kanade.tachiyomi.data.cover.CoverFinderJob
 import eu.kanade.tachiyomi.data.updater.AppDownloadInstallJob
+import eu.kanade.tachiyomi.ui.coverfinder.CoverFinderActivity
 import eu.kanade.tachiyomi.ui.setting.SettingsLegacyController
 import eu.kanade.tachiyomi.ui.setting.ThemePreference
 import eu.kanade.tachiyomi.ui.setting.bindTo
@@ -32,13 +35,19 @@ import eu.kanade.tachiyomi.util.lang.addBetaTag
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.systemLangContext
+import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
+import yokai.domain.manga.interactor.GetLibraryManga
+import eu.kanade.tachiyomi.source.LocalSource
 import java.util.*
+import kotlinx.coroutines.runBlocking
 import eu.kanade.tachiyomi.data.preference.PreferenceKeys as Keys
 
 class SettingsGeneralController : SettingsLegacyController() {
 
     private val isUpdaterEnabled = BuildConfig.INCLUDE_UPDATER
+    private val getLibraryManga: GetLibraryManga by injectLazy()
+    private val coverFinder: CoverFinder by injectLazy()
 
     var lastThemeXLight: Int? = null
     var lastThemeXDark: Int? = null
@@ -217,6 +226,27 @@ class SettingsGeneralController : SettingsLegacyController() {
                 }
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                     infoPreference(MR.strings.language_requires_app_restart)
+                }
+            }
+        }
+
+        val missingCoverCount = runBlocking {
+            getLibraryManga.await().count { item ->
+                val m = item.manga
+                m.source != LocalSource.ID && !coverFinder.hasCustomCover(m) && !coverFinder.hasValidCover(m)
+            }
+        }
+        preferenceCategory {
+            title = "Covers"
+            preference {
+                key = "recover_missing_covers"
+                isPersistent = false
+                title = "Recover missing covers"
+                summary = if (missingCoverCount == 0) "All titles have a cover" else "$missingCoverCount titles have no cover"
+                isEnabled = missingCoverCount > 0
+                onClick {
+                    CoverFinderJob.startAll(context, force = true)
+                    startActivity(android.content.Intent(context, CoverFinderActivity::class.java))
                 }
             }
         }
