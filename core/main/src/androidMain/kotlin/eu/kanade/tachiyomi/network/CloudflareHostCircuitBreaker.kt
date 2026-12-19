@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
  * After [failureThreshold] consecutive failed solves for a host, the host is paused for
  * [pauseMs]. While paused, requests fail immediately instead of waiting for the solver.
  */
-class CloudflareHostCircuitBreaker(
+open class CloudflareHostCircuitBreaker(
     private val failureThreshold: Int = 2,
     private val pauseMs: Long = 10L * 60L * 1000L,
     private val clock: () -> Long = System::currentTimeMillis,
