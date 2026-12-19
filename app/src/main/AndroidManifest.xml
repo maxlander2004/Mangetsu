@@ -192,6 +192,16 @@
                     android:host="shikimori-auth"
                     android:scheme="mangetsu" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="shikimori-auth"
+                    android:scheme="yokai" />
+            </intent-filter>
         </activity>
         <activity
             android:name=".ui.setting.track.BangumiLoginActivity"
@@ -206,6 +216,16 @@
                 <data
                     android:host="bangumi-auth"
                     android:scheme="mangetsu" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="bangumi-auth"
+                    android:scheme="yokai" />
             </intent-filter>
         </activity>
 
