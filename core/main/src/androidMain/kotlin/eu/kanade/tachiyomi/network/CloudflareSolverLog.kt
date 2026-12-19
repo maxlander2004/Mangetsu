@@ -7,16 +7,51 @@ import co.touchlab.kermit.Logger
  * CrashLogUtil adds it to the Dump logs report.
  */
 object CloudflareSolverLog {
-    private const val MAX_ENTRIES = 60
+    private const val MAX_ENTRIES = 30
     private val entries = ArrayDeque<String>()
 
     fun record(host: String, attempt: Int, result: String, durationMs: Long) {
-        val line = "Cloudflare solve host=$host attempt=$attempt result=$result ms=$durationMs"
+        record(host, "hidden", result, durationMs, attempt = attempt)
+    }
+
+    fun record(
+        host: String,
+        mode: String,
+        result: String,
+        durationMs: Long,
+        webViewVersion: String = "unknown",
+        httpCode: Int = 0,
+        cfMitigated: String? = null,
+        attempt: Int? = null,
+    ) {
+        val line = buildString {
+            append("Cloudflare solve host=$host")
+            if (attempt != null) append(" attempt=$attempt")
+            append(" mode=$mode")
+            append(" result=$result")
+            append(" ms=$durationMs")
+            append(" webview=$webViewVersion")
+            append(" http=$httpCode")
+            val mitigated = cfMitigated ?: "none"
+            append(" cf-mitigated=$mitigated")
+        }
         Logger.i { line }
         synchronized(entries) {
             entries.addLast(line)
             while (entries.size > MAX_ENTRIES) entries.removeFirst()
         }
+    }
+
+    fun record(
+        host: String,
+        mode: String,
+        result: CloudflareSolveResult,
+        durationMs: Long,
+        webViewVersion: String = "unknown",
+        httpCode: Int = 0,
+        cfMitigated: String? = null,
+    ) {
+        record(host, mode, result.toLogToken(), durationMs, webViewVersion, httpCode, cfMitigated)
     }
 
     fun text(): String = synchronized(entries) { entries.joinToString("\n") }

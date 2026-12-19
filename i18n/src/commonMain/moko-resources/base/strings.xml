@@ -1084,7 +1084,7 @@
     <string name="failed_to_bypass_cloudflare">Failed to bypass Cloudflare</string>
     <string name="solving_captcha_automatically">Solving captcha automatically…</string>
     <string name="captcha_automatic_check_failed">Automatic check did not finish. Complete the verification below.</string>
-    <string name="cloudflare_blocked_message">Cloudflare blocked this source for your network. Try another network or wait, then retry.</string>
+    <string name="cloudflare_blocked_message">This site is blocking this device or network. Try another network, or another source.</string>
     <string name="information_cloudflare_help">Tap here for help with Cloudflare</string>
     <string name="please_update_webview">Please update the WebView app for better compatibility</string>
     <string name="information_webview_required">WebView is required for the app to function</string>
