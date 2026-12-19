@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.CatalogueSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -50,7 +51,7 @@ import java.util.Locale
 class KotatsuCatalogueSource(
     private val parser: MangaParser,
     override val id: Long = generateId(parser.source.title, parser.source.locale),
-) : HttpSource() {
+) : HttpSource(), ConfigurableSource {
 
     private val pageMangaMap = object : LinkedHashMap<String, org.koitharu.kotatsu.parsers.model.MangaPage>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, org.koitharu.kotatsu.parsers.model.MangaPage>?): Boolean = size > 1024
@@ -540,6 +541,91 @@ class KotatsuCatalogueSource(
             }
         }
     }
+    override fun setupPreferenceScreen(screen: androidx.preference.PreferenceScreen) {
+        val context = screen.context
+        val prefs = context.getSharedPreferences("kotatsu_source_config", android.content.Context.MODE_PRIVATE)
+        val sourceName = name
+        val prefix = sourceName + ":"
+        val keys = mutableListOf<org.koitharu.kotatsu.parsers.config.ConfigKey<*>>()
+        runCatching { parser.onCreateConfig(keys) }
+        if (keys.none { it is org.koitharu.kotatsu.parsers.config.ConfigKey.Domain }) {
+            keys.add(0, parser.configKeyDomain)
+        }
+
+        for (key in keys) {
+            when (key) {
+                is org.koitharu.kotatsu.parsers.config.ConfigKey.Domain -> {
+                    val lp = androidx.preference.ListPreference(context).apply {
+                        this.key = prefix + key.key
+                        title = "Domain"
+                        entries = key.presetValues.map { it as CharSequence }.toTypedArray()
+                        entryValues = key.presetValues.map { it as CharSequence }.toTypedArray()
+                        setDefaultValue(key.defaultValue)
+                        summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { pref ->
+                            prefs.getString(pref.key, key.defaultValue)
+                        }
+                    }
+                    screen.addPreference(lp)
+                }
+                is org.koitharu.kotatsu.parsers.config.ConfigKey.ShowSuspiciousContent -> {
+                    val sp = androidx.preference.SwitchPreferenceCompat(context).apply {
+                        this.key = prefix + key.key
+                        title = "Show suspicious content"
+                        setDefaultValue(key.defaultValue)
+                    }
+                    screen.addPreference(sp)
+                }
+                is org.koitharu.kotatsu.parsers.config.ConfigKey.UserAgent -> {
+                    val ep = androidx.preference.EditTextPreference(context).apply {
+                        this.key = prefix + key.key
+                        title = "User agent"
+                        setDefaultValue(key.defaultValue)
+                        summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.EditTextPreference> { pref ->
+                            prefs.getString(pref.key, key.defaultValue)
+                        }
+                    }
+                    screen.addPreference(ep)
+                }
+                is org.koitharu.kotatsu.parsers.config.ConfigKey.SplitByTranslations -> {
+                    val sp = androidx.preference.SwitchPreferenceCompat(context).apply {
+                        this.key = prefix + key.key
+                        title = "Split by translations"
+                        setDefaultValue(key.defaultValue)
+                    }
+                    screen.addPreference(sp)
+                }
+                is org.koitharu.kotatsu.parsers.config.ConfigKey.PreferredImageServer -> {
+                    val lp = androidx.preference.ListPreference(context).apply {
+                        this.key = prefix + key.key
+                        title = "Image server"
+                        val vals = (key.presetValues.values.filterNotNull())
+                        entries = vals.toTypedArray()
+                        entryValues = vals.toTypedArray()
+                        setDefaultValue(key.defaultValue)
+                    }
+                    screen.addPreference(lp)
+                }
+                is org.koitharu.kotatsu.parsers.config.ConfigKey.DisableUpdateChecking -> {
+                    val sp = androidx.preference.SwitchPreferenceCompat(context).apply {
+                        this.key = prefix + key.key
+                        title = "Disable update checking"
+                        setDefaultValue(key.defaultValue)
+                    }
+                    screen.addPreference(sp)
+                }
+                is org.koitharu.kotatsu.parsers.config.ConfigKey.InterceptCloudflare -> {
+                    val sp = androidx.preference.SwitchPreferenceCompat(context).apply {
+                        this.key = prefix + key.key
+                        title = "Intercept Cloudflare"
+                        setDefaultValue(key.defaultValue)
+                    }
+                    screen.addPreference(sp)
+                }
+                else -> { /* ignore unknown */ }
+            }
+        }
+    }
+
 
     override suspend fun getMangaDetails(manga: SManga): SManga {
         return tryDomainFallback(manga.url) {

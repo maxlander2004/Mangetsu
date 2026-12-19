@@ -582,7 +582,9 @@ open class BrowseSourceController(bundle: Bundle) :
     }
 
     private fun openSourceSettings() {
-        // Extension details removed.
+        val source = presenter.source as? eu.kanade.tachiyomi.source.ConfigurableSource ?: return
+        val bundle = android.os.Bundle().apply { putLong(eu.kanade.tachiyomi.ui.source.SourceSettingsController.SOURCE_ID_KEY, presenter.source.id) }
+        router.pushController(eu.kanade.tachiyomi.ui.source.SourceSettingsController(bundle).withFadeTransaction())
     }
 
     override fun onChangeStarted(handler: ControllerChangeHandler, type: ControllerChangeType) {
