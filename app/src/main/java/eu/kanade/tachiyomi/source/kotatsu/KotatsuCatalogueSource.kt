@@ -137,6 +137,18 @@ class KotatsuCatalogueSource(
     @Volatile
     private var activeFilter: MangaListFilter = MangaListFilter.EMPTY
 
+    // Per-request-key paging state (Fix 2/3/4 of infinite-scroll work).
+    private val offsetMaps = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<Int, Int>>()
+    private val seenUrls = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap.KeySetView<String, Boolean>>()
+    private val lastRawPageSize = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val storedPopularOrder = java.util.concurrent.ConcurrentHashMap<String, SortOrder>()
+    private val dupGuardLogged = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicBoolean>()
+
+    private fun requestKey(kind: String, query: String, filters: Any?): String =
+        "$kind|$query|${filters?.toString().orEmpty()}"
+
+    private fun lastPageSize(key: String): Int = lastRawPageSize.getOrDefault(key, 20)
+
     private fun loadFilterOptions(): MangaListFilterOptions {
         val now = System.currentTimeMillis()
         val cached = filterOptionsCache
@@ -326,8 +338,16 @@ class KotatsuCatalogueSource(
     fun popularFallbackNote(): String? = popularFallbackNotes[id]
 
     override suspend fun getPopularManga(page: Int): MangasPage {
+        val key = requestKey("popular", "", activeFilter)
         return tryDomainFallback(baseUrl) {
-            val offset = (page - 1) * PAGE_SIZE
+            // Reset paging state on page 1 (pull to refresh / new filter).
+            if (page == 1) {
+                offsetMaps.remove(key)
+                seenUrls.remove(key)
+                storedPopularOrder.remove(key)
+            }
+            val offset = offsetMaps.getOrPut(key) { java.util.concurrent.ConcurrentHashMap() }[page]
+                ?: ((page - 1) * lastPageSize(key))
             try {
                 val supported = parser.availableSortOrders
                 val ordered = buildList {
@@ -340,12 +360,18 @@ class KotatsuCatalogueSource(
                     }
                 }.ifEmpty { listOf(SortOrder.POPULARITY) }
 
+                // Fix 4: use stored order on later pages; only run fallback on page 1.
+                val stored = storedPopularOrder[key]
+                val ordersToTry = if (page == 1 || stored == null) ordered else listOf(stored)
+
                 var lastError: Throwable? = null
                 var popularEmpty = false
-                for (order in ordered) {
+                for (order in ordersToTry) {
                     try {
-                        val list = parser.getList(offset, order, activeFilter)
-                        val mangas = list.map(::toSManga).filter { manga ->
+                        val rawList = parser.getList(offset, order, activeFilter)
+                        val rawCount = rawList.size
+                        val mangasAll = rawList.map(::toSManga)
+                        val mangas = mangasAll.filter { manga ->
                             if (manga.title.cleanSourceText().isNullOrBlank()) {
                                 if (skippedNullTitleLogged.compareAndSet(false, true)) {
                                     co.touchlab.kermit.Logger.w { "Kotatsu source=$name: skipping manga with blank/null title" }
@@ -359,14 +385,37 @@ class KotatsuCatalogueSource(
                         if (order == SortOrder.POPULARITY && mangas.isEmpty()) {
                             popularEmpty = true
                         }
-                        if (mangas.isNotEmpty() || order == ordered.last()) {
+                        // Duplicate guard (Fix 3).
+                        val seen = seenUrls.getOrPut(key) { java.util.concurrent.ConcurrentHashMap.newKeySet() }
+                        val newUrls = mangas.map { it.url }.filter { it !in seen }
+                        val allDup = mangas.isNotEmpty() && newUrls.isEmpty()
+                        if (allDup) {
+                            val flag = dupGuardLogged.getOrPut(key) { java.util.concurrent.atomic.AtomicBoolean(false) }
+                            if (flag.compareAndSet(false, true)) {
+                                co.touchlab.kermit.Logger.w { "Kotatsu source=$name: parser returns the same page again" }
+                            }
+                        }
+                        val keptMangas = if (allDup) emptyList() else mangas.filter { it.url !in seen }.ifEmpty { mangas }
+                        // Record new seen urls.
+                        mangas.forEach { seen.add(it.url) }
+
+                        if (mangas.isNotEmpty() || order == ordersToTry.last()) {
                             if (order != SortOrder.POPULARITY && popularEmpty) {
                                 popularFallbackNotes[id] = "Popular is not available for this source; showing ${order.name.lowercase()}"
                             } else if (order == SortOrder.POPULARITY) {
                                 popularFallbackNotes.remove(id)
                             }
+                            // Store chosen order for later pages.
+                            storedPopularOrder[key] = order
+
+                            // Record offset for next page.
+                            val map = offsetMaps.getOrPut(key) { java.util.concurrent.ConcurrentHashMap() }
+                            map[page + 1] = offset + rawCount
+                            if (rawCount > 0) lastRawPageSize[key] = rawCount
+
                             recordSuccess()
-                            return@tryDomainFallback MangasPage(mangas, mangas.size >= PAGE_SIZE)
+                            val hasNext = rawCount > 0 && !allDup
+                            return@tryDomainFallback MangasPage(keptMangas, hasNext)
                         }
                     } catch (e: Throwable) {
                         lastError = e
@@ -386,11 +435,18 @@ class KotatsuCatalogueSource(
     }
 
     override suspend fun getLatestUpdates(page: Int): MangasPage {
+        val key = requestKey("latest", "", activeFilter)
         return tryDomainFallback(baseUrl) {
-            val offset = (page - 1) * PAGE_SIZE
+            if (page == 1) {
+                offsetMaps.remove(key)
+                seenUrls.remove(key)
+            }
+            val offset = offsetMaps.getOrPut(key) { java.util.concurrent.ConcurrentHashMap() }[page]
+                ?: ((page - 1) * lastPageSize(key))
             try {
-                val list = parser.getList(offset, SortOrder.NEWEST, activeFilter)
-                val mangas = list.map(::toSManga).filter { manga ->
+                val rawList = parser.getList(offset, SortOrder.NEWEST, activeFilter)
+                val rawCount = rawList.size
+                val mangas = rawList.map(::toSManga).filter { manga ->
                     if (manga.title.cleanSourceText().isNullOrBlank()) {
                         if (skippedNullTitleLogged.compareAndSet(false, true)) {
                             co.touchlab.kermit.Logger.w { "Kotatsu source=$name: skipping manga with blank/null title" }
@@ -401,8 +457,24 @@ class KotatsuCatalogueSource(
                         true
                     }
                 }
+                val seen = seenUrls.getOrPut(key) { java.util.concurrent.ConcurrentHashMap.newKeySet() }
+                val allDup = mangas.isNotEmpty() && mangas.all { it.url in seen }
+                if (allDup) {
+                    val flag = dupGuardLogged.getOrPut(key) { java.util.concurrent.atomic.AtomicBoolean(false) }
+                    if (flag.compareAndSet(false, true)) {
+                        co.touchlab.kermit.Logger.w { "Kotatsu source=$name: parser returns the same page again" }
+                    }
+                }
+                val keptMangas = if (allDup) emptyList() else mangas.filter { it.url !in seen }.ifEmpty { mangas }
+                mangas.forEach { seen.add(it.url) }
+
+                val map = offsetMaps.getOrPut(key) { java.util.concurrent.ConcurrentHashMap() }
+                map[page + 1] = offset + rawCount
+                if (rawCount > 0) lastRawPageSize[key] = rawCount
+
                 recordSuccess()
-                MangasPage(mangas, mangas.size >= PAGE_SIZE)
+                val hasNext = rawCount > 0 && !allDup
+                MangasPage(keptMangas, hasNext)
             } catch (e: Throwable) {
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
@@ -411,8 +483,14 @@ class KotatsuCatalogueSource(
     }
 
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
+        val key = requestKey("search", query, filters)
         return tryDomainFallback(baseUrl) {
-            val offset = (page - 1) * PAGE_SIZE
+            if (page == 1) {
+                offsetMaps.remove(key)
+                seenUrls.remove(key)
+            }
+            val offset = offsetMaps.getOrPut(key) { java.util.concurrent.ConcurrentHashMap() }[page]
+                ?: ((page - 1) * lastPageSize(key))
             val (parsedOrder, parsedFilterBase) = filtersToMangaListFilter(filters)
             val searchWithFilters = parser.filterCapabilities.isSearchWithFiltersSupported
             val finalFilter = if (query.isNotBlank() && parsedFilterBase.hasNonSearchOptions() && !searchWithFilters) {
@@ -425,8 +503,9 @@ class KotatsuCatalogueSource(
             activeFilter = finalFilter
             activeSortOrder = order
             try {
-                val list = parser.getList(offset, order, finalFilter)
-                val mangas = list.map(::toSManga).filter { manga ->
+                val rawList = parser.getList(offset, order, finalFilter)
+                val rawCount = rawList.size
+                val mangas = rawList.map(::toSManga).filter { manga ->
                     if (manga.title.cleanSourceText().isNullOrBlank()) {
                         if (skippedNullTitleLogged.compareAndSet(false, true)) {
                             co.touchlab.kermit.Logger.w { "Kotatsu source=$name: skipping manga with blank/null title" }
@@ -437,8 +516,24 @@ class KotatsuCatalogueSource(
                         true
                     }
                 }
+                val seen = seenUrls.getOrPut(key) { java.util.concurrent.ConcurrentHashMap.newKeySet() }
+                val allDup = mangas.isNotEmpty() && mangas.all { it.url in seen }
+                if (allDup) {
+                    val flag = dupGuardLogged.getOrPut(key) { java.util.concurrent.atomic.AtomicBoolean(false) }
+                    if (flag.compareAndSet(false, true)) {
+                        co.touchlab.kermit.Logger.w { "Kotatsu source=$name: parser returns the same page again" }
+                    }
+                }
+                val keptMangas = if (allDup) emptyList() else mangas.filter { it.url !in seen }.ifEmpty { mangas }
+                mangas.forEach { seen.add(it.url) }
+
+                val map = offsetMaps.getOrPut(key) { java.util.concurrent.ConcurrentHashMap() }
+                map[page + 1] = offset + rawCount
+                if (rawCount > 0) lastRawPageSize[key] = rawCount
+
                 recordSuccess()
-                MangasPage(mangas, mangas.size >= PAGE_SIZE)
+                val hasNext = rawCount > 0 && !allDup
+                MangasPage(keptMangas, hasNext)
             } catch (e: Throwable) {
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
