@@ -107,7 +107,7 @@ class CloudflareInterceptor(
                 } else {
                     // One hidden WebView attempt only; never repeat it.
                     val result = try {
-                        resolveWithWebView(request, oldCookie)
+                        resolveWithWebView(request)
                     } catch (e: Throwable) {
                         lastError = e
                         SolveResult(false, null)
@@ -156,7 +156,6 @@ class CloudflareInterceptor(
     @SuppressLint("SetJavaScriptEnabled")
     private fun resolveWithWebView(
         originalRequest: Request,
-        oldCookie: Cookie?,
     ): SolveResult {
         val latch = CountDownLatch(1)
         val handler = Handler(Looper.getMainLooper())
@@ -164,6 +163,7 @@ class CloudflareInterceptor(
         var webview: WebView? = null
         var usedUserAgent: String? = null
         var challengeFound = false
+        var challengeMarkersSeen = false
         var cloudflareBypassed = false
         var isWebViewOutdated = false
         var pageFinished = false
@@ -177,11 +177,8 @@ class CloudflareInterceptor(
             webview = wv
             usedUserAgent = wv.settings.userAgentString
 
-            fun cookieChanged(): Boolean {
-                val cookie = cookieManager.get(originalUrl)
-                    .firstOrNull { it.name == "cf_clearance" }
-                return cookie != null && cookie != oldCookie
-            }
+            fun hasClearance(): Boolean =
+                cookieManager.get(originalUrl).any { it.name == "cf_clearance" }
 
             fun finishSolved() {
                 if (cloudflareBypassed) return
@@ -192,26 +189,40 @@ class CloudflareInterceptor(
 
             fun checkPage(view: WebView) {
                 if (cloudflareBypassed) return
-                val changed = cookieChanged()
                 view.evaluateJavascript(CLOUDFLARE_PAGE_STATE_JS) { raw ->
                     if (cloudflareBypassed) return@evaluateJavascript
                     val state = raw?.trim()?.trim('"') ?: ""
+                    val clearance = hasClearance()
                     when {
                         state == "blocked" -> {
+                            challengeMarkersSeen = true
                             handler.removeCallbacksAndMessages(null)
                             latch.countDown()
                         }
-                        state == "ok" || (changed && state != "challenge" && state != "loading" && state != "empty") -> {
-                            finishSolved()
+                        state == "ok" -> {
+                            // ok only counts when a clearance cookie exists, or when the page
+                            // never showed challenge markers on first load (no Cloudflare page).
+                            if (clearance || !challengeMarkersSeen) {
+                                finishSolved()
+                            } else {
+                                // Not solved: let the circuit breaker count this attempt.
+                                handler.removeCallbacksAndMessages(null)
+                                latch.countDown()
+                            }
                         }
-                        state == "challenge" || state == "loading" || state == "empty" -> {
-                            // Keep checking while the challenge scripts run.
+                        state == "challenge" -> {
+                            challengeMarkersSeen = true
+                            if (!cloudflareBypassed) {
+                                handler.postDelayed({ if (!cloudflareBypassed) checkPage(view) }, 900L)
+                            }
+                        }
+                        state == "loading" || state == "empty" -> {
                             if (!cloudflareBypassed) {
                                 handler.postDelayed({ if (!cloudflareBypassed) checkPage(view) }, 900L)
                             }
                         }
                         else -> {
-                            if (changed) finishSolved()
+                            if (clearance) finishSolved()
                             else if (!cloudflareBypassed) {
                                 handler.postDelayed({ if (!cloudflareBypassed) checkPage(view) }, 900L)
                             }
@@ -236,6 +247,7 @@ class CloudflareInterceptor(
                     if (!isMainFrame) return
                     if (errorCode in ERROR_CODES) {
                         challengeFound = true
+                        challengeMarkersSeen = true
                         // The HTTP error page may still contain a solvable challenge.
                         if (pageFinished) checkPage(view)
                     } else if (errorCode != 0) {
