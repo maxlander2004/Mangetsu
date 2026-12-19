@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.track.anilist
 
-import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.AppUserAgent
+
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -41,7 +42,7 @@ class AnilistInterceptor(private val anilist: Anilist, private var token: String
         // Add the authorization header to the original request.
         val authRequest = originalRequest.newBuilder()
             .addHeader("Authorization", "Bearer ${oauth!!.accessToken}")
-            .header("User-Agent", "null2264/yokai/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
+            .header("User-Agent", AppUserAgent.value)
             .build()
 
         return chain.proceed(authRequest)

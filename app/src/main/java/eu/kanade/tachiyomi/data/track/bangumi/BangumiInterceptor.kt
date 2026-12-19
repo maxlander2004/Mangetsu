@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.track.bangumi
 
-import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.AppUserAgent
+
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMOAuth
 import kotlinx.serialization.json.Json
 import okhttp3.FormBody
@@ -33,7 +34,7 @@ class BangumiInterceptor(val bangumi: Bangumi) : Interceptor {
 
         val authRequest = if (originalRequest.method == "GET") {
             originalRequest.newBuilder()
-                .header("User-Agent", "null2264/yokai/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
+                .header("User-Agent", AppUserAgent.value)
                 .url(
                     originalRequest.url.newBuilder()
                         .addQueryParameter("access_token", currAuth.accessToken).build(),
@@ -42,7 +43,7 @@ class BangumiInterceptor(val bangumi: Bangumi) : Interceptor {
         } else {
             originalRequest.newBuilder()
                 .post(addToken(currAuth.accessToken, originalRequest.body as FormBody))
-                .header("User-Agent", "null2264/yokai/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
+                .header("User-Agent", AppUserAgent.value)
                 .build()
         }
 

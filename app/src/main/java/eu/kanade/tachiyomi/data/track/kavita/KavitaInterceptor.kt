@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.track.kavita
 
-import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.AppUserAgent
+
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -18,7 +19,7 @@ class KavitaInterceptor(private val kavita: Kavita) : Interceptor {
         // Add the authorization header to the original request.
         val authRequest = originalRequest.newBuilder()
             .addHeader("Authorization", "Bearer $jwtToken")
-            .header("User-Agent", "null2264/yokai/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
+            .header("User-Agent", AppUserAgent.value)
             .build()
 
         return chain.proceed(authRequest)
