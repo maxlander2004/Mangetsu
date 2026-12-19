@@ -36,6 +36,8 @@ import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuFilterState
 import eu.kanade.tachiyomi.source.kotatsu.detailMessage
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.pkgName
@@ -151,6 +153,9 @@ open class BrowseSourceController(bundle: Bundle) :
 
     /** Current filter sheet */
     private var filterSheet: SourceFilterSheet? = null
+
+    /** Last applied Kotatsu filter state. */
+    var kotatsuFilterState: KotatsuFilterState? = null
     private var lastPosition: Int = -1
 
     // Basically a cache just so the filter sheet is shown faster
@@ -219,8 +224,13 @@ open class BrowseSourceController(bundle: Bundle) :
             updatePopLatestIcons()
         }
         binding.btnGroupFilter.setOnClickListener {
-            showFilters()
-            binding.btnGroupFilter.isChecked = isFiltered()
+            if (presenter.source is KotatsuCatalogueSource) {
+                val bundle = android.os.Bundle().apply { putLong(eu.kanade.tachiyomi.ui.source.browse.KotatsuFilterController.SOURCE_ID_KEY, presenter.source.id) }
+                router.pushController(eu.kanade.tachiyomi.ui.source.browse.KotatsuFilterController(bundle).withFadeTransaction())
+            } else {
+                showFilters()
+                binding.btnGroupFilter.isChecked = isFiltered()
+            }
         }
         updatePopLatestIcons()
 
@@ -393,6 +403,24 @@ open class BrowseSourceController(bundle: Bundle) :
         adapter?.clear()
         presenter.setSourceFilter(if (allDefault) FilterList() else presenter.sourceFilters)
         updatePopLatestIcons()
+    }
+
+    /** Apply a Kotatsu filter state coming from the dedicated filter screen. */
+    fun applyKotatsuFilter(state: KotatsuFilterState, filterList: FilterList) {
+        kotatsuFilterState = state
+        showProgressBar()
+        adapter?.clear()
+        presenter.sourceFilters = filterList
+        presenter.restartPager(filters = filterList)
+        updatePopLatestIcons()
+        // Badge: show active filter count on the filter button.
+        val count = state.includedTags.size + state.excludedTags.size + state.states.size + state.contentRatings.size + state.types.size + state.demographics.size +
+            (if (state.locale != null) 1 else 0) + (if (state.originalLocale != null) 1 else 0) +
+            (if (state.year != org.koitharu.kotatsu.parsers.model.YEAR_UNKNOWN) 1 else 0) +
+            (if (state.yearFrom != org.koitharu.kotatsu.parsers.model.YEAR_UNKNOWN) 1 else 0) +
+            (if (state.yearTo != org.koitharu.kotatsu.parsers.model.YEAR_UNKNOWN) 1 else 0) +
+            (if (state.author.isNotBlank()) 1 else 0)
+        binding.btnGroupFilter.text = if (count > 0) "Filter ($count)" else (activity?.getString(MR.strings.filter) ?: "Filter")
     }
 
     private fun showFilters() {

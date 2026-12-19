@@ -150,6 +150,102 @@ class KotatsuCatalogueSource(
 
     private fun lastPageSize(key: String): Int = lastRawPageSize.getOrDefault(key, 20)
 
+    /** Public access to cached filter options. */
+    suspend fun kotatsuFilterOptions(): MangaListFilterOptions = loadFilterOptions()
+
+    /** Public access to filter capabilities. */
+    val kotatsuFilterCapabilities: org.koitharu.kotatsu.parsers.model.MangaListFilterCapabilities
+        get() = parser.filterCapabilities
+
+    /** Public access to available sort orders. */
+    val kotatsuAvailableSortOrders: Collection<org.koitharu.kotatsu.parsers.model.SortOrder>
+        get() = parser.availableSortOrders
+
+    /** Rebuild a [FilterList] from a stable-id state. */
+    fun kotatsuFilterListFromState(state: KotatsuFilterState, opts: MangaListFilterOptions): FilterList {
+        return applyStateToFilterList(state, opts)
+    }
+
+    private fun applyStateToFilterList(state: KotatsuFilterState, opts: MangaListFilterOptions): FilterList {
+        val caps = parser.filterCapabilities
+        val result = mutableListOf<Filter<*>>()
+        for (f in getFilterList()) {
+            when (f) {
+                is SortFilter -> {
+                    val idx = state.sort?.let { s -> parser.availableSortOrders.indexOfFirst { it.name == s } } ?: 0
+                    result.add(SortFilter(f.name, f.values, if (idx < 0) 0 else idx))
+                }
+                is LanguageFilter -> {
+                    val idx = if (state.locale == null) 0 else (opts.availableLocales.toList().indexOfFirst { it.toString() == state.locale } + 1).coerceAtLeast(0)
+                    result.add(LanguageFilter(f.name, f.values, idx))
+                }
+                is OriginalLanguageFilter -> {
+                    val idx = if (state.originalLocale == null) 0 else (opts.availableLocales.toList().indexOfFirst { it.toString() == state.originalLocale } + 1).coerceAtLeast(0)
+                    result.add(OriginalLanguageFilter(f.name, f.values, idx))
+                }
+                is Filter.Group<*> -> {
+                    val sub = f.state as? List<*> ?: emptyList<Any?>()
+                    when {
+                        sub.any { it is GenreFilter } -> {
+                            val newSub = (sub as? List<GenreFilter>)?.map { g ->
+                                val key = g.tag?.key
+                                val ns = when {
+                                    key != null && key in state.includedTags -> Filter.TriState.STATE_INCLUDE
+                                    key != null && key in state.excludedTags -> Filter.TriState.STATE_EXCLUDE
+                                    else -> Filter.TriState.STATE_IGNORE
+                                }
+                                GenreFilter(g.name, ns).apply { tag = g.tag }
+                            } ?: sub
+                            result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
+                        }
+                        f.name.equals("State", ignoreCase = true) -> {
+                            val newSub = (sub as? List<CheckBoxFilter>)?.mapIndexed { i, cb ->
+                                val name = opts.availableStates.toList().getOrNull(i)?.name
+                                CheckBoxFilter(cb.name, name != null && name in state.states)
+                            } ?: sub
+                            result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
+                        }
+                        f.name.equals("Content rating", ignoreCase = true) -> {
+                            val newSub = (sub as? List<CheckBoxFilter>)?.mapIndexed { i, cb ->
+                                val name = opts.availableContentRating.toList().getOrNull(i)?.name
+                                CheckBoxFilter(cb.name, name != null && name in state.contentRatings)
+                            } ?: sub
+                            result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
+                        }
+                        f.name.equals("Content type", ignoreCase = true) -> {
+                            val newSub = (sub as? List<CheckBoxFilter>)?.mapIndexed { i, cb ->
+                                val name = opts.availableContentTypes.toList().getOrNull(i)?.name
+                                CheckBoxFilter(cb.name, name != null && name in state.types)
+                            } ?: sub
+                            result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
+                        }
+                        f.name.equals("Demographic", ignoreCase = true) -> {
+                            val newSub = (sub as? List<CheckBoxFilter>)?.mapIndexed { i, cb ->
+                                val name = opts.availableDemographics.toList().getOrNull(i)?.name
+                                CheckBoxFilter(cb.name, name != null && name in state.demographics)
+                            } ?: sub
+                            result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
+                        }
+                        else -> result.add(f)
+                    }
+                }
+                is TextFilter -> {
+                    val fname = f.name.lowercase()
+                    val value = when {
+                        fname.contains("year from") -> if (state.yearFrom == org.koitharu.kotatsu.parsers.model.YEAR_UNKNOWN) "" else state.yearFrom.toString()
+                        fname.contains("year to") -> if (state.yearTo == org.koitharu.kotatsu.parsers.model.YEAR_UNKNOWN) "" else state.yearTo.toString()
+                        fname.contains("year") -> if (state.year == org.koitharu.kotatsu.parsers.model.YEAR_UNKNOWN) "" else state.year.toString()
+                        fname.contains("author") -> state.author
+                        else -> f.state
+                    }
+                    result.add(TextFilter(f.name, value))
+                }
+                else -> result.add(f)
+            }
+        }
+        return FilterList(result)
+    }
+
     private fun loadFilterOptions(): MangaListFilterOptions {
         val now = System.currentTimeMillis()
         val cached = filterOptionsCache
