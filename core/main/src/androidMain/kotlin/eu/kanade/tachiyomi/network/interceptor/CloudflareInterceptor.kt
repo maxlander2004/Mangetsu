@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.network.AppVisibility
 import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
 import eu.kanade.tachiyomi.network.CloudflareHostBreaker
 import eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker
+import eu.kanade.tachiyomi.network.CloudflareSolveResult
 import eu.kanade.tachiyomi.network.CloudflareSolverLog
 import eu.kanade.tachiyomi.network.CloudflareUiSolver
 import eu.kanade.tachiyomi.network.CloudflareVerification
@@ -103,6 +104,10 @@ class CloudflareInterceptor(
                 var lastError: Throwable? = null
                 val isImage = isImageRequest(request)
                 val foreground = AppVisibility.isForeground
+                val httpCode = response.code
+                val cfMitigated = response.headers["cf-mitigated"]
+                val webViewVersion = runCatching { android.webkit.WebView.getCurrentWebViewPackage()?.versionName }
+                    .getOrNull() ?: "unknown"
 
                 if (foreground) {
                     executor.execute {
@@ -110,45 +115,63 @@ class CloudflareInterceptor(
                     }
                 }
 
-                        if (foreground && !isImage && uiSolver != null) {
-                            // Page request in the foreground: go straight to the manual verify dialog.
-                            val manualStarted = System.currentTimeMillis()
-                            val manualSolved = runCatching {
+                        var solveResult: CloudflareSolveResult = CloudflareSolveResult.REQUEST_CANCELLED
+                if (foreground && !isImage && uiSolver != null) {
+                            // Page request in the foreground: start in automatic mode and only
+                            // fall back to the manual dialog when auto mode does not finish.
+                            val solveStarted = System.currentTimeMillis()
+                            val result = runCatching {
                                 uiSolver.resolve(
                                     request.url.toString(),
                                     host,
-                                    UI_AUTO_TIMEOUT_MS,
-                                    manualOnly = true,
+                                    105_000L,
+                                    manualOnly = false,
                                     isCanceled = { call.isCanceled() },
                                 )
-                            }.onFailure { lastError = it }.getOrDefault(false)
+                            }.onFailure { lastError = it }.getOrDefault(CloudflareSolveResult.REQUEST_CANCELLED)
                             CloudflareSolverLog.record(
                                 host,
-                                1,
-                                if (manualSolved) "solved_manual" else "not_solved_manual",
-                                System.currentTimeMillis() - manualStarted,
+                                "auto",
+                                result,
+                                System.currentTimeMillis() - solveStarted,
+                                webViewVersion,
+                                httpCode,
+                                cfMitigated,
                             )
                             if (call.isCanceled()) throw IOException("Canceled")
-                            if (manualSolved) return@withLock finishSolve(chain, request, startedAt)
+                            solveResult = result
+                            if (result.isSolved) return@withLock finishSolve(chain, request, startedAt)
+                            if (result == CloudflareSolveResult.USER_CANCELLED ||
+                                result == CloudflareSolveResult.REQUEST_CANCELLED
+                            ) {
+                                throw IOException("Canceled", lastError)
+                            }
+                            if (result == CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE) {
+                                throw IOException(blockedMessage(), lastError)
+                            }
                         } else {
                             // One hidden WebView attempt only; never repeat it.
                             val hiddenStarted = System.currentTimeMillis()
-                            val result = try {
+                            val hiddenResult = try {
                                 resolveWithWebView(request, call)
                             } catch (e: Throwable) {
                                 if (call.isCanceled()) throw IOException("Canceled")
                                 lastError = e
-                                SolveResult(false, null)
+                                SolveResult(false, null, CloudflareSolveResult.TIMED_OUT_AUTO)
                             }
+                            solveResult = hiddenResult.result
                             CloudflareSolverLog.record(
                                 host,
-                                1,
-                                if (result.solved) "solved_webview" else "not_solved_webview",
+                                "hidden",
+                                hiddenResult.result,
                                 System.currentTimeMillis() - hiddenStarted,
+                                webViewVersion,
+                                httpCode,
+                                cfMitigated,
                             )
                             if (call.isCanceled()) throw IOException("Canceled")
-                            if (result.solved) {
-                                CloudflareVerification.recordSolved(host, result.userAgent)
+                            if (hiddenResult.solved) {
+                                CloudflareVerification.recordSolved(host, hiddenResult.userAgent)
                                 CloudflareHostBreaker.recordSuccess(host)
                                 return@withLock finishSolve(chain, request, startedAt)
                             }
@@ -156,9 +179,16 @@ class CloudflareInterceptor(
                                 // Background: post one throttled notification per host instead of opening UI.
                                 runCatching { uiSolver.showVerifyNotification(request.url.toString(), host) }
                             }
+                            if (hiddenResult.result == CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE) {
+                                throw IOException(blockedMessage(), lastError)
+                            }
                         }
 
-                        val paused = CloudflareHostBreaker.recordFailure(host)
+                        val paused = if (solveResult.countsAsFailure) {
+                            CloudflareHostBreaker.recordFailure(host)
+                        } else {
+                            false
+                        }
                         Logger.w { "Cloudflare challenge not solved for $host paused=$paused" }
                         if (paused) throw IOException(CloudflareHostCircuitBreaker.PAUSED_MESSAGE, lastError)
                         throw IOException(failureMessage(), lastError)
@@ -169,6 +199,9 @@ class CloudflareInterceptor(
             throw IOException("Waiting for captcha check", e)
         }
     }
+
+    private fun blockedMessage(): String =
+        context.getString(MR.strings.cloudflare_blocked_message)
 
     private fun failureMessage(): String =
         context.getString(MR.strings.failed_to_bypass_cloudflare) +
@@ -190,7 +223,7 @@ class CloudflareInterceptor(
         return chain.proceed(retryRequest)
     }
 
-    private data class SolveResult(val solved: Boolean, val userAgent: String?)
+    private data class SolveResult(val solved: Boolean, val userAgent: String?, val result: CloudflareSolveResult)
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun resolveWithWebView(
@@ -205,6 +238,7 @@ class CloudflareInterceptor(
         var challengeFound = false
         var challengeMarkersSeen = false
         var cloudflareBypassed = false
+        var blockedDetected = false
         var isWebViewOutdated = false
         var pageFinished = false
 
@@ -236,6 +270,7 @@ class CloudflareInterceptor(
                     when {
                         state == "blocked" -> {
                             challengeMarkersSeen = true
+                            blockedDetected = true
                             handler.removeCallbacksAndMessages(null)
                             latch.countDown()
                         }
@@ -323,7 +358,13 @@ class CloudflareInterceptor(
             context.toast(MR.strings.please_update_webview, Toast.LENGTH_LONG)
         }
 
-        return SolveResult(finished && cloudflareBypassed, usedUserAgent)
+        val resultType = when {
+            finished && cloudflareBypassed -> CloudflareSolveResult.SOLVED_AUTO
+            blockedDetected -> CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE
+            !finished -> CloudflareSolveResult.TIMED_OUT_AUTO
+            else -> CloudflareSolveResult.PAGE_ERROR(0)
+        }
+        return SolveResult(finished && cloudflareBypassed, usedUserAgent, resultType)
     }
 
     private fun clearClearanceCookies(url: okhttp3.HttpUrl) {
