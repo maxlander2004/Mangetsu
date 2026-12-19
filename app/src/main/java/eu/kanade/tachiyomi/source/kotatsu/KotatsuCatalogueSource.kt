@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.source.CatalogueSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -25,11 +26,17 @@ import org.koitharu.kotatsu.parsers.MangaParser
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
+import org.koitharu.kotatsu.parsers.model.YEAR_UNKNOWN
 import org.koitharu.kotatsu.parsers.model.MangaPage
 import org.koitharu.kotatsu.parsers.model.MangaState
 import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import org.koitharu.kotatsu.parsers.model.MangaTag
 import org.koitharu.kotatsu.parsers.model.SortOrder
+import org.koitharu.kotatsu.parsers.model.ContentRating
+import org.koitharu.kotatsu.parsers.model.ContentType
+import org.koitharu.kotatsu.parsers.model.Demographic
+import org.koitharu.kotatsu.parsers.model.MangaListFilterOptions
+import java.util.Locale
 
 /**
  * Wraps a Kotatsu [MangaParser] as a Mihon/Yokai [CatalogueSource].
@@ -39,6 +46,7 @@ import org.koitharu.kotatsu.parsers.model.SortOrder
  * like any other source. It assumes the kotatsu-parsers library is on the
  * classpath (see the composite-build / dependency wiring).
  */
+@OptIn(org.koitharu.kotatsu.parsers.InternalParsersApi::class)
 class KotatsuCatalogueSource(
     private val parser: MangaParser,
     override val id: Long = generateId(parser.source.title, parser.source.locale),
@@ -120,7 +128,197 @@ class KotatsuCatalogueSource(
             else "https://${domain.trim('/')}"
         }
 
-    override fun getFilterList(): FilterList = FilterList()
+    @Volatile
+    private var filterOptionsCache: MangaListFilterOptions? = null
+    @Volatile
+    private var filterOptionsCacheTime: Long = 0L
+    @Volatile
+    private var activeSortOrder: SortOrder? = null
+    @Volatile
+    private var activeFilter: MangaListFilter = MangaListFilter.EMPTY
+
+    private fun loadFilterOptions(): MangaListFilterOptions {
+        val now = System.currentTimeMillis()
+        val cached = filterOptionsCache
+        if (cached != null && now - filterOptionsCacheTime < 24 * 60 * 60 * 1000L) {
+            return cached
+        }
+        return try {
+            val opts = kotlinx.coroutines.runBlocking { parser.getFilterOptions() }
+            filterOptionsCache = opts
+            filterOptionsCacheTime = now
+            opts
+        } catch (e: Throwable) {
+            cached ?: MangaListFilterOptions()
+        }
+    }
+
+    // Filter subclasses so the existing SourceFilterSheet can render them.
+    class SortFilter(name: String, values: Array<String>, state: Int = 0) : Filter.Select<String>(name, values, state)
+    class LanguageFilter(name: String, values: Array<String>, state: Int = 0) : Filter.Select<String>(name, values, state)
+    class GenreFilter(name: String, state: Int = Filter.TriState.STATE_IGNORE) : Filter.TriState(name, state) {
+        var tag: MangaTag? = null
+    }
+    class CheckBoxFilter(name: String, state: Boolean = false) : Filter.CheckBox(name, state)
+    class GroupFilter(name: String, state: List<Filter<*>>) : Filter.Group<Filter<*>>(name, state)
+    class TextFilter(name: String, state: String = "") : Filter.Text(name, state)
+
+    override fun getFilterList(): FilterList {
+        val opts = loadFilterOptions()
+        val caps = parser.filterCapabilities
+        val items = mutableListOf<Filter<*>>()
+
+        // Sorting order.
+        val sortValues = parser.availableSortOrders.map { sortName(it) }.toTypedArray()
+        items.add(SortFilter("Sorting", sortValues, 0))
+
+        // Language.
+        if (opts.availableLocales.isNotEmpty()) {
+            val langValues = (listOf("All languages") + opts.availableLocales.map { it.displayLanguage }).toTypedArray()
+            items.add(LanguageFilter("Language", langValues, 0))
+        }
+
+        // Genres.
+        if (opts.availableTags.isNotEmpty()) {
+            val genreGroup = GroupFilter("Genres", opts.availableTags.sortedByDescending { it.key }.take(12).map { t ->
+                GenreFilter(t.title).apply { tag = t }
+            })
+            items.add(genreGroup)
+        }
+
+        // State.
+        if (opts.availableStates.isNotEmpty()) {
+            val stateGroup = GroupFilter("State", opts.availableStates.map { s ->
+                CheckBoxFilter(s.name.lowercase().replaceFirstChar { it.uppercase() })
+            })
+            // store mapping via tag? keep simple: states applied by name match later
+            items.add(stateGroup)
+        }
+
+        // Content rating.
+        if (opts.availableContentRating.isNotEmpty()) {
+            val ratingGroup = GroupFilter("Content rating", opts.availableContentRating.map { r ->
+                CheckBoxFilter(r.name.lowercase().replaceFirstChar { it.uppercase() })
+            })
+            items.add(ratingGroup)
+        }
+
+        // Content type.
+        if (opts.availableContentTypes.isNotEmpty()) {
+            val typeGroup = GroupFilter("Content type", opts.availableContentTypes.map { t ->
+                CheckBoxFilter(t.name.lowercase().replaceFirstChar { it.uppercase() })
+            })
+            items.add(typeGroup)
+        }
+
+        // Demographic.
+        if (opts.availableDemographics.isNotEmpty()) {
+            val demoGroup = GroupFilter("Demographic", opts.availableDemographics.map { d ->
+                CheckBoxFilter(d.name.lowercase().replaceFirstChar { it.uppercase() })
+            })
+            items.add(demoGroup)
+        }
+
+        // Year.
+        if (caps.isYearSupported) {
+            items.add(TextFilter("Year"))
+        }
+
+        return FilterList(items)
+    }
+
+    private fun sortName(order: SortOrder): String = when (order) {
+        SortOrder.POPULARITY -> "Popular"
+        SortOrder.UPDATED -> "Updated"
+        SortOrder.NEWEST -> "Newest"
+        SortOrder.RATING -> "Rating"
+        SortOrder.ALPHABETICAL -> "A-Z"
+        SortOrder.RELEVANCE -> "Relevance"
+        else -> order.name.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
+    /** Converts the current filter selections into a MangaListFilter + SortOrder. */
+    private fun filtersToMangaListFilter(filters: FilterList): Pair<SortOrder, MangaListFilter> {
+        val caps = parser.filterCapabilities
+        val opts = filterOptionsCache ?: MangaListFilterOptions()
+        var sort = parser.availableSortOrders.first()
+        var tags = emptySet<MangaTag>()
+        var tagsExclude = emptySet<MangaTag>()
+        var locale: Locale? = null
+        var states = emptySet<MangaState>()
+        var contentRating = emptySet<ContentRating>()
+        var types = emptySet<ContentType>()
+        var demographics = emptySet<Demographic>()
+        var year = YEAR_UNKNOWN
+        var yearFrom = YEAR_UNKNOWN
+        var yearTo = YEAR_UNKNOWN
+
+        for (f in filters) {
+            when (f) {
+                is SortFilter -> {
+                    val idx = f.state.coerceIn(0, parser.availableSortOrders.size - 1)
+                    sort = parser.availableSortOrders.toList().getOrNull(idx) ?: sort
+                }
+                is LanguageFilter -> {
+                    val idx = f.state
+                    if (idx > 0 && idx - 1 < opts.availableLocales.size) {
+                        locale = opts.availableLocales.toList().getOrNull(idx - 1)
+                    }
+                }
+                is Filter.Group<*> -> {
+                    val sub = f.state as? List<*> ?: emptyList<Any?>()
+                    // Genres group contains GenreFilter (TriState)
+                    if (sub.any { it is GenreFilter }) {
+                        tags = sub.filterIsInstance<GenreFilter>().filter { it.isIncluded() }.mapNotNull { it.tag }.toSet()
+                        tagsExclude = sub.filterIsInstance<GenreFilter>().filter { it.isExcluded() }.mapNotNull { it.tag }.toSet()
+                    }
+                    // State group: CheckBox per state
+                    if (sub.any { it is CheckBoxFilter } && opts.availableStates.isNotEmpty() && sub.size == opts.availableStates.size) {
+                        states = sub.mapIndexedNotNull { i, cb ->
+                            if ((cb as? CheckBoxFilter)?.state == true) opts.availableStates.toList().getOrNull(i) else null
+                        }.toSet()
+                    }
+                    // Content rating group
+                    if (sub.any { it is CheckBoxFilter } && opts.availableContentRating.isNotEmpty() && sub.size == opts.availableContentRating.size) {
+                        contentRating = sub.mapIndexedNotNull { i, cb ->
+                            if ((cb as? CheckBoxFilter)?.state == true) opts.availableContentRating.toList().getOrNull(i) else null
+                        }.toSet()
+                    }
+                    // Content type group
+                    if (sub.any { it is CheckBoxFilter } && opts.availableContentTypes.isNotEmpty() && sub.size == opts.availableContentTypes.size) {
+                        types = sub.mapIndexedNotNull { i, cb ->
+                            if ((cb as? CheckBoxFilter)?.state == true) opts.availableContentTypes.toList().getOrNull(i) else null
+                        }.toSet()
+                    }
+                    // Demographic group
+                    if (sub.any { it is CheckBoxFilter } && opts.availableDemographics.isNotEmpty() && sub.size == opts.availableDemographics.size) {
+                        demographics = sub.mapIndexedNotNull { i, cb ->
+                            if ((cb as? CheckBoxFilter)?.state == true) opts.availableDemographics.toList().getOrNull(i) else null
+                        }.toSet()
+                    }
+                }
+                is TextFilter -> {
+                    if (caps.isYearSupported) {
+                        val y = f.state.toIntOrNull()
+                        if (y != null) year = y
+                    }
+                }
+                else -> {}
+            }
+        }
+        val filter = MangaListFilter(
+            query = null,
+            tags = tags,
+            tagsExclude = tagsExclude,
+            locale = locale,
+            states = states,
+            contentRating = contentRating,
+            types = types,
+            demographics = demographics,
+            year = year,
+        )
+        return sort to filter
+    }
 
     private val popularFallbackNotes = java.util.concurrent.ConcurrentHashMap<Long, String>()
 
@@ -146,7 +344,7 @@ class KotatsuCatalogueSource(
                 var popularEmpty = false
                 for (order in ordered) {
                     try {
-                        val list = parser.getList(offset, order, MangaListFilter.EMPTY)
+                        val list = parser.getList(offset, order, activeFilter)
                         val mangas = list.map(::toSManga).filter { manga ->
                             if (manga.title.cleanSourceText().isNullOrBlank()) {
                                 if (skippedNullTitleLogged.compareAndSet(false, true)) {
@@ -191,7 +389,7 @@ class KotatsuCatalogueSource(
         return tryDomainFallback(baseUrl) {
             val offset = (page - 1) * PAGE_SIZE
             try {
-                val list = parser.getList(offset, SortOrder.NEWEST, MangaListFilter.EMPTY)
+                val list = parser.getList(offset, SortOrder.NEWEST, activeFilter)
                 val mangas = list.map(::toSManga).filter { manga ->
                     if (manga.title.cleanSourceText().isNullOrBlank()) {
                         if (skippedNullTitleLogged.compareAndSet(false, true)) {
@@ -215,10 +413,19 @@ class KotatsuCatalogueSource(
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
         return tryDomainFallback(baseUrl) {
             val offset = (page - 1) * PAGE_SIZE
-            val filter = MangaListFilter(query = query.takeIf { it.isNotBlank() })
-            val order = if (query.isBlank()) SortOrder.POPULARITY else SortOrder.RELEVANCE
+            val (parsedOrder, parsedFilterBase) = filtersToMangaListFilter(filters)
+            val searchWithFilters = parser.filterCapabilities.isSearchWithFiltersSupported
+            val finalFilter = if (query.isNotBlank() && parsedFilterBase.hasNonSearchOptions() && !searchWithFilters) {
+                // Source cannot search and filter at the same time; drop filters but keep query.
+                MangaListFilter(query = query)
+            } else {
+                parsedFilterBase.copy(query = query.takeIf { it.isNotBlank() } ?: parsedFilterBase.query)
+            }
+            val order = if (query.isNotBlank()) SortOrder.RELEVANCE else parsedOrder
+            activeFilter = finalFilter
+            activeSortOrder = order
             try {
-                val list = parser.getList(offset, order, filter)
+                val list = parser.getList(offset, order, finalFilter)
                 val mangas = list.map(::toSManga).filter { manga ->
                     if (manga.title.cleanSourceText().isNullOrBlank()) {
                         if (skippedNullTitleLogged.compareAndSet(false, true)) {
