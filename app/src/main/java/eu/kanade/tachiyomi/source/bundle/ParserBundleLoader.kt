@@ -54,6 +54,7 @@ object ParserBundleLoader {
         val version: Long,
         val changed: Boolean,
         val error: String? = null,
+        val changedSources: List<String> = emptyList(),
     )
 
     fun bundlesRoot(context: Context): File = File(context.filesDir, "parser_bundles").apply { mkdirs() }
@@ -134,16 +135,13 @@ object ParserBundleLoader {
 
     fun verifySignature(bytes: ByteArray, signatureBase64: String, publicKeyBase64: String): Boolean {
         return runCatching {
-            val prefix = byteArrayOf(
-                0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
-            )
             val rawKey = Base64.decode(publicKeyBase64, Base64.DEFAULT or Base64.NO_WRAP)
-            val keySpec = X509EncodedKeySpec(prefix + rawKey)
-            val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(keySpec)
-            val signature = Signature.getInstance("Ed25519")
-            signature.initVerify(publicKey)
-            signature.update(bytes)
-            signature.verify(Base64.decode(signatureBase64, Base64.DEFAULT or Base64.NO_WRAP))
+            val sigBytes = Base64.decode(signatureBase64, Base64.DEFAULT or Base64.NO_WRAP)
+            val pubParams = org.bouncycastle.crypto.params.Ed25519PublicKeyParameters(rawKey, 0)
+            val verifier = org.bouncycastle.crypto.signers.Ed25519Signer()
+            verifier.init(false, pubParams)
+            verifier.update(bytes, 0, bytes.size)
+            verifier.verifySignature(sigBytes)
         }.getOrDefault(false)
     }
 
@@ -262,7 +260,12 @@ object ParserBundleLoader {
             put("changelog", manifest.changelog)
         }.toString())
         File(dir, "mangetsu-parsers.jar").setReadOnly()
-        LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, true)
+        val oldNames = ParserBundleHolder.bundle.sources.map { it.name }.toSet()
+        val instance = loadDownloaded(context, manifest.bundleVersion)
+        val newNames = instance?.sources?.map { it.name } ?: emptyList()
+        val changed = (newNames.filter { it !in oldNames } + oldNames.filter { it !in newNames }).distinct()
+        if (instance != null) ParserBundleHolder.set(instance)
+        LoadResult(instance ?: ParserBundleHolder.bundle, manifest.bundleVersion, true, changedSources = changed)
     }
 
     suspend fun checkForUpdate(context: Context): LoadResult = withContext(Dispatchers.IO) {
@@ -281,6 +284,9 @@ object ParserBundleLoader {
         } catch (e: Exception) {
             return@withContext LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, e.message ?: "Check failed")
         } ?: return@withContext LoadResult(ParserBundleHolder.bundle, currentVersion(context), false, "Bad manifest")
+        if (manifest.minAppVersionCode > BuildConfig.VERSION_CODE) {
+            return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "App too old")
+        }
         if (!isNewer(manifest.bundleVersion, currentVersion(context))) {
             return@withContext LoadResult(ParserBundleHolder.bundle, manifest.bundleVersion, false, "Up to date")
         }

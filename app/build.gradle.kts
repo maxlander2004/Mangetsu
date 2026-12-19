@@ -173,6 +173,9 @@ dependencies {
         exclude(group = "org.json", module = "json")
     }
 
+    // Ed25519 (BouncyCastle) for bundle signature verification on Android 8+.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
+
     // Compose
     implementation(platform(compose.bom))
     implementation(compose.bundles.compose)

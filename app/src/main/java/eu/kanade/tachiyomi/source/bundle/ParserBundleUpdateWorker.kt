@@ -25,30 +25,57 @@ class ParserBundleUpdateWorker(
         val result = ParserBundleLoader.checkForUpdate(applicationContext)
         ParserBundleLoader.markChecked(applicationContext)
         runCatching { Injekt.get<ExtensionManager>().refreshInstalledExtensions() }
-        if (result.changed) {
-            notifyUpdated(applicationContext, result.version)
+        if (result.error == "App too old") {
+            notifyAppTooOld(applicationContext)
+        } else if (result.changed) {
+            notifyUpdated(applicationContext, result.changedSources)
         }
         return if (result.error == null || result.error == "Up to date" || result.error == "No manifest URL") {
+            Result.success()
+        } else if (result.error == "App too old") {
             Result.success()
         } else {
             Result.retry()
         }
     }
 
-    private fun notifyUpdated(context: Context, version: Long) {
+    private fun notifyUpdated(context: Context, changedSources: List<String>) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel("parser_bundle", "Sources", NotificationManager.IMPORTANCE_DEFAULT),
             )
         }
+        val text = if (changedSources.isNotEmpty()) {
+            "Updated: " + changedSources.joinToString(", ")
+        } else {
+            "Sources updated. Changes apply automatically."
+        }
         val notification = NotificationCompat.Builder(context, "parser_bundle")
             .setSmallIcon(R.drawable.ic_mangetsu_notification)
             .setContentTitle("Sources updated")
-            .setContentText("Sources updated. Changes will apply automatically.")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .build()
         manager.notify(42, notification)
+    }
+
+    private fun notifyAppTooOld(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel("parser_bundle", "Sources", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+        }
+        val text = "A new app version is required to receive source updates."
+        val notification = NotificationCompat.Builder(context, "parser_bundle")
+            .setSmallIcon(R.drawable.ic_mangetsu_notification)
+            .setContentTitle("Update Mangetsu")
+            .setContentText(text)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(43, notification)
     }
 
     companion object {
