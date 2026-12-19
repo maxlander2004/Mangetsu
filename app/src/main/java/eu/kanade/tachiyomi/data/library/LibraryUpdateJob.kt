@@ -711,6 +711,15 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
             if (lastError != null) throw lastError!!
 
+            // A successful fetch clears any "source unavailable" flag for this title.
+            manga.manga.id?.let { id ->
+                removedMangaPrefs.edit()
+                    .remove("dead_count_$id")
+                    .remove("source_unavailable_since_$id")
+                    .remove("source_unavailable_reason_$id")
+                    .apply()
+            }
+
             // Repair missing or invalid covers even when the chapter list did not change.
             if (runCatching { repairCoverIfNeeded(manga, source) }.getOrDefault(false)) {
                 coverFixedCount.incrementAndGet()
@@ -825,27 +834,15 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     }
 
     /**
-     * Repairs a missing or invalid cover. Also tries the title's own source again
-     * when the current cover was borrowed, so a working source replaces it.
+     * Local cover check only. A valid cover is left alone. A missing or invalid
+     * cover is recorded for manual recovery; no network search happens here.
      */
     private suspend fun repairCoverIfNeeded(manga: LibraryManga, source: CatalogueSource): Boolean {
         if (manga.manga.isLocal()) return false
         if (coverFinder.hasCustomCover(manga.manga)) return false
-        val origin = manga.manga.cover_origin
-        val borrowed = !origin.isNullOrBlank() && origin != CoverOrigins.SOURCE && origin != CoverOrigins.CUSTOM
-        if (!borrowed && coverFinder.hasValidCover(manga.manga)) return false
-        val result = runCatching { coverFinder.find(manga.manga) }.getOrNull() ?: return false
-        return when (val outcome = result.outcome) {
-            is CoverFinder.Outcome.Found -> {
-                Logger.i { "Cover repaired for ${manga.manga.title} (${outcome.candidate.origin})" }
-                true
-            }
-            is CoverFinder.Outcome.NotFound -> {
-                manga.manga.id?.let { runCatching { coverFinder.scheduleRetry(it) } }
-                false
-            }
-            is CoverFinder.Outcome.Skipped -> false
-        }
+        if (coverFinder.hasValidCover(manga.manga)) return false
+        manga.manga.id?.let { runCatching { coverFinder.scheduleRetry(it) } }
+        return false
     }
 
     private suspend fun handleDeadManga(
@@ -875,7 +872,17 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             removedMangaPrefs.edit().remove(countKey).apply()
             Logger.i { "Relinked ${manga.manga.title} to ${matches.first().url}" }
         } else {
-            markRemovedManga(id)
+            val reason = when {
+                message.contains("410") -> "410"
+                message.contains("404") -> "404"
+                message.contains("no_book", ignoreCase = true) || message.contains("no book", ignoreCase = true) -> "no chapters"
+                else -> "site changed"
+            }
+            removedMangaPrefs.edit()
+                .putLong("source_unavailable_since_$id", System.currentTimeMillis())
+                .putString("source_unavailable_reason_$id", reason)
+                .remove("dead_count_$id")
+                .apply()
         }
     }
 

@@ -135,16 +135,6 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             runCatching { preferences.extensionUpdatesCount().set(0) }
         }
 
-        // Best-effort: fill covers for library manga that have none, using working sources.
-        // Delay slightly so this does not compete with startup work.
-        Thread {
-            Thread.sleep(5_000)
-            runCatching {
-                val fill = Injekt.get<yokai.domain.manga.interactor.FillMissingCovers>()
-                kotlinx.coroutines.runBlocking { fill.await(limit = 50) }
-            }
-        }.start()
-
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 
         val scope = ProcessLifecycleOwner.get().lifecycleScope
