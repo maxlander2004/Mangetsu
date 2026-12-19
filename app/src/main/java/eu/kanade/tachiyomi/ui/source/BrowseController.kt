@@ -378,7 +378,6 @@ class BrowseController :
                     router.pushController(SettingsBrowseController().withFadeTransaction())
                 }
                 R.id.action_filter -> showLanguageFilter()
-                R.id.action_parser_bundle -> showParserBundleStatus()
             }
             return@setOnMenuItemClickListener true
         }
@@ -405,81 +404,6 @@ class BrowseController :
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
-    }
-
-    /** Shows the active bundle and lets the user check for a new one now. */
-    private fun showParserBundleStatus() {
-        val activity = activity ?: return
-        val context = view?.context ?: return
-        val status = ParserBundleLoader.status(context)
-        val lastCheck = if (status.lastCheckTime > 0L) {
-            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                .format(Date(status.lastCheckTime))
-        } else {
-            context.getString(MR.strings.parser_bundle_never)
-        }
-        val lines = mutableListOf(
-            if (status.isDownloaded) {
-                context.getString(MR.strings.parser_bundle_status_downloaded, status.activeVersion)
-            } else {
-                context.getString(MR.strings.parser_bundle_status_builtin, status.embeddedVersion)
-            },
-            context.getString(MR.strings.parser_bundle_status_last_check, lastCheck),
-        )
-        if (status.pendingVersion > 0L) {
-            lines.add(context.getString(MR.strings.parser_bundle_status_pending, status.pendingVersion))
-        }
-        activity.materialAlertDialog()
-            .setTitle(MR.strings.parser_bundle)
-            .setMessage(lines.joinToString("\n"))
-            .setPositiveButton(context.getString(MR.strings.parser_bundle_check_now)) { _, _ -> checkParserBundle() }
-            .setNegativeButton(context.getString(android.R.string.cancel), null)
-            .show()
-    }
-
-    private fun checkParserBundle() {
-        val context = view?.context ?: return
-        view?.snack(context.getString(MR.strings.parser_bundle_checking))
-        viewScope.launch {
-            val result = ParserBundleLoader.checkForUpdate(context)
-            val message = when (result.error) {
-                null, "", "Up to date" -> if (result.changed) {
-                    context.getString(MR.strings.parser_bundle_updated)
-                } else {
-                    context.getString(MR.strings.parser_bundle_up_to_date)
-                }
-                "No manifest URL" -> context.getString(MR.strings.parser_bundle_no_url)
-                else -> result.error
-            }
-            view?.snack(message)
-        }
-    }
-
-    /** Checks for source updates from the 3-dot menu and applies them in the background. */
-    private fun checkSourceUpdates() {
-        val context = view?.context ?: return
-        val activity = activity ?: return
-        view?.snack(context.getString(MR.strings.parser_bundle_checking))
-        viewScope.launch {
-            val result = ParserBundleLoader.checkForUpdate(context)
-            ParserBundleLoader.markChecked(context)
-            // Recalculate the installed-extension update count so a stale badge clears.
-            runCatching { extensionManager.refreshInstalledExtensions() }
-            val message = when (result.error) {
-                null, "", "Up to date" -> if (result.changed) {
-                    context.getString(MR.strings.parser_bundle_updated)
-                } else {
-                    context.getString(MR.strings.parser_bundle_up_to_date)
-                }
-                "No manifest URL" -> context.getString(MR.strings.parser_bundle_no_url)
-                else -> result.error ?: context.getString(MR.strings.parser_bundle_up_to_date)
-            }
-            activity.materialAlertDialog()
-                .setTitle(MR.strings.sources_needing_updates)
-                .setMessage(message)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
-        }
     }
 
     fun updateTitleAndMenu() {
@@ -818,9 +742,6 @@ class BrowseController :
             }
             R.id.action_sources_settings -> {
                 router.pushController(SettingsBrowseController().withFadeTransaction())
-            }
-            R.id.action_check_source_updates -> {
-                checkSourceUpdates()
             }
             else -> return super.onOptionsItemSelected(item)
         }

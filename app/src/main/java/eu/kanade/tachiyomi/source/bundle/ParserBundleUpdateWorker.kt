@@ -45,7 +45,7 @@ class ParserBundleUpdateWorker(
         val notification = NotificationCompat.Builder(context, "parser_bundle")
             .setSmallIcon(R.drawable.ic_mangetsu_notification)
             .setContentTitle("Sources updated")
-            .setContentText("Restart Mangetsu to apply the new parsers.")
+            .setContentText("Sources updated. Changes will apply automatically.")
             .setAutoCancel(true)
             .build()
         manager.notify(42, notification)
@@ -58,13 +58,13 @@ class ParserBundleUpdateWorker(
             val request = PeriodicWorkRequestBuilder<ParserBundleUpdateWorker>(6, TimeUnit.HOURS)
                 .setConstraints(
                     androidx.work.Constraints.Builder()
-                        .setRequiredNetworkType(androidx.work.NetworkType.UNMETERED)
+                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
                         .build(),
                 )
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request,
             )
         }
