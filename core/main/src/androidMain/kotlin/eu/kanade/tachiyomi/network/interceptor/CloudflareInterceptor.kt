@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.network.AppVisibility
 import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
 import eu.kanade.tachiyomi.network.CloudflareHostBreaker
 import eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker
+import eu.kanade.tachiyomi.network.CloudflareSolverLog
 import eu.kanade.tachiyomi.network.CloudflareUiSolver
 import eu.kanade.tachiyomi.network.CloudflareVerification
 import eu.kanade.tachiyomi.util.system.WebViewClientCompat
@@ -111,6 +112,7 @@ class CloudflareInterceptor(
 
                         if (foreground && !isImage && uiSolver != null) {
                             // Page request in the foreground: go straight to the manual verify dialog.
+                            val manualStarted = System.currentTimeMillis()
                             val manualSolved = runCatching {
                                 uiSolver.resolve(
                                     request.url.toString(),
@@ -120,10 +122,17 @@ class CloudflareInterceptor(
                                     isCanceled = { call.isCanceled() },
                                 )
                             }.onFailure { lastError = it }.getOrDefault(false)
+                            CloudflareSolverLog.record(
+                                host,
+                                1,
+                                if (manualSolved) "solved_manual" else "not_solved_manual",
+                                System.currentTimeMillis() - manualStarted,
+                            )
                             if (call.isCanceled()) throw IOException("Canceled")
                             if (manualSolved) return@withLock finishSolve(chain, request, startedAt)
                         } else {
                             // One hidden WebView attempt only; never repeat it.
+                            val hiddenStarted = System.currentTimeMillis()
                             val result = try {
                                 resolveWithWebView(request, call)
                             } catch (e: Throwable) {
@@ -131,6 +140,12 @@ class CloudflareInterceptor(
                                 lastError = e
                                 SolveResult(false, null)
                             }
+                            CloudflareSolverLog.record(
+                                host,
+                                1,
+                                if (result.solved) "solved_webview" else "not_solved_webview",
+                                System.currentTimeMillis() - hiddenStarted,
+                            )
                             if (call.isCanceled()) throw IOException("Canceled")
                             if (result.solved) {
                                 CloudflareVerification.recordSolved(host, result.userAgent)

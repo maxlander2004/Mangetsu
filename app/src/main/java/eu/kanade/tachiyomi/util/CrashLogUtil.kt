@@ -41,7 +41,9 @@ class CrashLogUtil(private val context: Context) {
                         append(it.stackTraceToString())
                         append("\n\n")
                     }
-                    append("----- logcat -----\n")
+                    append("----- Cloudflare solver -----\n")
+                    append(eu.kanade.tachiyomi.network.CloudflareSolverLog.text())
+                    append("\n\n----- logcat -----\n")
                     append(logcat)
                 },
             )

@@ -52,4 +52,36 @@ class CloudflareChallengeDetectorTest {
         assertFalse(CloudflareChallengeDetector.isChallenge(response))
         assertTrue(CloudflareChallengeDetector.isBlockedNotCloudflare(response))
     }
+
+    @Test
+    fun detectsCloudflareBlockPage() {
+        val response = Response.Builder()
+            .code(403)
+            .message("Forbidden")
+            .request(okhttp3.Request.Builder().url("https://example.com/").build())
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .header("Server", "cloudflare")
+            .body("<html><title>Attention Required! | Cloudflare</title><body>Sorry, you have been blocked. Why have I been blocked?</body></html>".toResponseBody("text/html".toMediaTypeOrNull()))
+            .build()
+
+        assertFalse(CloudflareChallengeDetector.isChallenge(response))
+        assertTrue(CloudflareChallengeDetector.isCloudflareBlock(response))
+        assertFalse(CloudflareChallengeDetector.isBlockedNotCloudflare(response))
+    }
+
+    @Test
+    fun doesNotTreatMaintenance503AsChallenge() {
+        val response = Response.Builder()
+            .code(503)
+            .message("Service Unavailable")
+            .request(okhttp3.Request.Builder().url("https://example.com/").build())
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .header("Server", "cloudflare")
+            .body("<html><body>We are doing maintenance. Please come back soon.</body></html>".toResponseBody("text/html".toMediaTypeOrNull()))
+            .build()
+
+        assertFalse(CloudflareChallengeDetector.isChallenge(response))
+        assertFalse(CloudflareChallengeDetector.isCloudflareBlock(response))
+        assertTrue(CloudflareChallengeDetector.isBlockedNotCloudflare(response))
+    }
 }
