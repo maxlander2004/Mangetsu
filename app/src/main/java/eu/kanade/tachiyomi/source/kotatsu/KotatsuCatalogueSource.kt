@@ -1011,8 +1011,17 @@ class KotatsuCatalogueSource(
         fun requestKeyForTest(kind: String, query: String, filters: Any?): String =
             companionRequestKey(kind, query, filters)
 
+        fun hasNextForTest(rawCount: Int, allDup: Boolean): Boolean = hasNextResult(rawCount, allDup)
+
+        fun nextOffsetForTest(currentOffset: Int, rawCount: Int): Int = nextOffset(currentOffset, rawCount)
+
         fun companionRequestKey(kind: String, query: String, filters: Any?): String =
             "$kind|$query|${filters?.toString().orEmpty()}"
+
+        // Pure helpers for infinite-scroll decisions, exposed for unit tests.
+        fun hasNextResult(rawCount: Int, allDup: Boolean): Boolean = rawCount > 0 && !allDup
+
+        fun nextOffset(currentOffset: Int, rawCount: Int): Int = currentOffset + rawCount
 
         fun resolveCoverUrl(baseUrl: String, url: String): String {
             if (url.startsWith("http", ignoreCase = true)) return url
