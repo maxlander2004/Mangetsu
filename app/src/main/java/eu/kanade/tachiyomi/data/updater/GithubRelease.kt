@@ -26,8 +26,11 @@ data class GithubRelease(
      * @return download link of latest release.
      */
     val downloadLink: String
-        get() {
-            val apkVariant = when (Build.SUPPORTED_ABIS[0]) {
+        get() = selectDownloadLink(assets, Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
+
+    companion object {
+        fun selectDownloadLink(assets: List<Assets>, abi: String): String {
+            val apkVariant = when (abi) {
                 "arm64-v8a" -> "-arm64-v8a"
                 "armeabi-v7a" -> "-armeabi-v7a"
                 "x86" -> "-x86"
@@ -35,9 +38,23 @@ data class GithubRelease(
                 else -> ""
             }
 
-            return assets.find { it.downloadLink.contains("yokai$apkVariant-") }?.downloadLink
-                ?: assets[0].downloadLink
+            fun isApk(asset: Assets): Boolean =
+                asset.downloadLink.endsWith(".apk", ignoreCase = true)
+
+            if (apkVariant.isNotEmpty()) {
+                assets.firstOrNull { isApk(it) && it.downloadLink.contains("Mangetsu$apkVariant-", ignoreCase = true) }
+                    ?.let { return it.downloadLink }
+            }
+
+            // Universal APK first, then any APK; never a non-APK asset.
+            assets.firstOrNull { isApk(it) && it.downloadLink.contains("universal", ignoreCase = true) }
+                ?.let { return it.downloadLink }
+            assets.firstOrNull { isApk(it) }
+                ?.let { return it.downloadLink }
+
+            return ""
         }
+    }
 
     /**
      * Assets class containing download url.
