@@ -169,6 +169,7 @@ class KotatsuCatalogueSource(
     // Filter subclasses so the existing SourceFilterSheet can render them.
     class SortFilter(name: String, values: Array<String>, state: Int = 0) : Filter.Select<String>(name, values, state)
     class LanguageFilter(name: String, values: Array<String>, state: Int = 0) : Filter.Select<String>(name, values, state)
+    class OriginalLanguageFilter(name: String, values: Array<String>, state: Int = 0) : Filter.Select<String>(name, values, state)
     class GenreFilter(name: String, state: Int = Filter.TriState.STATE_IGNORE) : Filter.TriState(name, state) {
         var tag: MangaTag? = null
     }
@@ -190,10 +191,18 @@ class KotatsuCatalogueSource(
             val langValues = (listOf("All languages") + opts.availableLocales.map { it.displayLanguage }).toTypedArray()
             items.add(LanguageFilter("Language", langValues, 0))
         }
+        // Original language.
+        if (caps.isOriginalLocaleSupported && opts.availableLocales.isNotEmpty()) {
+            val langValues = (listOf("All languages") + opts.availableLocales.map { it.displayLanguage }).toTypedArray()
+            items.add(OriginalLanguageFilter("Original language", langValues, 0))
+        }
 
-        // Genres.
+        // Genres: ALL tags, sorted A-Z (case-insensitive), de-duped by key.
         if (opts.availableTags.isNotEmpty()) {
-            val genreGroup = GroupFilter("Genres", opts.availableTags.sortedByDescending { it.key }.take(12).map { t ->
+            val uniqueTags = opts.availableTags
+                .distinctBy { it.key }
+                .sortedBy { it.title.lowercase() }
+            val genreGroup = GroupFilter("Genres", uniqueTags.map { t ->
                 GenreFilter(t.title).apply { tag = t }
             })
             items.add(genreGroup)
@@ -234,7 +243,16 @@ class KotatsuCatalogueSource(
 
         // Year.
         if (caps.isYearSupported) {
-            items.add(TextFilter("Year"))
+            if (caps.isYearRangeSupported) {
+                items.add(TextFilter("Year from"))
+                items.add(TextFilter("Year to"))
+            } else {
+                items.add(TextFilter("Year"))
+            }
+        }
+        // Author.
+        if (caps.isAuthorSearchSupported) {
+            items.add(TextFilter("Author"))
         }
 
         return FilterList(items)
@@ -258,6 +276,7 @@ class KotatsuCatalogueSource(
         var tags = emptySet<MangaTag>()
         var tagsExclude = emptySet<MangaTag>()
         var locale: Locale? = null
+        var originalLocale: Locale? = null
         var states = emptySet<MangaState>()
         var contentRating = emptySet<ContentRating>()
         var types = emptySet<ContentType>()
@@ -265,6 +284,7 @@ class KotatsuCatalogueSource(
         var year = YEAR_UNKNOWN
         var yearFrom = YEAR_UNKNOWN
         var yearTo = YEAR_UNKNOWN
+        var author = ""
 
         for (f in filters) {
             when (f) {
@@ -276,59 +296,83 @@ class KotatsuCatalogueSource(
                     val idx = f.state
                     if (idx > 0 && idx - 1 < opts.availableLocales.size) {
                         locale = opts.availableLocales.toList().getOrNull(idx - 1)
+                    } else {
+                        locale = null
+                    }
+                }
+                is OriginalLanguageFilter -> {
+                    val idx = f.state
+                    if (idx > 0 && idx - 1 < opts.availableLocales.size) {
+                        originalLocale = opts.availableLocales.toList().getOrNull(idx - 1)
+                    } else {
+                        originalLocale = null
                     }
                 }
                 is Filter.Group<*> -> {
                     val sub = f.state as? List<*> ?: emptyList<Any?>()
-                    // Genres group contains GenreFilter (TriState)
-                    if (sub.any { it is GenreFilter }) {
-                        tags = sub.filterIsInstance<GenreFilter>().filter { it.isIncluded() }.mapNotNull { it.tag }.toSet()
-                        tagsExclude = sub.filterIsInstance<GenreFilter>().filter { it.isExcluded() }.mapNotNull { it.tag }.toSet()
-                    }
-                    // State group: CheckBox per state
-                    if (sub.any { it is CheckBoxFilter } && opts.availableStates.isNotEmpty() && sub.size == opts.availableStates.size) {
-                        states = sub.mapIndexedNotNull { i, cb ->
-                            if ((cb as? CheckBoxFilter)?.state == true) opts.availableStates.toList().getOrNull(i) else null
-                        }.toSet()
-                    }
-                    // Content rating group
-                    if (sub.any { it is CheckBoxFilter } && opts.availableContentRating.isNotEmpty() && sub.size == opts.availableContentRating.size) {
-                        contentRating = sub.mapIndexedNotNull { i, cb ->
-                            if ((cb as? CheckBoxFilter)?.state == true) opts.availableContentRating.toList().getOrNull(i) else null
-                        }.toSet()
-                    }
-                    // Content type group
-                    if (sub.any { it is CheckBoxFilter } && opts.availableContentTypes.isNotEmpty() && sub.size == opts.availableContentTypes.size) {
-                        types = sub.mapIndexedNotNull { i, cb ->
-                            if ((cb as? CheckBoxFilter)?.state == true) opts.availableContentTypes.toList().getOrNull(i) else null
-                        }.toSet()
-                    }
-                    // Demographic group
-                    if (sub.any { it is CheckBoxFilter } && opts.availableDemographics.isNotEmpty() && sub.size == opts.availableDemographics.size) {
-                        demographics = sub.mapIndexedNotNull { i, cb ->
-                            if ((cb as? CheckBoxFilter)?.state == true) opts.availableDemographics.toList().getOrNull(i) else null
-                        }.toSet()
+                    // Identify groups by their stable name, never by size.
+                    val groupName = f.name
+                    when {
+                        sub.any { it is GenreFilter } -> {
+                            tags = sub.filterIsInstance<GenreFilter>().filter { it.isIncluded() }.mapNotNull { it.tag }.toSet()
+                            tagsExclude = sub.filterIsInstance<GenreFilter>().filter { it.isExcluded() }.mapNotNull { it.tag }.toSet()
+                        }
+                        groupName.equals("State", ignoreCase = true) -> {
+                            states = sub.mapIndexedNotNull { i, cb ->
+                                if ((cb as? CheckBoxFilter)?.state == true) opts.availableStates.toList().getOrNull(i) else null
+                            }.toSet()
+                        }
+                        groupName.equals("Content rating", ignoreCase = true) -> {
+                            contentRating = sub.mapIndexedNotNull { i, cb ->
+                                if ((cb as? CheckBoxFilter)?.state == true) opts.availableContentRating.toList().getOrNull(i) else null
+                            }.toSet()
+                        }
+                        groupName.equals("Content type", ignoreCase = true) -> {
+                            types = sub.mapIndexedNotNull { i, cb ->
+                                if ((cb as? CheckBoxFilter)?.state == true) opts.availableContentTypes.toList().getOrNull(i) else null
+                            }.toSet()
+                        }
+                        groupName.equals("Demographic", ignoreCase = true) -> {
+                            demographics = sub.mapIndexedNotNull { i, cb ->
+                                if ((cb as? CheckBoxFilter)?.state == true) opts.availableDemographics.toList().getOrNull(i) else null
+                            }.toSet()
+                        }
                     }
                 }
                 is TextFilter -> {
-                    if (caps.isYearSupported) {
+                    val fname = f.name.lowercase()
+                    if (fname.contains("year from") && caps.isYearRangeSupported) {
+                        val y = f.state.toIntOrNull()
+                        if (y != null) yearFrom = y
+                    } else if (fname.contains("year to") && caps.isYearRangeSupported) {
+                        val y = f.state.toIntOrNull()
+                        if (y != null) yearTo = y
+                    } else if (fname.contains("year") && caps.isYearSupported) {
                         val y = f.state.toIntOrNull()
                         if (y != null) year = y
+                    }
+                    if (fname.contains("author") && caps.isAuthorSearchSupported) {
+                        author = f.state
                     }
                 }
                 else -> {}
             }
         }
+        // Year range: if two text fields named from/to are not present, keep year.
         val filter = MangaListFilter(
             query = null,
             tags = tags,
             tagsExclude = tagsExclude,
             locale = locale,
+            originalLocale = if (caps.isOriginalLocaleSupported) originalLocale else null,
             states = states,
             contentRating = contentRating,
             types = types,
             demographics = demographics,
             year = year,
+            yearFrom = yearFrom,
+            yearTo = yearTo,
+            author = if (caps.isAuthorSearchSupported) author else "",
         )
         return sort to filter
     }
