@@ -22,9 +22,12 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import okhttp3.Call
 import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
@@ -69,20 +72,28 @@ class CloudflareInterceptor(
             response.close()
             throw IOException(CloudflareHostCircuitBreaker.PAUSED_MESSAGE)
         }
+        val call = chain.call()
+        if (call.isCanceled()) {
+            response.close()
+            throw IOException("Canceled")
+        }
         val lock = hostLocks.getOrPut(host) { Mutex() }
         val requestStartedAt = System.currentTimeMillis()
 
-        return runBlocking {
-            lock.withLock {
-                // Another request for this host may have just solved the challenge while this
-                // request was waiting for the host lock. Retry instead of solving again.
-                val solvedAt = CloudflareVerification.lastSolvedAt(host)
-                if (solvedAt != null && solvedAt >= requestStartedAt) {
-                    response.close()
-                    return@withLock finishSolve(chain, request, requestStartedAt)
-                }
+        return try {
+            runBlocking {
+                withTimeout(LOCK_WAIT_TIMEOUT_MS) {
+                    lock.withLock {
+                        if (call.isCanceled()) throw IOException("Canceled")
+                        // Another request for this host may have just solved the challenge while this
+                        // request was waiting for the host lock. Retry instead of solving again.
+                        val solvedAt = CloudflareVerification.lastSolvedAt(host)
+                        if (solvedAt != null && solvedAt >= requestStartedAt) {
+                            response.close()
+                            return@withLock finishSolve(chain, request, requestStartedAt)
+                        }
 
-                response.close()
+                        response.close()
                 clearClearanceCookies(request.url)
                 val oldCookie = cookieManager.get(request.url)
                     .firstOrNull { it.name == "cf_clearance" }
@@ -98,36 +109,49 @@ class CloudflareInterceptor(
                     }
                 }
 
-                if (foreground && !isImage && uiSolver != null) {
-                    // Page request in the foreground: go straight to the manual verify dialog.
-                    val manualSolved = runCatching {
-                        uiSolver.resolve(request.url.toString(), host, UI_AUTO_TIMEOUT_MS, manualOnly = true)
-                    }.onFailure { lastError = it }.getOrDefault(false)
-                    if (manualSolved) return@withLock finishSolve(chain, request, startedAt)
-                } else {
-                    // One hidden WebView attempt only; never repeat it.
-                    val result = try {
-                        resolveWithWebView(request)
-                    } catch (e: Throwable) {
-                        lastError = e
-                        SolveResult(false, null)
-                    }
-                    if (result.solved) {
-                        CloudflareVerification.recordSolved(host, result.userAgent)
-                        CloudflareHostBreaker.recordSuccess(host)
-                        return@withLock finishSolve(chain, request, startedAt)
-                    }
-                    if (!foreground && uiSolver != null) {
-                        // Background: post one throttled notification per host instead of opening UI.
-                        runCatching { uiSolver.showVerifyNotification(request.url.toString(), host) }
+                        if (foreground && !isImage && uiSolver != null) {
+                            // Page request in the foreground: go straight to the manual verify dialog.
+                            val manualSolved = runCatching {
+                                uiSolver.resolve(
+                                    request.url.toString(),
+                                    host,
+                                    UI_AUTO_TIMEOUT_MS,
+                                    manualOnly = true,
+                                    isCanceled = { call.isCanceled() },
+                                )
+                            }.onFailure { lastError = it }.getOrDefault(false)
+                            if (call.isCanceled()) throw IOException("Canceled")
+                            if (manualSolved) return@withLock finishSolve(chain, request, startedAt)
+                        } else {
+                            // One hidden WebView attempt only; never repeat it.
+                            val result = try {
+                                resolveWithWebView(request, call)
+                            } catch (e: Throwable) {
+                                if (call.isCanceled()) throw IOException("Canceled")
+                                lastError = e
+                                SolveResult(false, null)
+                            }
+                            if (call.isCanceled()) throw IOException("Canceled")
+                            if (result.solved) {
+                                CloudflareVerification.recordSolved(host, result.userAgent)
+                                CloudflareHostBreaker.recordSuccess(host)
+                                return@withLock finishSolve(chain, request, startedAt)
+                            }
+                            if (!foreground && uiSolver != null) {
+                                // Background: post one throttled notification per host instead of opening UI.
+                                runCatching { uiSolver.showVerifyNotification(request.url.toString(), host) }
+                            }
+                        }
+
+                        val paused = CloudflareHostBreaker.recordFailure(host)
+                        Logger.w { "Cloudflare challenge not solved for $host paused=$paused" }
+                        if (paused) throw IOException(CloudflareHostCircuitBreaker.PAUSED_MESSAGE, lastError)
+                        throw IOException(failureMessage(), lastError)
                     }
                 }
-
-                val paused = CloudflareHostBreaker.recordFailure(host)
-                Logger.w { "Cloudflare challenge not solved for $host paused=$paused" }
-                if (paused) throw IOException(CloudflareHostCircuitBreaker.PAUSED_MESSAGE, lastError)
-                throw IOException(failureMessage(), lastError)
             }
+        } catch (e: TimeoutCancellationException) {
+            throw IOException("Waiting for captcha check", e)
         }
     }
 
@@ -156,6 +180,7 @@ class CloudflareInterceptor(
     @SuppressLint("SetJavaScriptEnabled")
     private fun resolveWithWebView(
         originalRequest: Request,
+        call: Call,
     ): SolveResult {
         val latch = CountDownLatch(1)
         val handler = Handler(Looper.getMainLooper())
@@ -260,7 +285,7 @@ class CloudflareInterceptor(
             wv.loadUrl(origRequestUrl, headers)
         }
 
-        val finished = latch.await(HIDDEN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        val finished = awaitLatch(latch, HIDDEN_TIMEOUT_MS, call)
 
         executor.execute {
             if (!cloudflareBypassed) {
@@ -272,6 +297,8 @@ class CloudflareInterceptor(
                 destroy()
             }
         }
+
+        if (call.isCanceled()) throw IOException("Canceled")
 
         if (!finished) {
             Logger.w { "Cloudflare challenge timed out" }
@@ -317,6 +344,16 @@ class CloudflareInterceptor(
         }
     }
 
+    private fun awaitLatch(latch: CountDownLatch, timeoutMs: Long, call: Call): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            if (call.isCanceled()) return false
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0L) return false
+            if (latch.await(minOf(remaining, 100L), TimeUnit.MILLISECONDS)) return true
+        }
+    }
+
     private fun isImageRequest(request: Request): Boolean {
         if (request.header("Accept")?.startsWith("image/", ignoreCase = true) == true) return true
         val path = request.url.encodedPath
@@ -329,4 +366,5 @@ private val ERROR_CODES = listOf(403, 503)
 private val COOKIE_NAMES = listOf("cf_clearance")
 private const val UI_AUTO_TIMEOUT_MS = 38_000L
 private const val HIDDEN_TIMEOUT_MS = 25_000L
+private const val LOCK_WAIT_TIMEOUT_MS = 60_000L
 private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif")
