@@ -36,6 +36,33 @@ object CloudflareVerification {
         return finished && waiter.result == true
     }
 
+    /** Waits like [await], but stops early when [isCanceled] becomes true. */
+    fun await(host: String, waiter: Waiter, timeoutMs: Long, isCanceled: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var finished = false
+        try {
+            while (true) {
+                if (isCanceled()) {
+                    waiter.result = false
+                    return false
+                }
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0L) return false
+                if (waiter.latch.await(minOf(remaining, 100L), TimeUnit.MILLISECONDS)) {
+                    finished = true
+                    break
+                }
+            }
+            return finished && waiter.result == true
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            waiter.result = false
+            return false
+        } finally {
+            pending.remove(host, waiter)
+        }
+    }
+
     fun cancel(host: String, waiter: Waiter) {
         pending.remove(host, waiter)
         waiter.result = false

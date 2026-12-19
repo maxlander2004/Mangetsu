@@ -89,24 +89,25 @@ class CloudflareInterceptor(
 
                 val startedAt = System.currentTimeMillis()
                 var lastError: Throwable? = null
+                val isImage = isImageRequest(request)
+                val foreground = AppVisibility.isForeground
 
-                val canShowUi = if (uiSolver != null && !isImageRequest(request)) {
-                    runCatching { uiSolver.canShowUi() }.getOrDefault(false)
-                } else false
-
-                if (AppVisibility.isForeground) {
+                if (foreground) {
                     executor.execute {
                         context.toast(MR.strings.solving_captcha_automatically, Toast.LENGTH_SHORT)
                     }
                 }
 
-                // First try to solve automatically with a hidden WebView. This shows only a
-                // small bottom toast instead of taking over the whole screen.
-                var solved = false
-                repeat(2) { attempt ->
-                    if (solved) return@repeat
+                if (foreground && !isImage && uiSolver != null) {
+                    // Page request in the foreground: go straight to the manual verify dialog.
+                    val manualSolved = runCatching {
+                        uiSolver.resolve(request.url.toString(), host, UI_AUTO_TIMEOUT_MS, manualOnly = true)
+                    }.onFailure { lastError = it }.getOrDefault(false)
+                    if (manualSolved) return@withLock finishSolve(chain, request, startedAt)
+                } else {
+                    // One hidden WebView attempt only; never repeat it.
                     val result = try {
-                        resolveWithWebView(request, oldCookie, attempt == 1)
+                        resolveWithWebView(request, oldCookie)
                     } catch (e: Throwable) {
                         lastError = e
                         SolveResult(false, null)
@@ -114,18 +115,12 @@ class CloudflareInterceptor(
                     if (result.solved) {
                         CloudflareVerification.recordSolved(host, result.userAgent)
                         CloudflareHostBreaker.recordSuccess(host)
-                        solved = true
+                        return@withLock finishSolve(chain, request, startedAt)
                     }
-                }
-                if (solved) return@withLock finishSolve(chain, request, startedAt)
-
-                // If auto-solving failed and a manual solver is available, let the user
-                // complete the challenge in a WebView. No browser or model page is opened.
-                if (canShowUi && uiSolver != null) {
-                    val manualSolved = runCatching {
-                        uiSolver.resolve(request.url.toString(), host, UI_AUTO_TIMEOUT_MS)
-                    }.onFailure { lastError = it }.getOrDefault(false)
-                    if (manualSolved) return@withLock finishSolve(chain, request, startedAt)
+                    if (!foreground && uiSolver != null) {
+                        // Background: post one throttled notification per host instead of opening UI.
+                        runCatching { uiSolver.showVerifyNotification(request.url.toString(), host) }
+                    }
                 }
 
                 val paused = CloudflareHostBreaker.recordFailure(host)
@@ -162,7 +157,6 @@ class CloudflareInterceptor(
     private fun resolveWithWebView(
         originalRequest: Request,
         oldCookie: Cookie?,
-        isRetry: Boolean,
     ): SolveResult {
         val latch = CountDownLatch(1)
         val handler = Handler(Looper.getMainLooper())
@@ -254,7 +248,7 @@ class CloudflareInterceptor(
             wv.loadUrl(origRequestUrl, headers)
         }
 
-        val finished = latch.await(45, TimeUnit.SECONDS)
+        val finished = latch.await(HIDDEN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
 
         executor.execute {
             if (!cloudflareBypassed) {
@@ -321,5 +315,6 @@ class CloudflareInterceptor(
 
 private val ERROR_CODES = listOf(403, 503)
 private val COOKIE_NAMES = listOf("cf_clearance")
-private const val UI_AUTO_TIMEOUT_MS = 18_000L
+private const val UI_AUTO_TIMEOUT_MS = 38_000L
+private const val HIDDEN_TIMEOUT_MS = 25_000L
 private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif")

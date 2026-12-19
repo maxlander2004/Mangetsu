@@ -229,20 +229,52 @@ class AndroidCloudflareUiSolver(private val app: Context) : CloudflareUiSolver {
 
     override fun canShowUi(): Boolean = AppVisibility.isForeground
 
-    override fun resolve(url: String, host: String, timeoutMs: Long): Boolean {
+    override fun resolve(
+        url: String,
+        host: String,
+        timeoutMs: Long,
+        manualOnly: Boolean,
+        isCanceled: () -> Boolean,
+    ): Boolean {
         val waiter = CloudflareVerification.begin(host)
         return try {
-            val intent = CloudflareSolveActivity.newIntent(app, url, host, manualOnly = false)
+            val intent = CloudflareSolveActivity.newIntent(app, url, host, manualOnly = manualOnly)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             app.startActivity(intent)
-            CloudflareVerification.await(host, waiter, UI_WAIT_MS)
+            CloudflareVerification.await(host, waiter, timeoutMs, isCanceled)
         } catch (e: Throwable) {
             CloudflareVerification.cancel(host, waiter)
             false
         }
     }
 
+    override fun showVerifyNotification(url: String, host: String) {
+        runCatching {
+            val prefs = app.getSharedPreferences("cloudflare_verify_notify", Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val last = prefs.getLong(host, 0L)
+            if (now - last < NOTIFY_INTERVAL_MS) return
+            prefs.edit().putLong(host, now).apply()
+
+            val pendingIntent = android.app.PendingIntent.getActivity(
+                app,
+                host.hashCode(),
+                CloudflareSolveActivity.newIntent(app, url, host, manualOnly = true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = androidx.core.app.NotificationCompat.Builder(app, eu.kanade.tachiyomi.data.notification.Notifications.CHANNEL_LIBRARY_ERROR)
+                .setSmallIcon(eu.kanade.tachiyomi.R.drawable.ic_mangetsu_notification)
+                .setContentTitle("Tap to verify $host")
+                .setContentText("Open the source and complete the captcha check.")
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .build()
+            androidx.core.app.NotificationManagerCompat.from(app).notify(host.hashCode(), notification)
+        }
+    }
+
     companion object {
-        private const val UI_WAIT_MS = 120_000L
+        private const val NOTIFY_INTERVAL_MS = 30L * 60L * 1000L
     }
 }
