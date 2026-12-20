@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -60,11 +61,11 @@ class KotatsuMangaLoaderContext(
             try {
                 val wv = WebView(appContext)
                 webView = wv
-                wv.settings.javaScriptEnabled = true
-                wv.settings.domStorageEnabled = true
-                network.defaultUserAgent.takeIf { it.isNotBlank() }?.let {
-                    wv.settings.userAgentString = it
-                }
+                wv.setDefaultSettings()
+                // Use the device WebView UA (not the fake Chrome/135) so it matches cookies/Cloudflare.
+                runCatching { android.webkit.WebSettings.getDefaultUserAgent(appContext) }
+                    .getOrNull()?.takeIf { it.isNotBlank() }?.let { wv.settings.userAgentString = it }
+                runCatching { android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true) }
 
                 var polling = false
                 var done = false
