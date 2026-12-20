@@ -24,8 +24,13 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -98,11 +103,16 @@ fun KotatsuFilterScreen(
 
     val sortOrders = source.kotatsuAvailableSortOrders.toList()
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Sorting
@@ -293,6 +303,7 @@ fun KotatsuFilterScreen(
             Button(onClick = { controller.applyAndClose() }) { Text("Done") }
         }
     }
+    }
 }
 
 @Composable
@@ -304,13 +315,16 @@ fun MoreGenresScreen(
     onClose: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val sorted = remember(opts) { opts.availableTags.distinctBy { it.key }.sortedBy { it.title.lowercase() } }
+    val sorted = remember(opts, state.includedTags, state.excludedTags) {
+        opts.availableTags.distinctBy { it.key }.sortedWith(compareBy({ it.key !in state.includedTags && it.key !in state.excludedTags }, { it.title.lowercase() }))
+    }
     val filtered = remember(query, sorted) {
         if (query.isBlank()) sorted else sorted.filter { it.title.contains(query, ignoreCase = true) }
     }
 
-    Column(Modifier.fillMaxSize().padding(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -363,6 +377,7 @@ fun MoreGenresScreen(
                 }
             }
         }
+    }
     }
 }
 
