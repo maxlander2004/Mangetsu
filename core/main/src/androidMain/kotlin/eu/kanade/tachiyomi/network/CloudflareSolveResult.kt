@@ -13,6 +13,9 @@ sealed class CloudflareSolveResult {
     object REQUEST_CANCELLED : CloudflareSolveResult()
     object TIMED_OUT_AUTO : CloudflareSolveResult()
     object TIMED_OUT_MANUAL : CloudflareSolveResult()
+
+    /** The page shows a challenge that needs a human tap (a checkbox or "Verify you are human"). */
+    object NEEDS_USER : CloudflareSolveResult()
     data class PAGE_ERROR(val code: Int) : CloudflareSolveResult()
     object BLOCKED_BY_CLOUDFLARE : CloudflareSolveResult()
 
@@ -29,6 +32,7 @@ sealed class CloudflareSolveResult {
         REQUEST_CANCELLED -> "REQUEST_CANCELLED"
         TIMED_OUT_AUTO -> "TIMED_OUT_AUTO"
         TIMED_OUT_MANUAL -> "TIMED_OUT_MANUAL"
+        NEEDS_USER -> "NEEDS_USER"
         is PAGE_ERROR -> "PAGE_ERROR(${code})"
         BLOCKED_BY_CLOUDFLARE -> "BLOCKED_BY_CLOUDFLARE"
     }

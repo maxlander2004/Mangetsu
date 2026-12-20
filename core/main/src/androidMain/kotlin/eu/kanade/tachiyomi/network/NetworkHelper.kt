@@ -21,6 +21,8 @@ class NetworkHelper(
     private val preferences: NetworkPreferences,
     private val cloudflareUiSolver: CloudflareUiSolver? = null,
     private val cloudflareEnabledSourceChecker: (String) -> Boolean = { true },
+    private val cloudflareAutoSolveDisabledChecker: (String) -> Boolean = { false },
+    private val cloudflareBrowserLikeUaChecker: (String) -> Boolean = { true },
     private val block: (OkHttpClient.Builder) -> Unit,
 ) {
 
@@ -56,7 +58,15 @@ class NetworkHelper(
         block(builder)
 
         builder.addInterceptor(
-            CloudflareInterceptor(context, cookieJar, ::defaultUserAgent, cloudflareUiSolver, cloudflareEnabledSourceChecker),
+            CloudflareInterceptor(
+                context = context,
+                cookieManager = cookieJar,
+                defaultUserAgentProvider = ::defaultUserAgent,
+                uiSolver = cloudflareUiSolver,
+                enabledSourceChecker = cloudflareEnabledSourceChecker,
+                autoSolveDisabledChecker = cloudflareAutoSolveDisabledChecker,
+                browserLikeUaChecker = cloudflareBrowserLikeUaChecker,
+            ),
         )
 
         // Determine the underlying resolver the user selected, then wrap it in RetryingDns
