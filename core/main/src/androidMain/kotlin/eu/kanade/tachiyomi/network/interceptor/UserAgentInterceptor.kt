@@ -17,6 +17,14 @@ class UserAgentInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
+        // Kotatsu-tagged requests already have their headers/UA from SourceHeadersInterceptor.
+        val tags = runCatching {
+            originalRequest::class.java.getMethod("getTags\$okhttp").invoke(originalRequest) as? Map<*, *>
+        }.getOrNull()
+        val isKotatsuTagged = tags?.keys?.any { (it as? Class<*>)?.name?.endsWith("MangaSource") == true } == true
+        if (isKotatsuTagged) {
+            return chain.proceed(originalRequest)
+        }
         val host = originalRequest.url.host
         val requestUa = originalRequest.header("User-Agent")
 
