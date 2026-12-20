@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import kotlinx.coroutines.launch
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.UserAgentPool
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.CatalogueSource
@@ -73,7 +74,11 @@ class KotatsuCatalogueSource(
     }
 
     private fun recordError(method: String, url: String, e: Throwable) {
-        Logger.e(e) { "Kotatsu source=$name method=$method url=$url" }
+        if (e is javax.net.ssl.SSLException || e is javax.net.ssl.SSLHandshakeException) {
+            Logger.e(e) { "Kotatsu source=$name method=$method url=$url SSL handshake failed (certs not bypassed)" }
+        } else {
+            Logger.e(e) { "Kotatsu source=$name method=$method url=$url" }
+        }
         SourceErrorLog.log(appContext, name, method, url, e)
         val networkAvailable = isNetworkAvailable(appContext)
         // Only mark the source down on clear out-of-service signals (see SourceHealthStore.isSourceDown),
@@ -766,8 +771,32 @@ class KotatsuCatalogueSource(
                     screen.addPreference(sp)
                 }
                 is org.koitharu.kotatsu.parsers.config.ConfigKey.UserAgent -> {
+                    val keyName = prefix + key.key
+                    val presetPref = androidx.preference.ListPreference(context).apply {
+                        this.key = keyName + "_preset"
+                        title = "UserAgent preset"
+                        val pool = eu.kanade.tachiyomi.network.UserAgentPool
+                        val entries = mutableListOf<String>()
+                        val values = mutableListOf<String>()
+                        entries.add("Custom (type below)"); values.add("")
+                        pool.FALLBACK_ORDER.forEach { p ->
+                            val ua = pool.build(context, p).userAgent
+                            entries.add(p.name.replace('_', ' '))
+                            values.add(ua)
+                        }
+                        this.entries = entries.toTypedArray()
+                        entryValues = values.toTypedArray()
+                        setOnPreferenceChangeListener { _, newValue ->
+                            val v = newValue as? String
+                            if (!v.isNullOrBlank()) {
+                                prefs.edit().putString(keyName, v).apply()
+                            }
+                            true
+                        }
+                    }
+                    screen.addPreference(presetPref)
                     val ep = androidx.preference.EditTextPreference(context).apply {
-                        this.key = prefix + key.key
+                        this.key = keyName
                         title = "UserAgent header"
                         setDefaultValue(key.defaultValue)
                         summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.EditTextPreference> { pref ->
