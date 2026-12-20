@@ -5,6 +5,7 @@ import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.NoSolve
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -46,10 +47,11 @@ class CoverImageFetcher(
                 else -> url
             }
             val request = when (source) {
-                is KotatsuCatalogueSource -> source.coverRequest(resolved)
+                is KotatsuCatalogueSource -> source.coverRequest(resolved).newBuilder().tag(NoSolve::class.java, NoSolve).build()
                 else -> Request.Builder().url(resolved).apply {
                     source?.headers?.let { headers(it) }
                     header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                    tag(NoSolve::class.java, NoSolve)
                 }.build()
             }
             val client = source?.client ?: network.client
@@ -70,6 +72,7 @@ class CoverImageFetcher(
             .url(url)
             .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
             .header("User-Agent", network.defaultUserAgent)
+            .tag(NoSolve::class.java, NoSolve)
             .build()
         return execute(network.client, request, url)
     }
@@ -79,7 +82,8 @@ class CoverImageFetcher(
         request: Request,
         url: String,
     ): FetchOutcome {
-        return withTimeoutOrNull(TIMEOUT_MS) { executeImpl(client, request, url) }
+        val fastClient = client.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
+        return withTimeoutOrNull(TIMEOUT_MS) { executeImpl(fastClient, request, url) }
             ?: FetchOutcome(null, CoverApplyFailure.TIMEOUT, "timeout")
     }
 
@@ -101,7 +105,16 @@ class CoverImageFetcher(
                     Logger.i { "Cover request $url: not an image ($contentType)" }
                     return FetchOutcome(null, CoverApplyFailure.NOT_IMAGE, contentType)
                 }
+                val contentLength = res.body?.contentLength() ?: -1L
+                if (contentLength > 1_500_000L) {
+                    Logger.i { "Cover request $url: too large ($contentLength)" }
+                    return FetchOutcome(null, CoverApplyFailure.NOT_IMAGE, "too large")
+                }
                 val bytes = res.body?.bytes() ?: return FetchOutcome(null, CoverApplyFailure.NETWORK, "empty body")
+                if (bytes.size > 1_500_000) {
+                    Logger.i { "Cover request $url: too large (${bytes.size})" }
+                    return FetchOutcome(null, CoverApplyFailure.NOT_IMAGE, "too large")
+                }
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 var w = bounds.outWidth
@@ -128,12 +141,33 @@ class CoverImageFetcher(
                     Logger.i { "Rejected cover from $url: $reason" }
                     return FetchOutcome(null, failure, reason)
                 }
-                FetchOutcome(Loaded(url, bytes, w, h, result), null, null)
+                val (finalBytes, finalW, finalH) = processImage(bytes, w, h)
+                FetchOutcome(Loaded(url, finalBytes, finalW, finalH, result), null, null)
             }
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             Logger.i { "Cover request failed for $url: ${e.message}" }
             FetchOutcome(null, CoverApplyFailure.NETWORK, e.message)
+        }
+    }
+
+    /** Scales down to max 720px wide and re-encodes to WebP (~q80) unless the original is already small. */
+    private fun processImage(bytes: ByteArray, w: Int, h: Int): Triple<ByteArray, Int, Int> {
+        // Keep the original when it is already small.
+        if (bytes.size <= 400 * 1024) return Triple(bytes, w, h)
+        if (w <= 0 || h <= 0) return Triple(bytes, w, h)
+        return try {
+            val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return Triple(bytes, w, h)
+            val scaled = if (bitmap.width > 720) {
+                val ratio = 720.0 / bitmap.width
+                android.graphics.Bitmap.createScaledBitmap(bitmap, 720, (bitmap.height * ratio).toInt().coerceAtLeast(1), true)
+            } else bitmap
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.WEBP_LOSSY, 80, out)
+            val newBytes = out.toByteArray()
+            if (newBytes.size < bytes.size) Triple(newBytes, scaled.width, scaled.height) else Triple(bytes, w, h)
+        } catch (e: Throwable) {
+            Triple(bytes, w, h)
         }
     }
 

@@ -274,6 +274,8 @@ fun CoverFinderScreen() {
                                             "Found on ${CoverWriteRules.originLabel(result.outcome.candidate.origin)}"
                                         is CoverFinder.Outcome.NotFound ->
                                             "Not found. Searched ${finder.otherSourceCount()} sources and 4 databases. Try Pick cover."
+                                        is CoverFinder.Outcome.TimedOut ->
+                                            "Timed out. Try again later."
                                         is CoverFinder.Outcome.Skipped -> "Cover already valid"
                                         null -> "Search failed. Try Pick cover."
                                     }

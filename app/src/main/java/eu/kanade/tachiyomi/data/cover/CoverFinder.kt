@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.runInterruptible
 import yokai.data.DatabaseHandler
 import yokai.domain.chapter.interactor.GetChapter
 import yokai.domain.manga.interactor.GetLibraryManga
@@ -50,6 +51,7 @@ class CoverFinder(
     sealed class Outcome {
         data class Found(val candidate: CoverCandidate, val replacedExisting: Boolean) : Outcome()
         data class NotFound(val previousCoverKept: Boolean) : Outcome()
+        data class TimedOut(val previousCoverKept: Boolean = false) : Outcome()
         data class Skipped(val reason: String) : Outcome()
     }
 
@@ -84,6 +86,8 @@ class CoverFinder(
             isLongSeries = isLongSeries,
         )
 
+        val startedAt = System.currentTimeMillis()
+        val TITLE_BUDGET_MS = 12_000L
         // Step 1: stored cover URL from the title's own source.
         val origin = manga.cover_origin
         val borrowed = origin != null && origin != CoverOrigins.SOURCE
@@ -132,41 +136,43 @@ class CoverFinder(
             }
         }
 
-        // Step 3: same title in other enabled sources. Pick the largest valid cover.
-        val otherCandidates = otherSourceCandidates(manga, source)
-        if (otherCandidates.isNotEmpty()) {
-            val loadedList = coroutineScope {
-                otherCandidates.map { candidate ->
-                    async {
-                        val otherSource = runCatching {
-                            sourceManager.get(sourceIdForName(candidate.sourceName)) as? HttpSource
-                        }.getOrNull()
-                        candidate to imageFetcher.fetchFromSource(otherSource, candidate.url).loaded
-                    }
-                }.awaitAll()
-            }.filter { it.second != null }
-            val largest = loadedList.maxByOrNull { it.second!!.width.toLong() * it.second!!.height }
-            if (largest != null) {
-                val candidate = largest.first
-                val loaded = largest.second!!
-                if (apply && applyCandidate(manga, candidate, loaded, currentValid, userChosen)) {
-                    return Result(manga.id, manga.title, Outcome.Found(candidate, replacedExisting = currentValid), CoverStep.OTHER_SOURCE)
-                }
-                if (!apply && CoverWriteRules.canWrite(hasCustomCover(manga), origin, currentValid, candidate.origin)) {
-                    return Result(manga.id, manga.title, Outcome.Found(candidate, currentValid), CoverStep.OTHER_SOURCE)
-                }
-            }
+        if (System.currentTimeMillis() - startedAt > TITLE_BUDGET_MS) {
+            return Result(manga.id, manga.title, Outcome.TimedOut(previousCoverKept = hasExisting && currentValid))
         }
-
-        // Step 4: public databases in order. Stop at the first good image.
+        // Step 3: public databases FIRST for titles without a usable own-source cover.
+        // Tiny JSON, then one image. Stop at the first good image.
         val dbCandidates = publicLookup.lookupAll(query)
-        for (candidate in dbCandidates) {
+        for (candidate in dbCandidates.sortedByDescending { it.score }) {
             val loaded = imageFetcher.fetchExternal(candidate.url).loaded ?: continue
             if (apply && applyCandidate(manga, candidate, loaded, currentValid, userChosen)) {
                 return Result(manga.id, manga.title, Outcome.Found(candidate, replacedExisting = currentValid), CoverStep.DATABASE)
             }
             if (!apply && CoverWriteRules.canWrite(hasCustomCover(manga), origin, currentValid, candidate.origin)) {
                 return Result(manga.id, manga.title, Outcome.Found(candidate, currentValid), CoverStep.DATABASE)
+            }
+        }
+
+        if (System.currentTimeMillis() - startedAt > TITLE_BUDGET_MS) {
+            return Result(manga.id, manga.title, Outcome.TimedOut(previousCoverKept = hasExisting && currentValid))
+        }
+        // Step 4: other enabled sources LAST. Rank candidates, download only the best;
+        // try the next best if it fails validation (max 2 downloads).
+        val otherCandidates = otherSourceCandidates(manga, source)
+            .sortedWith(compareByDescending<CoverCandidate> { it.score }.thenBy { it.sourceName })
+        var downloads = 0
+        for (candidate in otherCandidates) {
+            if (downloads >= 2) break
+            val otherSource = runCatching {
+                sourceManager.get(sourceIdForName(candidate.sourceName)) as? HttpSource
+            }.getOrNull()
+            val loaded = imageFetcher.fetchFromSource(otherSource, candidate.url).loaded
+            downloads++
+            if (loaded == null) continue
+            if (apply && applyCandidate(manga, candidate, loaded, currentValid, userChosen)) {
+                return Result(manga.id, manga.title, Outcome.Found(candidate, replacedExisting = currentValid), CoverStep.OTHER_SOURCE)
+            }
+            if (!apply && CoverWriteRules.canWrite(hasCustomCover(manga), origin, currentValid, candidate.origin)) {
+                return Result(manga.id, manga.title, Outcome.Found(candidate, currentValid), CoverStep.OTHER_SOURCE)
             }
         }
 
@@ -537,21 +543,19 @@ class CoverFinder(
     private suspend fun otherSourceCandidates(manga: Manga, ownSource: HttpSource?): List<CoverCandidate> {
         val enabled = sourceManager.getCatalogueSources()
             .filter { it.id != manga.source && it is HttpSource }
+            .filter { source -> !eu.kanade.tachiyomi.network.CloudflareHostBreaker.isPaused(source.name) }
         if (enabled.isEmpty()) return emptyList()
         val library = runCatching { getLibraryManga.await() }.getOrDefault(emptyList())
         val usage = library.groupingBy { it.manga.source }.eachCount()
+        // Rank by recent success rate (stored per source) then library usage. Use usage as proxy.
         val sources = enabled
-            .sortedByDescending { usage[it.id] ?: 0 }
+            .sortedWith(compareByDescending<eu.kanade.tachiyomi.source.CatalogueSource> { usage[it.id] ?: 0 })
             .take(MAX_OTHER_SOURCES)
 
-        val queries = listOf(manga.title) + altTitleList(manga)
-        val semaphore = Semaphore(2)
         val candidates = coroutineScope {
             sources.map { source ->
-                async {
-                    semaphore.withPermit {
-                        findOnOtherSource(manga, source, queries)
-                    }
+                async(Dispatchers.IO) {
+                    findOnOtherSource(manga, source)
                 }
             }.awaitAll().filterNotNull()
         }
@@ -561,16 +565,26 @@ class CoverFinder(
     private suspend fun findOnOtherSource(
         manga: Manga,
         source: CatalogueSource,
-        queries: List<String>,
     ): CoverCandidate? {
-        for (query in queries.take(3)) {
+        val expected = listOf(manga.title) + altTitleList(manga)
+        // One query first (normalized primary title); try alternates only if zero results.
+        val queries = listOf(manga.title) + altTitleList(manga)
+        for (query in queries) {
             val results = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-                runCatching { source.getSearchManga(1, query, FilterList()).mangas }.getOrNull()
-            } ?: continue
+                eu.kanade.tachiyomi.network.NoSolve.run {
+                    runCatching { source.getSearchManga(1, query, FilterList()).mangas }.getOrNull()
+                }
+            }
+            if (results == null) {
+                // timeout or error: record failure for circuit breaker
+                eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordFailure(source.name)
+                return null
+            }
+            var found: CoverCandidate? = null
             for (item in results) {
                 val match = CoverMatching.match(
                     candidateTitles = listOf(item.title),
-                    expectedTitles = listOf(manga.title) + altTitleList(manga),
+                    expectedTitles = expected,
                     candidateAuthor = item.author,
                     expectedAuthor = manga.author,
                 ) ?: continue
@@ -579,16 +593,24 @@ class CoverFinder(
                     is KotatsuCatalogueSource -> KotatsuCatalogueSource.resolveCoverUrl(source.baseUrl, rawUrl)
                     else -> rawUrl
                 }
-                return CoverCandidate(
+                found = CoverCandidate(
                     url = resolved,
                     sourceName = source.name,
                     origin = CoverOrigins.otherSource(source.name),
                     matchedTitle = item.title,
                     score = match.score,
                     step = CoverStep.OTHER_SOURCE,
+                    sourceId = source.id,
                 )
+                break
             }
+            if (found != null) {
+                eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordSuccess(source.name)
+                return found
+            }
+            // zero results for this query: try next alternate
         }
+        eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordFailure(source.name)
         return null
     }
 
@@ -625,8 +647,8 @@ class CoverFinder(
         lookupStore.dueRetries(now)
 
     companion object {
-        private const val MAX_OTHER_SOURCES = 8
-        private const val SEARCH_TIMEOUT_MS = 6_000L
+        private const val MAX_OTHER_SOURCES = 4
+        private const val SEARCH_TIMEOUT_MS = 4_000L
         private const val DETAILS_TIMEOUT_MS = 10_000L
         private const val MANUAL_TIMEOUT_MS = 12_000L
         private const val MANUAL_LIMIT_PER_SOURCE = 12

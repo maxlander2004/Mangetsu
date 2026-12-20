@@ -128,7 +128,9 @@ class KotatsuMangaLoaderContext(
             }
         }
         try {
-            latch.await(timeout, TimeUnit.MILLISECONDS)
+            kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+                latch.await(timeout, TimeUnit.MILLISECONDS)
+            }
         } catch (e: Exception) {
             // ignored
         } finally {

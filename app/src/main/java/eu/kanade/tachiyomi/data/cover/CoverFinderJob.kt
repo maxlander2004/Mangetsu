@@ -55,6 +55,7 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
             val result = runCatching { finder.find(manga) }.getOrNull()
             when (result?.outcome) {
                 is CoverFinder.Outcome.NotFound -> runCatching { finder.scheduleRetry(id) }
+                        is CoverFinder.Outcome.TimedOut -> runCatching { finder.scheduleRetry(id) }
                 is CoverFinder.Outcome.Found, is CoverFinder.Outcome.Skipped -> runCatching { finder.clearRetry(id) }
                 null -> Unit
             }
@@ -78,6 +79,9 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                 val result = runCatching { finder.find(manga) }.getOrNull()
                 when (result?.outcome) {
                     is CoverFinder.Outcome.NotFound -> {
+                        finder.scheduleRetry(retry.mangaId)
+                    }
+                    is CoverFinder.Outcome.TimedOut -> {
                         finder.scheduleRetry(retry.mangaId)
                         Logger.i { "Cover still missing for ${manga.title}" }
                     }
@@ -197,6 +201,7 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                             null -> Unit
                         }
                         is CoverFinder.Outcome.NotFound -> runCatching { finder.scheduleRetry(id) }
+                        is CoverFinder.Outcome.TimedOut -> runCatching { finder.scheduleRetry(id) }
                         is CoverFinder.Outcome.Skipped -> own++
                         null -> runCatching { finder.scheduleRetry(id) }
                     }
@@ -361,14 +366,28 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         private const val KEY_LAST_START = "last_start"
 
         private fun constraints(context: Context, manual: Boolean): Constraints {
-            val onMobile = runCatching {
-                Injekt.get<BasePreferences>().downloadCoversOnMobileData().get()
-            }.getOrDefault(false)
             val builder = Constraints.Builder()
-                .setRequiredNetworkType(if (onMobile) NetworkType.CONNECTED else NetworkType.UNMETERED)
+                .setRequiredNetworkType(NetworkType.CONNECTED)
             // A run the user started by hand must not wait for the battery.
             if (!manual) builder.setRequiresBatteryNotLow(true)
             return builder.build()
+        }
+
+        private fun shouldSkipOnMetered(context: Context): Boolean {
+            val prefs = runCatching { Injekt.get<BasePreferences>() }.getOrNull() ?: return false
+            val onMobilePref = runCatching { prefs.downloadCoversOnMobileData().get() }.getOrDefault(false)
+            if (!onMobilePref) {
+                // master off switch: never on mobile data
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                if (cm?.isActiveNetworkMetered == true) return true
+            }
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val network = cm?.activeNetwork
+            val caps = if (network != null) cm.getNetworkCapabilities(network) else null
+            val roaming = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == false
+            val dataSaver = cm?.restrictBackgroundStatus == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+            if (roaming || dataSaver) return true
+            return false
         }
 
         /**
@@ -392,7 +411,7 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                 .setInputData(workDataOf(KEY_MODE to mode))
                 .setConstraints(constraints(context, manual = force))
                 .build()
-            val policy = if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+            val policy = if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.APPEND_OR_REPLACE
             val existing = workInfo(context, TAG_ALL)
             val now = System.currentTimeMillis()
             val willReplace = force || existing == null || existing.state.isFinished

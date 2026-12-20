@@ -48,6 +48,33 @@ class PublicCoverLookup(
         val limit: Int = 5,
     )
 
+    /** Batched AniList lookup for many titles in one GraphQL request. */
+    suspend fun lookupAniListBatch(titles: List<String>): Map<String, List<CoverCandidate>> {
+        if (titles.isEmpty()) return emptyMap()
+        val batchTitles = titles.take(25)
+        val body = buildJsonObject {
+            put("query", AniListBatchParser.buildQuery(batchTitles))
+        }.toString()
+        val request = Request.Builder()
+            .url("https://graphql.anilist.co")
+            .post(body.toRequestBody("application/json".toMediaType()))
+            .header("Accept", "application/json")
+            .build()
+        return try {
+            queue.acquire("anilist")
+            val response = withTimeoutOrNull(requestTimeoutMs) {
+                runCatching { client.newCall(request).await() }.getOrNull()
+            } ?: return batchTitles.associateWith { emptyList() }
+            response.use { res ->
+                if (!res.isSuccessful) return batchTitles.associateWith { emptyList() }
+                val text = res.body?.string() ?: return batchTitles.associateWith { emptyList() }
+                AniListBatchParser.parse(text, batchTitles)
+            }
+        } catch (e: Throwable) {
+            batchTitles.associateWith { emptyList() }
+        }
+    }
+
     /** Returns all matched candidates from the four databases, without downloading their images. */
     suspend fun lookupAll(query: LookupQuery): List<CoverCandidate> {
         val result = mutableListOf<CoverCandidate>()

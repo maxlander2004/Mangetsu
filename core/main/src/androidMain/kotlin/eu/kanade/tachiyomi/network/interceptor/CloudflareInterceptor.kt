@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.network.AppVisibility
 import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
 import eu.kanade.tachiyomi.network.CloudflareHostBreaker
+import eu.kanade.tachiyomi.network.NoSolve
 import eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker
 import eu.kanade.tachiyomi.network.CloudflareSolvePlan
 import eu.kanade.tachiyomi.network.CloudflareSolveResult
@@ -77,6 +78,7 @@ class CloudflareInterceptor(
         val solvedUserAgent = CloudflareVerification.userAgentFor(host) ?: return request
         // Force the clearance User-Agent on every request for this host, overriding parser/request UAs.
         val builder = request.newBuilder()
+            .removeHeader("X-Mangetsu-NoSolve")
             .removeHeader("User-Agent")
             .addHeader("User-Agent", solvedUserAgent)
         listOf("Sec-CH-UA", "Sec-CH-UA-Mobile", "Sec-CH-UA-Platform").forEach { builder.removeHeader(it) }
@@ -97,6 +99,11 @@ class CloudflareInterceptor(
         if (CloudflareHostBreaker.isPaused(host)) {
             response.close()
             throw IOException(CloudflareHostCircuitBreaker.PAUSED_MESSAGE)
+        }
+        val noSolve = request.tag(NoSolve::class.java) != null || request.header("X-Mangetsu-NoSolve") == "1" || NoSolve.isActive()
+        if (noSolve) {
+            response.close()
+            throw IOException("Cloudflare solve skipped (background)")
         }
         val call = chain.call()
         if (call.isCanceled()) {

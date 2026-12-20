@@ -36,6 +36,9 @@ class FillMissingCovers(
                 is CoverFinder.Outcome.NotFound -> {
                     runCatching { coverFinder.scheduleRetry(id) }
                 }
+                is CoverFinder.Outcome.TimedOut -> {
+                    runCatching { coverFinder.scheduleRetry(id) }
+                }
                 is CoverFinder.Outcome.Skipped -> Unit
             }
         }
