@@ -816,34 +816,6 @@ class KotatsuCatalogueSource(
                 else -> { /* ignore unknown */ }
             }
         }
-
-        val host = runCatching { java.net.URL(baseUrl).host }.getOrNull()
-        if (host != null) {
-            val sp1 = androidx.preference.SwitchPreferenceCompat(context).apply {
-                key = "cf_disable_silent_$host"
-                title = "Disable silent CAPTCHA solving"
-                summary = "Solve CAPTCHAs manually instead of silently in the background."
-                isPersistent = false
-                isChecked = eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.autoSolveDisabled(context, host)
-                setOnPreferenceChangeListener { _, newValue ->
-                    eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.setAutoSolveDisabled(context, host, newValue as Boolean)
-                    true
-                }
-            }
-            screen.addPreference(sp1)
-            val sp2 = androidx.preference.SwitchPreferenceCompat(context).apply {
-                key = "cf_disable_notif_$host"
-                title = "Disable captcha notifications"
-                summary = "You will not receive notifications about solving CAPTCHA for this source."
-                isPersistent = false
-                isChecked = eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.notificationsDisabled(context, host)
-                setOnPreferenceChangeListener { _, newValue ->
-                    eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.setNotificationsDisabled(context, host, newValue as Boolean)
-                    true
-                }
-            }
-            screen.addPreference(sp2)
-        }
     }
 
 

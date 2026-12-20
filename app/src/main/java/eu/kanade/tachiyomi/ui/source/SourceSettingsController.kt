@@ -50,6 +50,17 @@ class SourceSettingsController(bundle: Bundle? = null) : SettingsLegacyControlle
         }
         screen.addPreference(disableAuto)
 
+        val disableNotif = SwitchPreferenceCompat(context).apply {
+            title = "Disable captcha notifications"
+            summary = "You will not receive notifications about solving CAPTCHA for this source."
+            isChecked = CloudflareSolvePrefs.notificationsDisabled(context, host)
+            setOnPreferenceChangeListener { _, newValue ->
+                CloudflareSolvePrefs.setNotificationsDisabled(context, host, newValue as? Boolean ?: false)
+                true
+            }
+        }
+        screen.addPreference(disableNotif)
+
         val browserUa = SwitchPreferenceCompat(context).apply {
             title = context.getString(MR.strings.captcha_browser_like_user_agent)
             summary = context.getString(MR.strings.captcha_browser_like_user_agent_summary)
