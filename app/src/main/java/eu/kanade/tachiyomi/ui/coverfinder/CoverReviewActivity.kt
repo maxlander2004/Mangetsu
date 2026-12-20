@@ -105,31 +105,32 @@ fun CoverReviewScreen() {
         CoverProposalStore.save(context, data)
     }
 
+    suspend fun applyOne(proposal: CoverProposal, candidateUrl: String): Boolean {
+        val manga = withContext(Dispatchers.IO) { runCatching { getManga.awaitById(proposal.mangaId) }.getOrNull() }
+            ?: return false
+        val candidate = proposal.candidates.firstOrNull { it.url == candidateUrl } ?: return false
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                finder.applyChosen(
+                    manga,
+                    CoverCandidate(
+                        url = candidate.url,
+                        sourceName = candidate.sourceName,
+                        origin = candidate.origin,
+                        matchedTitle = candidate.matchedTitle,
+                        score = candidate.score,
+                        step = eu.kanade.tachiyomi.data.cover.CoverStep.OTHER_SOURCE,
+                    ),
+                )
+            }.getOrDefault(false)
+        }
+    }
+
     fun accept(proposal: CoverProposal, candidateUrl: String) {
         if (busy) return
         busy = true
         scope.launch {
-            val manga = withContext(Dispatchers.IO) { runCatching { getManga.awaitById(proposal.mangaId) }.getOrNull() }
-            val candidate = proposal.candidates.firstOrNull { it.url == candidateUrl }
-            val ok = if (manga != null && candidate != null) {
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        finder.applyChosen(
-                            manga,
-                            CoverCandidate(
-                                url = candidate.url,
-                                sourceName = candidate.sourceName,
-                                origin = candidate.origin,
-                                matchedTitle = candidate.matchedTitle,
-                                score = candidate.score,
-                                step = eu.kanade.tachiyomi.data.cover.CoverStep.OTHER_SOURCE,
-                            ),
-                        )
-                    }.getOrDefault(false)
-                }
-            } else {
-                false
-            }
+            val ok = applyOne(proposal, candidateUrl)
             busy = false
             if (ok) {
                 persist(proposals.filterNot { it.mangaId == proposal.mangaId })
@@ -137,6 +138,31 @@ fun CoverReviewScreen() {
             } else {
                 toast("Could not load this cover")
             }
+        }
+    }
+
+    fun acceptAll() {
+        if (busy) return
+        val accepted = CoverProposalRules.acceptAllBest(proposals)
+        if (accepted.isEmpty()) {
+            toast("No close or exact matches")
+            return
+        }
+        busy = true
+        scope.launch {
+            var saved = 0
+            var failed = 0
+            for (proposal in accepted) {
+                val best = CoverProposalRules.best(proposal) ?: continue
+                if (applyOne(proposal, best.url)) {
+                    saved++
+                    persist(proposals.filterNot { it.mangaId == proposal.mangaId })
+                } else {
+                    failed++
+                }
+            }
+            busy = false
+            toast(if (failed == 0) "Saved $saved covers" else "Saved $saved covers, $failed failed")
         }
     }
 
@@ -149,17 +175,7 @@ fun CoverReviewScreen() {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = {
-                    val accepted = CoverProposalRules.acceptAllBest(proposals)
-                    if (accepted.isEmpty()) {
-                        toast("No close or exact matches")
-                        return@Button
-                    }
-                    accepted.forEach { proposal ->
-                        val best = CoverProposalRules.best(proposal) ?: return@forEach
-                        accept(proposal, best.url)
-                    }
-                },
+                onClick = { acceptAll() },
                 enabled = !busy && proposals.isNotEmpty(),
             ) { Text("Accept all best matches") }
             if (busy) CircularProgressIndicator(modifier = Modifier.size(24.dp))

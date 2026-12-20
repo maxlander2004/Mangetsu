@@ -102,15 +102,15 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         resume: Boolean,
     ): Result {
         val library = getLibraryManga.await()
-        val total = library.size
+        val byId = library.mapNotNull { item -> item.manga.id?.let { it to item.manga } }.toMap()
+        // Count only titles that can be checked, so the run can really reach "Finished".
+        val total = byId.size
         val previous = CoverFinderProgressStore.load(applicationContext)
         val start = if (resume && previous.checkedIds.isNotEmpty()) previous else CoverRunProgress()
         var progress = start.copy(state = CoverRunState.RUNNING, total = total, updatedAt = System.currentTimeMillis())
         if (progress.startedAt == 0L) progress = progress.copy(startedAt = progress.updatedAt)
         CoverFinderProgressStore.save(applicationContext, progress)
         setForegroundIfPossible(progress.checked, total, "Finding missing covers")
-
-        val byId = library.mapNotNull { item -> item.manga.id?.let { it to item.manga } }.toMap()
         val pending = CoverRunRules.pendingIds(byId.keys.toList(), progress.checkedIds, resume)
         try {
             for ((index, id) in pending.withIndex()) {
@@ -211,7 +211,10 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
     ): Result {
         val library = getLibraryManga.await()
         val previous = CoverProposalStore.load(applicationContext)
-        val resume = previous.state == CoverRunState.STOPPED || previous.state == CoverRunState.WAITING
+        // An unfinished run is continued, also after a process restart (state RUNNING).
+        val resume = previous.checkedIds.isNotEmpty() &&
+            previous.state != CoverRunState.FINISHED &&
+            previous.state != CoverRunState.IDLE
         val checked = if (resume) previous.checkedIds else emptySet()
         val proposals = if (resume) previous.proposals.toMutableList() else mutableListOf()
         var data = CoverProposalData(
@@ -237,9 +240,13 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                 val id = manga.id ?: continue
                 val candidates = runCatching { finder.relaxedCandidates(manga) }.getOrDefault(emptyList())
                 val auto = candidates.filter { CoverMatchBadge.isExact(it.score) }
-                val review = candidates.filterNot { CoverMatchBadge.isExact(it.score) }
-                auto.firstOrNull()?.let { candidate ->
-                    runCatching { finder.applyAuto(manga, candidate) }
+                val review = candidates.filterNot { CoverMatchBadge.isExact(it.score) }.toMutableList()
+                val autoCandidate = auto.firstOrNull()
+                val autoApplied = autoCandidate != null &&
+                    runCatching { finder.applyAuto(manga, autoCandidate) }.getOrDefault(false)
+                if (!autoApplied && autoCandidate != null) {
+                    // The exact match could not be loaded: keep it for the review screen.
+                    review.add(0, autoCandidate)
                 }
                 if (review.isNotEmpty()) {
                     proposals.removeAll { it.mangaId == id }
@@ -368,22 +375,25 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                 // Nothing to continue: behave like a normal start.
                 return startAll(context, force = force, resume = false)
             }
-            // Show the new state at once, even before WorkManager starts the worker.
-            val previous = CoverFinderProgressStore.load(context)
-            CoverFinderProgressStore.save(
-                context,
-                if (resume) {
-                    previous.copy(state = CoverRunState.WAITING, updatedAt = now)
-                } else {
-                    CoverRunProgress(state = CoverRunState.WAITING, updatedAt = now)
-                },
-            )
             val request = OneTimeWorkRequestBuilder<CoverFinderJob>()
                 .addTag(TAG_ALL)
                 .setInputData(workDataOf(KEY_MODE to mode))
                 .setConstraints(constraints(context, manual = force))
                 .build()
             val policy = if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+            val existing = workInfo(context, TAG_ALL)
+            val willReplace = force || existing == null || existing.state.isFinished
+            if (willReplace) {
+                // Show the new state at once, even before WorkManager starts the worker.
+                CoverFinderProgressStore.save(
+                    context,
+                    if (resume) {
+                        progress.copy(state = CoverRunState.WAITING, updatedAt = now)
+                    } else {
+                        CoverRunProgress(state = CoverRunState.WAITING, updatedAt = now)
+                    },
+                )
+            }
             context.workManager.enqueueUniqueWork(TAG_ALL, policy, request)
         }
 

@@ -441,7 +441,8 @@ class CoverFinder(
         score: Double,
     ): Boolean {
         val id = manga.id ?: return false
-        if (hasCustomCover(manga)) coverCache.deleteCustomCover(manga)
+        // Write the new file first; the cache replaces the old file only after the new
+        // image is decoded and written, so a failure never removes a working cover.
         runCatching { coverCache.setCustomCoverToCache(manga, loaded.bytes) }.getOrElse { return false }
         val file = coverCache.getCustomCoverFile(manga)
         if (!file.exists() || file.length() == 0L) return false

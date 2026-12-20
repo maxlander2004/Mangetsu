@@ -77,6 +77,8 @@ class PublicCoverLookup(
         val key = CoverMatching.titleKey(query.title)
         val memory = cache.get(key, source)
         if (memory != null) {
+            // A weak manual-search result must never be reused by an automatic lookup.
+            if (memory.score < query.threshold) return emptyList()
             return listOfNotNull(memory.url?.let { url ->
                 CoverCandidate(
                     url = url,
@@ -92,11 +94,14 @@ class PublicCoverLookup(
             System.currentTimeMillis() - it.fetchedAt <= CoverLookupCache.TTL_MS
         }
         if (stored != null) {
-            val lookup = CoverLookupResult(stored.url, stored.matchedTitle, stored.score)
-            cache.put(key, source, lookup)
-            return listOfNotNull(stored.url?.let { url ->
-                CoverCandidate(url, sourceLabel(source), source, stored.matchedTitle.orEmpty(), stored.score, CoverStep.DATABASE)
-            })
+            if (stored.score >= query.threshold) {
+                val lookup = CoverLookupResult(stored.url, stored.matchedTitle, stored.score)
+                cache.put(key, source, lookup)
+                return listOfNotNull(stored.url?.let { url ->
+                    CoverCandidate(url, sourceLabel(source), source, stored.matchedTitle.orEmpty(), stored.score, CoverStep.DATABASE)
+                })
+            }
+            // Stored result is too weak for this lookup: search again below.
         }
         val fetched = try {
             fetch()

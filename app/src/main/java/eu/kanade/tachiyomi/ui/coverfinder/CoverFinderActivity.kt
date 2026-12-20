@@ -175,7 +175,10 @@ fun CoverFinderScreen() {
                     CoverFinderJob.startAll(context, force = true)
                     toast("Started")
                 }) { Text("Start") }
-                if (progress.canResume()) {
+                // Resume stays available after a process restart too, when work remains.
+                val canResumeRun = !running && progress.checkedIds.isNotEmpty() &&
+                    (progress.total == 0 || progress.checked < progress.total)
+                if (canResumeRun) {
                     Button(onClick = {
                         CoverFinderJob.startAll(context, force = true, resume = true)
                         toast("Resumed")
