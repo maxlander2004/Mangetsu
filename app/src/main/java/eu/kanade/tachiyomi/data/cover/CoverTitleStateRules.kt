@@ -35,11 +35,4 @@ object CoverTitleStateRules {
     fun isMissingCover(hasValidCover: Boolean): Boolean = !hasValidCover
 
     fun nextMissAttempts(current: Int): Int = current + 1
-
-    /** Returns the time (ms) until the next allowed check, or 0 if allowed now. */
-    fun msUntilNextCheck(missAttempts: Int, lastCheckedAt: Long, now: Long): Long {
-        if (missAttempts < BACKOFF_MISS_THRESHOLD) return 0L
-        val next = lastCheckedAt + BACKOFF_MS
-        return (next - now).coerceAtLeast(0L)
-    }
 }

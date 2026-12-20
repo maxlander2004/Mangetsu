@@ -63,19 +63,20 @@ class BackupRestorer(
         val onMobile = runCatching {
             uy.kohesive.injekt.Injekt.get<yokai.domain.base.BasePreferences>().downloadCoversOnMobileData().get()
         }.getOrDefault(false)
-        val connected = runCatching { context.getSystemService(android.net.ConnectivityManager::class.java)?.activeNetworkInfo?.isConnected == true }.getOrDefault(false)
-        val onWifi = runCatching { context.getSystemService(android.net.ConnectivityManager::class.java)?.activeNetworkInfo?.type == android.net.ConnectivityManager.TYPE_WIFI }.getOrDefault(false)
+        val onWifi = runCatching {
+            context.getSystemService(android.net.ConnectivityManager::class.java)?.activeNetworkInfo?.type == android.net.ConnectivityManager.TYPE_WIFI
+        }.getOrDefault(false)
         if (!onMobile && !onWifi) {
-            // Blocked by constraints: tell the user once; the job runs when Wi-Fi returns.
             runCatching {
-                val nm = context.getSystemService(android.app.NotificationManager::class.java)
-                val n = androidx.core.app.NotificationCompat.Builder(context, eu.kanade.tachiyomi.data.notification.Notifications.CHANNEL_LIBRARY_PROGRESS)
-                    .setContentTitle("Covers")
-                    .setContentText("Covers will finish when Wi-Fi is available")
-                    .setSmallIcon(eu.kanade.tachiyomi.R.drawable.ic_mangetsu_notification)
-                    .setAutoCancel(true)
-                    .build()
-                nm?.notify(9911, n)
+                androidx.core.app.NotificationManagerCompat.from(context).notify(
+                    9911,
+                    androidx.core.app.NotificationCompat.Builder(context, eu.kanade.tachiyomi.data.notification.Notifications.CHANNEL_LIBRARY_PROGRESS)
+                        .setContentTitle("Covers")
+                        .setContentText("Covers will finish when Wi-Fi is available")
+                        .setSmallIcon(eu.kanade.tachiyomi.R.drawable.ic_mangetsu_notification)
+                        .setAutoCancel(true)
+                        .build(),
+                )
             }
         }
         eu.kanade.tachiyomi.data.cover.CoverFinderJob.startAll(context, force = true)

@@ -379,13 +379,9 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         fun startAll(context: Context, force: Boolean = false, resume: Boolean = false) {
             // Automatic (non-forced) cover runs are disabled: covers are recovered during
             // backup restore and re-checked during a library refresh. Manual taps use force.
-            if (!force) {
-                Logger.i { "Cover finder auto-run disabled" }
-                return
-            }
+            if (!force) return
             val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val now = System.currentTimeMillis()
-            prefs.edit().putLong(KEY_LAST_START, now).apply()
+            prefs.edit().putLong(KEY_LAST_START, System.currentTimeMillis()).apply()
             val mode = if (resume) MODE_RESUME else MODE_ALL
             val progress = CoverFinderProgressStore.load(context)
             if (resume && progress.checkedIds.isEmpty()) {
@@ -399,6 +395,7 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                 .build()
             val policy = if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
             val existing = workInfo(context, TAG_ALL)
+            val now = System.currentTimeMillis()
             val willReplace = force || existing == null || existing.state.isFinished
             if (willReplace) {
                 // Show the new state at once, even before WorkManager starts the worker.

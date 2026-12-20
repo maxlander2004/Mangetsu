@@ -30,19 +30,11 @@ class CoverTitleStateStore(context: Context) {
     }
 
     fun recordAttempt(mangaId: Long, found: Boolean, now: Long = System.currentTimeMillis()) {
+        val miss = if (found) 0 else CoverTitleStateRules.nextMissAttempts(prefs.getInt(key(mangaId, "miss"), 0))
         prefs.edit {
             putLong(key(mangaId, "checked"), now)
-            if (!found) {
-                val cur = prefs.getInt(key(mangaId, "miss"), 0)
-                putInt(key(mangaId, "miss"), CoverTitleStateRules.nextMissAttempts(cur))
-            } else {
-                putInt(key(mangaId, "miss"), 0)
-            }
+            putInt(key(mangaId, "miss"), miss)
         }
-    }
-
-    fun markAllRestoreFillDone(ids: Collection<Long>) {
-        prefs.edit { ids.forEach { putBoolean(key(it, "done"), true) } }
     }
 
     private fun key(id: Long, field: String): String = "cover_$id" + "_" + field

@@ -956,9 +956,6 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
         }
         coverTitleStateStore.recordAttempt(id, found)
-        if (!found) {
-            // increment miss attempts already in recordAttempt (recordAttempt increments on !found)
-        }
     }
 
     private suspend fun handleDeadManga(
