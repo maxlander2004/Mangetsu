@@ -1,13 +1,10 @@
 name: Parser update
 
 on:
-  schedule:
-    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
-  issues: write
 
 jobs:
   update-parsers:
@@ -49,13 +46,9 @@ jobs:
         run: |
           sed -i 's/^kotatsuParsers = .*/kotatsuParsers = "${{ steps.parser.outputs.short }}"/' gradle/libs.versions.toml
 
-      - name: Run unit tests
-        if: steps.compare.outputs.changed == 'true'
-        run: ./gradlew test --tests "eu.kanade.tachiyomi.source.kotatsu.ParserSmokeTest"
-
       - name: Run parser smoke test
         if: steps.compare.outputs.changed == 'true'
-        run: ./gradlew test --tests "eu.kanade.tachiyomi.source.kotatsu.ParserSmokeTest"
+        run: ./gradlew :app:testStandardDebugUnitTest --tests "eu.kanade.tachiyomi.source.kotatsu.ParserSmokeTest"
 
       - name: Build release
         if: steps.compare.outputs.changed == 'true'
@@ -71,7 +64,6 @@ jobs:
           m=re.search(r'val _versionName = "(\d+)\.(\d+)\.(\d+)"', s)
           major, minor, patch = m.groups()
           s=s.replace(m.group(0), f'val _versionName = "{major}.{minor}.{int(patch)+1}"')
-          # bump versionCode
           s=re.sub(r'versionCode = \d+', lambda m: f"versionCode = {int(m.group(0).split('=')[1].strip())+1}", s)
           open(p,'w').write(s)
           PY
@@ -86,15 +78,3 @@ jobs:
           git tag "v$(grep '_versionName = ' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')"
           git push origin HEAD
           git push origin --tags
-
-      - name: Open issue on failure
-        if: failure() && steps.compare.outputs.changed == 'true'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `Parser update failed: ${{ steps.parser.outputs.short }}`,
-              body: 'See workflow run for details.'
-            })

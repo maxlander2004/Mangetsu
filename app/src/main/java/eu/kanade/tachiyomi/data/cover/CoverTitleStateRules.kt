@@ -25,8 +25,8 @@ object CoverTitleStateRules {
         now: Long,
     ): Boolean {
         if (!restoreFillDone) return false
-        if (missAttempts >= BACKOFF_MISS_THRESHOLD) {
-            if (now - lastCheckedAt < BACKOFF_MS) return false
+        if (missAttempts >= BACKOFF_MISS_THRESHOLD && now - lastCheckedAt < BACKOFF_MS) {
+            return false
         }
         return true
     }

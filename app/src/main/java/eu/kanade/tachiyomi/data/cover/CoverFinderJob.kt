@@ -357,7 +357,6 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
 
         private val DATABASE_ORIGINS = setOf("anilist", "mangadex", "kitsu", "jikan")
 
-        private const val MIN_AUTO_INTERVAL_MS = 30 * 60 * 1000L
         private const val PREFS = "cover_finder_throttle"
         private const val KEY_LAST_START = "last_start"
 
