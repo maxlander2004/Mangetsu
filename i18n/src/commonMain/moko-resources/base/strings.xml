@@ -1085,6 +1085,7 @@
     <string name="failed_to_bypass_cloudflare">Failed to bypass Cloudflare</string>
     <string name="solving_captcha_automatically">Solving captcha automatically…</string>
     <string name="captcha_automatic_check_failed">Automatic check did not finish. Complete the verification below.</string>
+    <string name="cloudflare_asking_again">Cloudflare is asking again (attempt %1$d of %2$d)</string>
     <string name="reload">Reload</string>
     <string name="try_desktop_mode">Try desktop mode</string>
     <string name="disable_auto_captcha_solving">Disable automatic CAPTCHA solving</string>

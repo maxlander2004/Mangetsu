@@ -23,7 +23,7 @@ object CloudflareSolvePrefs {
 
     /** True when the solver should send a browser-like User-Agent for this host. Default ON. */
     fun browserLikeUserAgent(context: Context, host: String): Boolean =
-        runCatching { prefs(context).getBoolean(BROWSER_UA_PREFIX + host, false) }.getOrDefault(false)
+        runCatching { prefs(context).getBoolean(BROWSER_UA_PREFIX + host, true) }.getOrDefault(true)
 
     fun notificationsDisabled(context: Context, host: String): Boolean =
         runCatching { prefs(context).getBoolean(DISABLE_NOTIF_PREFIX + host, false) }.getOrDefault(false)
@@ -34,6 +34,11 @@ object CloudflareSolvePrefs {
 
     fun setBrowserLikeUserAgent(context: Context, host: String, enabled: Boolean) {
         runCatching { prefs(context).edit().putBoolean(BROWSER_UA_PREFIX + host, enabled).apply() }
+    }
+
+    /** Flips the browser-like mode for a host after a loop was detected. */
+    fun flipBrowserLikeUserAgent(context: Context, host: String) {
+        setBrowserLikeUserAgent(context, host, !browserLikeUserAgent(context, host))
     }
 
     fun setNotificationsDisabled(context: Context, host: String, disabled: Boolean) {

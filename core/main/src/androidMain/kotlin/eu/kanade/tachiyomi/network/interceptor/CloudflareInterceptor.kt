@@ -21,7 +21,9 @@ import eu.kanade.tachiyomi.network.CloudflareSolveStep
 import eu.kanade.tachiyomi.network.CloudflareSolverLog
 import eu.kanade.tachiyomi.network.CloudflareUiSolver
 import eu.kanade.tachiyomi.network.CloudflareVerification
+import eu.kanade.tachiyomi.network.applyBrowserLikeWebViewSettings
 import eu.kanade.tachiyomi.network.browserLikeUserAgent
+import eu.kanade.tachiyomi.network.clientHintsForUserAgent
 import eu.kanade.tachiyomi.util.system.WebViewClientCompat
 import eu.kanade.tachiyomi.util.system.isOutdated
 import eu.kanade.tachiyomi.util.system.toast
@@ -70,9 +72,15 @@ class CloudflareInterceptor(
     }
 
     override fun prepareRequest(request: Request): Request {
-        val solvedUserAgent = CloudflareVerification.userAgentFor(request.url.host) ?: return request
+        val host = request.url.host
+        val solvedUserAgent = CloudflareVerification.userAgentFor(host) ?: return request
         // Force the clearance User-Agent on every request for this host, overriding parser/request UAs.
-        return request.newBuilder().header("User-Agent", solvedUserAgent).build()
+        val builder = request.newBuilder()
+            .removeHeader("User-Agent")
+            .addHeader("User-Agent", solvedUserAgent)
+        listOf("Sec-CH-UA", "Sec-CH-UA-Mobile", "Sec-CH-UA-Platform").forEach { builder.removeHeader(it) }
+        clientHintsForUserAgent(context, solvedUserAgent).forEach { (k, v) -> builder.addHeader(k, v) }
+        return builder.build()
     }
 
     override fun intercept(
@@ -292,7 +300,11 @@ class CloudflareInterceptor(
         val solvedUserAgent = CloudflareVerification.userAgentFor(host)
         // Remove any manual Cookie header so the shared CookieJar supplies the fresh cf_clearance.
         val retryRequest = eu.kanade.tachiyomi.network.CloudflareRetry.buildRetryRequest(request, solvedUserAgent)
-        return chain.proceed(retryRequest)
+        val response = chain.proceed(retryRequest)
+        co.touchlab.kermit.Logger.i {
+            "Cloudflare post-solve request host=$host ua=${retryRequest.header("User-Agent")?.take(80)} status=${response.code} challenge=${CloudflareChallengeDetector.isChallenge(response)}"
+        }
+        return response
     }
 
     private data class SolveResult(val solved: Boolean, val userAgent: String?, val result: CloudflareSolveResult)
@@ -336,7 +348,30 @@ class CloudflareInterceptor(
             if (!ua.isNullOrBlank()) {
                 wv.settings.userAgentString = ua
             }
+            if (browserLikeUa && overrideUserAgent == null) {
+                applyBrowserLikeWebViewSettings(context, wv, true)
+            } else if (overrideUserAgent != null && overrideUserAgent.contains("Chrome")) {
+                // Keep WebView client hints in sync with pool presets when supported.
+                applyBrowserLikeWebViewSettings(context, wv, false)
+                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.USER_AGENT_METADATA)) {
+                    val major = eu.kanade.tachiyomi.network.UserAgentPool.webViewMajorVersion(context)
+                    val brands = listOf(
+                        androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
+                            .setBrand("Chromium").setMajorVersion(major.toString()).build(),
+                        androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
+                            .setBrand("Google Chrome").setMajorVersion(major.toString()).build(),
+                    )
+                    val metadata = androidx.webkit.UserAgentMetadata.Builder()
+                        .setBrandVersionList(brands)
+                        .setFullVersion("$major.0.0.0")
+                        .setPlatform(if (overrideUserAgent.contains("Linux")) "Linux" else "Android")
+                        .setMobile(overrideUserAgent.contains("Mobile"))
+                        .build()
+                    runCatching { androidx.webkit.WebSettingsCompat.setUserAgentMetadata(wv.settings, metadata) }
+                }
+            }
             usedUserAgent = wv.settings.userAgentString
+            co.touchlab.kermit.Logger.i { "Cloudflare hidden solve ua=${usedUserAgent?.take(80)} browserLike=$browserLikeUa" }
 
             // Attach the WebView to the visible activity at 1x1 px, off screen and almost
             // transparent, so JavaScript timers and rendering are not throttled.
@@ -417,8 +452,18 @@ class CloudflareInterceptor(
             }
 
             wv.webViewClient = object : WebViewClientCompat() {
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    co.touchlab.kermit.Logger.i { "Cloudflare hidden page started url=$url" }
+                }
                 override fun onPageFinished(view: WebView, url: String) {
                     pageFinished = true
+                    co.touchlab.kermit.Logger.i { "Cloudflare hidden page finished url=$url title=${view.title}" }
+                    view.evaluateJavascript(
+                        "(function(){try{return JSON.stringify({ua:navigator.userAgent,brands:(navigator.userAgentData&&navigator.userAgentData.brands)||null,webdriver:navigator.webdriver});}catch(e){return '{}';}})();",
+                    ) { raw -> co.touchlab.kermit.Logger.i { "Cloudflare hidden navigator raw=$raw" } }
+                    val cookies = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
+                    val clearance = cookies?.split(";")?.map { it.trim() }?.firstOrNull { it.startsWith("cf_clearance=") }
+                    co.touchlab.kermit.Logger.i { "Cloudflare hidden cf_clearance=${clearance?.take(24) ?: "none"}" }
                     checkPage(view)
                 }
 

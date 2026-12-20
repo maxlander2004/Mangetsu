@@ -10,7 +10,10 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs
@@ -21,6 +24,7 @@ import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
 import eu.kanade.tachiyomi.network.CloudflareSolveResult
 import eu.kanade.tachiyomi.network.CloudflareUiSolver
 import eu.kanade.tachiyomi.network.CloudflareVerification
+import eu.kanade.tachiyomi.network.UserAgentPool
 import eu.kanade.tachiyomi.network.browserLikeUserAgent
 import eu.kanade.tachiyomi.util.system.WebViewClientCompat
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
@@ -48,6 +52,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private var webViewUserAgent: String = ""
     private var okProbeCount: Int = 0
     private var actionsShown: Boolean = false
+    private var challengeCycles: Int = 0
 
     private val manualTimeoutRunnable = Runnable {
         if (!completed) timeoutVerification()
@@ -116,6 +121,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
 
         webViewUserAgent = resolveUserAgent(desktop = false)
         binding.webView.settings.userAgentString = webViewUserAgent
+        applyWebViewMetadata(desktop = false)
         co.touchlab.kermit.Logger.i {
             "Cloudflare manual solve ua=${webViewUserAgent.take(80)}"
         }
@@ -134,8 +140,19 @@ class CloudflareSolveActivity : AppCompatActivity() {
             setDefaultSettings()
             settings.javaScriptCanOpenWindowsAutomatically = true
             webViewClient = object : WebViewClientCompat() {
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    co.touchlab.kermit.Logger.i { "Cloudflare manual page started host=$host url=$url" }
+                }
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
+                    co.touchlab.kermit.Logger.i { "Cloudflare manual page finished host=$host url=$url title=${view.title}" }
+                    view.evaluateJavascript(
+                        "(function(){try{return JSON.stringify({ua:navigator.userAgent,brands:(navigator.userAgentData&&navigator.userAgentData.brands)||null,webdriver:navigator.webdriver});}catch(e){return '{}';}})();",
+                    ) { raw -> co.touchlab.kermit.Logger.i { "Cloudflare manual navigator host=$host raw=$raw" } }
+                    val cookies = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
+                    val clearance = cookies?.split(";")?.map { it.trim() }?.firstOrNull { it.startsWith("cf_clearance=") }
+                    co.touchlab.kermit.Logger.i { "Cloudflare manual cf_clearance host=$host value=${clearance?.take(24) ?: "none"}" }
                     checkState()
                 }
             }
@@ -161,6 +178,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
         binding.manualActions.visibility = View.GONE
         webViewUserAgent = resolveUserAgent(desktop)
         binding.webView.settings.userAgentString = webViewUserAgent
+        applyWebViewMetadata(desktop)
         handler.removeCallbacks(manualTimeoutRunnable)
         handler.removeCallbacks(showActionsRunnable)
         handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
@@ -186,11 +204,60 @@ class CloudflareSolveActivity : AppCompatActivity() {
                     okProbeCount++
                     if (okProbeCount >= 3) succeed()
                 }
+                state == "challenge" || state == "loading" || state == "interactive" -> {
+                    okProbeCount = 0
+                    val clearance = runCatching { android.webkit.CookieManager.getInstance().getCookie(binding.webView.url) }
+                        .getOrNull()?.contains("cf_clearance=") == true
+                    if (!clearance && state == "challenge") {
+                        challengeCycles++
+                        co.touchlab.kermit.Logger.i { "Cloudflare manual challenge cycle=$challengeCycles host=$host" }
+                        binding.manualText.text = if (challengeCycles <= 1) {
+                            getString(MR.strings.captcha_automatic_check_failed)
+                        } else {
+                            getString(MR.strings.cloudflare_asking_again, challengeCycles, 3)
+                        }
+                        if (challengeCycles >= 3) {
+                            stopRepeatedChallenge()
+                        }
+                    }
+                }
                 else -> {
                     okProbeCount = 0
                 }
             }
         }
+    }
+
+    private fun stopRepeatedChallenge() {
+        if (completed) return
+        completed = true
+        handler.removeCallbacksAndMessages(null)
+        co.touchlab.kermit.Logger.w { "Cloudflare manual repeated challenge host=$host" }
+        CloudflareSolvePrefs.flipBrowserLikeUserAgent(this, host)
+        runCatching { eu.kanade.tachiyomi.network.CloudflareHostBreaker.pause(host) }
+        AlertDialog.Builder(this)
+            .setTitle("Cloudflare keeps rejecting this device or network")
+            .setMessage("Try another network, open in browser, or cancel.")
+            .setPositiveButton("Try other network") { _, _ -> finishCanceled() }
+            .setNeutralButton("Open in browser") { _, _ ->
+                runCatching {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl)))
+                }
+                finishCanceled()
+            }
+            .setNegativeButton("Cancel") { _, _ -> finishCanceled() }
+            .setOnDismissListener { if (!isFinishing) finishCanceled() }
+            .show()
+    }
+
+    private fun finishCanceled() {
+        if (isFinishing) return
+        CloudflareVerification.complete(
+            host,
+            if (blockedDetected) CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE else CloudflareSolveResult.USER_CANCELLED,
+        )
+        setResult(RESULT_CANCELED)
+        finish()
     }
 
     private fun succeed() {
@@ -236,6 +303,27 @@ class CloudflareSolveActivity : AppCompatActivity() {
             CookieManager.getInstance().setCookie(targetUrl, "cf_clearance=; Max-Age=0; Path=/; Domain=.$host")
             CookieManager.getInstance().flush()
         }
+    }
+
+    private fun applyWebViewMetadata(desktop: Boolean) {
+        if (desktop) return
+        val browserLike = CloudflareSolvePrefs.browserLikeUserAgent(this, host)
+        if (!browserLike) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
+        val major = UserAgentPool.webViewMajorVersion(this)
+        val brands = listOf(
+            androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
+                .setBrand("Chromium").setMajorVersion(major.toString()).build(),
+            androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
+                .setBrand("Google Chrome").setMajorVersion(major.toString()).build(),
+        )
+        val metadata = androidx.webkit.UserAgentMetadata.Builder()
+            .setBrandVersionList(brands)
+            .setFullVersion("$major.0.0.0")
+            .setPlatform("Android")
+            .setMobile(true)
+            .build()
+        runCatching { WebSettingsCompat.setUserAgentMetadata(binding.webView.settings, metadata) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
