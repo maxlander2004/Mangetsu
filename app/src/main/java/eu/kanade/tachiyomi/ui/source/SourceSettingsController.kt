@@ -2,12 +2,16 @@ package eu.kanade.tachiyomi.ui.source
 
 import android.os.Bundle
 import com.bluelinelabs.conductor.Controller
+import eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.ui.setting.SettingsLegacyController
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import androidx.preference.PreferenceScreen
+import androidx.preference.SwitchPreferenceCompat
+import yokai.i18n.MR
+import yokai.util.lang.getString
 
 class SourceSettingsController(bundle: Bundle? = null) : SettingsLegacyController() {
 
@@ -18,7 +22,44 @@ class SourceSettingsController(bundle: Bundle? = null) : SettingsLegacyControlle
         val source = sourceManager.get(sourceId) as? ConfigurableSource
         source?.setupPreferenceScreen(screen)
         screen.title = source?.name ?: "Source settings"
+        addCloudflarePreferences(screen)
         return screen
+    }
+
+    /**
+     * Per-source switches for the Cloudflare solver. They are stored per host, so the
+     * network layer reads them without knowing about sources.
+     */
+    private fun addCloudflarePreferences(screen: PreferenceScreen) {
+        val baseUrl = when (val source = sourceManager.get(sourceId)) {
+            is eu.kanade.tachiyomi.source.online.HttpSource -> source.baseUrl
+            is eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource -> source.baseUrl
+            else -> return
+        }
+        val host = runCatching { java.net.URL(baseUrl).host }.getOrNull() ?: return
+        val context = screen.context
+
+        val disableAuto = SwitchPreferenceCompat(context).apply {
+            title = context.getString(MR.strings.disable_auto_captcha_solving)
+            summary = context.getString(MR.strings.disable_auto_captcha_solving_summary)
+            isChecked = CloudflareSolvePrefs.autoSolveDisabled(context, host)
+            setOnPreferenceChangeListener { _, newValue ->
+                CloudflareSolvePrefs.setAutoSolveDisabled(context, host, newValue as? Boolean ?: false)
+                true
+            }
+        }
+        screen.addPreference(disableAuto)
+
+        val browserUa = SwitchPreferenceCompat(context).apply {
+            title = context.getString(MR.strings.captcha_browser_like_user_agent)
+            summary = context.getString(MR.strings.captcha_browser_like_user_agent_summary)
+            isChecked = CloudflareSolvePrefs.browserLikeUserAgent(context, host)
+            setOnPreferenceChangeListener { _, newValue ->
+                CloudflareSolvePrefs.setBrowserLikeUserAgent(context, host, newValue as? Boolean ?: true)
+                true
+            }
+        }
+        screen.addPreference(browserUa)
     }
 
     companion object {
