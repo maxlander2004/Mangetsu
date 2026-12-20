@@ -406,7 +406,7 @@ class KotatsuCatalogueSource(
     private fun filtersToMangaListFilter(filters: FilterList): Pair<SortOrder, MangaListFilter> {
         val caps = parser.filterCapabilities
         val opts = filterOptionsCache ?: MangaListFilterOptions()
-        var sort = parser.availableSortOrders.first()
+        var sort = parser.availableSortOrders.firstOrNull() ?: org.koitharu.kotatsu.parsers.model.SortOrder.POPULARITY
         var tags = emptySet<MangaTag>()
         var tagsExclude = emptySet<MangaTag>()
         var locale: Locale? = null

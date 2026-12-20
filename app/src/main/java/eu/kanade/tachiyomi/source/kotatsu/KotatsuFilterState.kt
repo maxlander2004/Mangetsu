@@ -36,7 +36,8 @@ data class KotatsuFilterState(
 ) {
     fun toSortOrder(parser: MangaParser): SortOrder {
         val idx = parser.availableSortOrders.indexOfFirst { it.name == sort }
-        return if (idx >= 0) parser.availableSortOrders.toList().getOrNull(idx) ?: parser.availableSortOrders.first() else parser.availableSortOrders.first()
+        val fallback = parser.availableSortOrders.firstOrNull() ?: org.koitharu.kotatsu.parsers.model.SortOrder.POPULARITY
+        return if (idx >= 0) parser.availableSortOrders.toList().getOrNull(idx) ?: fallback else fallback
     }
 
     fun toMangaListFilter(parser: MangaParser, opts: MangaListFilterOptions): MangaListFilter {
