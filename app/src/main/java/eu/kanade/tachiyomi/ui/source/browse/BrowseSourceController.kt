@@ -689,20 +689,25 @@ open class BrowseSourceController(bundle: Bundle) :
         }
 
         if (adapter.isEmpty) {
+            // Distinguish an empty result (no matches) from a real error: an empty result
+            // shows a plain empty state without retry, while errors keep the retry actions.
+            val isEmptyResult = error is NoResultsException
             val actions = emptyList<EmptyView.Action>().toMutableList()
 
-            actions += if (presenter.source is LocalSource) {
-                EmptyView.Action(
-                    MR.strings.local_source_help_guide,
-                ) { openLocalSourceHelpGuide() }
-            } else {
-                EmptyView.Action(MR.strings.retry, retryAction)
-            }
+            if (!isEmptyResult) {
+                actions += if (presenter.source is LocalSource) {
+                    EmptyView.Action(
+                        MR.strings.local_source_help_guide,
+                    ) { openLocalSourceHelpGuide() }
+                } else {
+                    EmptyView.Action(MR.strings.retry, retryAction)
+                }
 
-            if (presenter.source is HttpSource) {
-                actions += EmptyView.Action(
-                    MR.strings.open_in_webview,
-                ) { openInWebView() }
+                if (presenter.source is HttpSource) {
+                    actions += EmptyView.Action(
+                        MR.strings.open_in_webview,
+                    ) { openInWebView() }
+                }
             }
 
             binding.emptyView.show(

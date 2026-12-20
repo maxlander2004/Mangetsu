@@ -57,6 +57,9 @@ class BasePreferences(private val preferenceStore: PreferenceStore) {
 
     fun downloadCoversOnMobileData() = preferenceStore.getBoolean("pref_download_covers_mobile", false)
 
+    // Debug-only: log cover loading timings (hidden in Advanced settings).
+    fun logCoverLoading() = preferenceStore.getBoolean("log_cover_loading", false)
+
     enum class AppIcons(val displayName: String, val id: String, val icon: Int) {
         DEFAULT("Default", "${BuildConfig.APPLICATION_ID}.MainActivityDefault", R.mipmap.ic_launcher_round),
     }
