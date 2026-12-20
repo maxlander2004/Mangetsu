@@ -138,6 +138,7 @@
     <string name="library">Library</string>
     <string name="find_missing_covers">Find missing covers</string>
     <string name="find_another_cover">Find another cover</string>
+    <string name="find_cover_from_other_sources">Find cover from other sources</string>
     <string name="choose_from_gallery">Choose from gallery</string>
     <string name="cover_from_">Cover from %1$s</string>
     <string name="also_on_mobile_data">Also on mobile data</string>

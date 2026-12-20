@@ -478,6 +478,13 @@ class MangaHeaderHolder(
                 }
             }
         }
+        // Long-press on the cover opens the manual "find cover from other sources" screen.
+        binding.mangaCover.setOnLongClickListener {
+            manga.id?.let { id ->
+                itemView.context.startActivity(CoverPickerActivity.newIntent(itemView.context, id))
+            }
+            true
+        }
 
         binding.filtersText.text = presenter.currentFilters()
 

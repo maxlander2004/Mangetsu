@@ -2139,6 +2139,7 @@ open class LibraryController(
         val shareItem = menu.findItem(R.id.action_share)
         val categoryItem = menu.findItem(R.id.action_move_to_category)
         categoryItem.isVisible = presenter.isCategoryMoreThanOne()
+        menu.findItem(R.id.action_find_cover)?.isVisible = selectedMangas.size == 1
         migrationItem.isVisible = selectedMangas.any { it.source != LocalSource.ID }
         shareItem.isVisible = migrationItem.isVisible
         if (count == 0) {
@@ -2205,6 +2206,15 @@ open class LibraryController(
                     }
                     .setNegativeButton(AR.string.cancel, null)
                     .show()
+            }
+            R.id.action_find_cover -> {
+                val mangaId = selectedMangas.firstOrNull()?.id
+                if (mangaId != null && mangaId > 0L) {
+                    activity?.let {
+                        it.startActivity(eu.kanade.tachiyomi.ui.coverfinder.CoverPickerActivity.newIntent(it, mangaId))
+                    }
+                }
+                destroyActionModeIfNeeded()
             }
             R.id.action_migrate -> {
                 val skipPre = preferences.skipPreMigration().get()
