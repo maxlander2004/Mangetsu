@@ -157,11 +157,7 @@ class KotatsuMangaLoaderContext(
                     is ConfigKey.DisableUpdateChecking -> prefs.getBoolean(source.name + ":" + key.key, key.defaultValue) as T
                     is ConfigKey.InterceptCloudflare -> {
                         val prefKey = source.name + ":" + key.key
-                        if (prefs.contains(prefKey)) {
-                            prefs.getBoolean(prefKey, key.defaultValue) as T
-                        } else {
-                            (source.name.contains("Vortex", ignoreCase = true) || key.defaultValue) as T
-                        }
+                        prefs.getBoolean(prefKey, key.defaultValue) as T
                     }
                     else -> key.defaultValue
                 }
