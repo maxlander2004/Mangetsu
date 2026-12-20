@@ -29,7 +29,7 @@ class HostRequestGateTest {
             }
         }
         jobs.awaitAll()
-        assertTrue(maxActive.get() <= 2, "max active was ${maxActive.get()}")
+        assertTrue(maxActive.get() <= 6, "max active was ${maxActive.get()}")
     }
 
     @Test
@@ -46,7 +46,7 @@ class HostRequestGateTest {
     fun troubleReducesLimitAndIncreasesGap() {
         val gate = HostRequestGate()
         gate.markTrouble("example.com")
-        org.junit.jupiter.api.Assertions.assertEquals(1, gate.concurrentLimit("example.com"))
+        org.junit.jupiter.api.Assertions.assertEquals(3, gate.concurrentLimit("example.com"))
         org.junit.jupiter.api.Assertions.assertEquals(1000L, gate.minGapMs("example.com"))
     }
 }

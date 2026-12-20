@@ -29,7 +29,7 @@ class HostRequestGate(
     private fun normalize(host: String): String =
         host.trim().lowercase().removePrefix("http://").removePrefix("https://").substringBefore('/').substringBefore(':')
 
-    fun concurrentLimit(host: String): Int = if (inTrouble(host)) 1 else 2
+    fun concurrentLimit(host: String): Int = if (inTrouble(host)) 3 else 6
 
     fun minGapMs(host: String): Long = if (inTrouble(host)) 1000L else 300L
 
@@ -60,7 +60,7 @@ class HostRequestGate(
             var acquired = false
             var sleepMs = 10L
             st.lock.withLock {
-                val limit = if (st.troubleUntil > clock()) 1 else 2
+                val limit = if (st.troubleUntil > clock()) 3 else 6
                 val gap = if (st.troubleUntil > clock()) 1000L else 300L
                 if (st.active.get() < limit) {
                     val now = clock()

@@ -60,6 +60,7 @@ class CloudflareInterceptor(
     private val executor = ContextCompat.getMainExecutor(context)
     private val hostLocks = ConcurrentHashMap<String, Mutex>()
     private val hiddenFailedAt = ConcurrentHashMap<String, Long>()
+    private val solveLatches = ConcurrentHashMap<String, CountDownLatch>()
 
     init {
         runCatching { CloudflareVerification.init(context) }
@@ -102,8 +103,24 @@ class CloudflareInterceptor(
             response.close()
             throw IOException("Canceled")
         }
+        val isImage = isImageRequest(request)
+        // Images never start a Cloudflare solve; they wait briefly for an in-flight solve
+        // on the same host and otherwise fail fast.
+        if (isImage) {
+            val existing = solveLatches[host]
+            if (existing != null) {
+                runCatching { existing.await(8, TimeUnit.SECONDS) }
+            }
+            if (CloudflareVerification.userAgentFor(host) != null) {
+                response.close()
+                return finishSolve(chain, request, System.currentTimeMillis())
+            }
+            return response
+        }
         val lock = hostLocks.getOrPut(host) { Mutex() }
         val requestStartedAt = System.currentTimeMillis()
+        val solveLatch = CountDownLatch(1)
+        solveLatches[host] = solveLatch
 
         return try {
             runBlocking {
@@ -277,6 +294,9 @@ class CloudflareInterceptor(
             }
         } catch (e: TimeoutCancellationException) {
             throw IOException("Waiting for captcha check", e)
+        } finally {
+            solveLatch.countDown()
+            solveLatches.remove(host, solveLatch)
         }
     }
 
