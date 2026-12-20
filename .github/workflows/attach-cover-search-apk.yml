@@ -1,0 +1,28 @@
+name: Attach cover-search APK
+
+on:
+  push:
+    branches:
+      - freebuff/71f5f1bb1ad48a5f4f3bb071
+    paths:
+      - release-artifacts/**
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    name: Attach APK to release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Upload APK to the test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload cover-search-debug-1 \
+            release-artifacts/Mangetsu-cover-search-debug1-arm64-v8a.apk \
+            --clobber
