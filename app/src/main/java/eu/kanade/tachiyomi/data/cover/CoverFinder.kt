@@ -583,6 +583,19 @@ class CoverFinder(
         lookupStore.clearRetry(mangaId)
     }
 
+    /** One cheap public-database candidate for the refresh re-check (at most one lookup). */
+    suspend fun cheapPublicCover(manga: Manga): CoverCandidate? {
+        val isLongSeries = runCatching { getChapter.awaitAll(manga, true).size > 1 }.getOrDefault(false)
+        val query = PublicCoverLookup.LookupQuery(
+            title = manga.title,
+            altTitles = altTitleList(manga),
+            author = manga.author,
+            isLongSeries = isLongSeries,
+            limit = 1,
+        )
+        return runCatching { publicLookup.lookupAll(query).firstOrNull() }.getOrNull()
+    }
+
     suspend fun dueRetries(now: Long = System.currentTimeMillis()): List<CoverLookupStore.Retry> =
         lookupStore.dueRetries(now)
 

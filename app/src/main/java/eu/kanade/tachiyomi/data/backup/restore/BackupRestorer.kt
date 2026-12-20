@@ -58,8 +58,27 @@ class BackupRestorer(
         notifier.showRestoreComplete(time, errors.size, logFile.parent, logFile.name, hasLog)
         // Rebuild library covers in the background after a restore.
         LibraryCoverSyncJob.start(context)
-        // Auto-search covers for titles that have none, without a manual button.
-        CoverFinderJob.startAll(context)
+        // Restore fill: recover covers for blank titles. force => REPLACE policy, so a
+        // queued/blocked job never swallows the restore fill.
+        val onMobile = runCatching {
+            uy.kohesive.injekt.Injekt.get<yokai.domain.base.BasePreferences>().downloadCoversOnMobileData().get()
+        }.getOrDefault(false)
+        val connected = runCatching { context.getSystemService(android.net.ConnectivityManager::class.java)?.activeNetworkInfo?.isConnected == true }.getOrDefault(false)
+        val onWifi = runCatching { context.getSystemService(android.net.ConnectivityManager::class.java)?.activeNetworkInfo?.type == android.net.ConnectivityManager.TYPE_WIFI }.getOrDefault(false)
+        if (!onMobile && !onWifi) {
+            // Blocked by constraints: tell the user once; the job runs when Wi-Fi returns.
+            runCatching {
+                val nm = context.getSystemService(android.app.NotificationManager::class.java)
+                val n = androidx.core.app.NotificationCompat.Builder(context, eu.kanade.tachiyomi.data.notification.Notifications.CHANNEL_LIBRARY_PROGRESS)
+                    .setContentTitle("Covers")
+                    .setContentText("Covers will finish when Wi-Fi is available")
+                    .setSmallIcon(eu.kanade.tachiyomi.R.drawable.ic_mangetsu_notification)
+                    .setAutoCancel(true)
+                    .build()
+                nm?.notify(9911, n)
+            }
+        }
+        eu.kanade.tachiyomi.data.cover.CoverFinderJob.startAll(context, force = true)
         // Full scan of every restored title (chapters + covers), so nothing needs opening.
         eu.kanade.tachiyomi.data.library.LibraryHydrateJob.start(context)
         // Recompute the extension update badge from the actually installed extensions

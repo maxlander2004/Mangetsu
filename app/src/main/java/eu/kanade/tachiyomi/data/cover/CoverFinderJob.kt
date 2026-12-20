@@ -112,11 +112,13 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         CoverFinderProgressStore.save(applicationContext, progress)
         setForegroundIfPossible(progress.checked, total, "Finding missing covers")
         val pending = CoverRunRules.pendingIds(byId.keys.toList(), progress.checkedIds, resume)
+        val titleStateStore = CoverTitleStateStore(applicationContext)
         try {
             for ((index, id) in pending.withIndex()) {
                 if (isStopped) break
                 val manga = byId[id] ?: continue
                 progress = handleTitle(finder, manga, progress)
+                manga.id?.let { titleStateStore.setRestoreFillDone(it) }
                 if (index % 5 == 0 || index == pending.lastIndex) {
                     CoverFinderProgressStore.save(applicationContext, progress)
                     setProgress(workDataOf(KEY_DONE to progress.checked, KEY_TOTAL to total))
@@ -145,6 +147,19 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
             )
             if (progress.checkedIds.isNotEmpty()) {
                 scheduleRetry(applicationContext, TimeUnit.DAYS.toMillis(1))
+            }
+            // Final summary notification.
+            runCatching {
+                val recovered = progress.ownSource + progress.otherSources + progress.databases
+                val stillMissing = (total - recovered).coerceAtLeast(0)
+                val nm = androidx.core.app.NotificationManagerCompat.from(applicationContext)
+                val n = androidx.core.app.NotificationCompat.Builder(applicationContext, eu.kanade.tachiyomi.data.notification.Notifications.CHANNEL_LIBRARY_PROGRESS)
+                    .setContentTitle("Covers")
+                    .setContentText("Covers: $recovered recovered, $stillMissing still missing")
+                    .setSmallIcon(eu.kanade.tachiyomi.R.drawable.ic_mangetsu_notification)
+                    .setAutoCancel(true)
+                    .build()
+                nm.notify(9912, n)
             }
         }
         cancelNotification()
@@ -362,12 +377,14 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
          * queued or waiting job, so the tap always has an effect.
          */
         fun startAll(context: Context, force: Boolean = false, resume: Boolean = false) {
-            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val now = System.currentTimeMillis()
-            if (!force && now - prefs.getLong(KEY_LAST_START, 0L) < MIN_AUTO_INTERVAL_MS) {
-                Logger.i { "Cover finder skipped: recent run" }
+            // Automatic (non-forced) cover runs are disabled: covers are recovered during
+            // backup restore and re-checked during a library refresh. Manual taps use force.
+            if (!force) {
+                Logger.i { "Cover finder auto-run disabled" }
                 return
             }
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
             prefs.edit().putLong(KEY_LAST_START, now).apply()
             val mode = if (resume) MODE_RESUME else MODE_ALL
             val progress = CoverFinderProgressStore.load(context)
