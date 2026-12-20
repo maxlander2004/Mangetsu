@@ -52,7 +52,7 @@ class NetworkHelper(
                 maxRequestsPerHost = 2
             })
             .addInterceptor(UncaughtExceptionInterceptor())
-            .addInterceptor(UserAgentInterceptor(::defaultUserAgent))
+            .addInterceptor(UserAgentInterceptor(::defaultUserAgent, HostUserAgentStore(context), { context }))
             // KeiSource asserts IgnoreGzip/Brotli are absent on the host client.
 
         block(builder)
