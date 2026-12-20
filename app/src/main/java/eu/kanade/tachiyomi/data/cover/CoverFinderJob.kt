@@ -269,7 +269,7 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                         mangaId = id,
                         title = manga.title,
                         candidates = review.take(3).map { c ->
-                            CoverProposalCandidate(c.url, c.sourceName, c.matchedTitle, c.score, c.origin)
+                                                         CoverProposalCandidate(c.url, c.sourceName, c.matchedTitle, c.score, c.origin, c.sourceId)
                         },
                     )
                 }

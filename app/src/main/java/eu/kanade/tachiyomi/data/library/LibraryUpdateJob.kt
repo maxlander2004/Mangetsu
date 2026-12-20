@@ -903,7 +903,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         val url = manga.manga.thumbnail_url
         val httpSource = source as? eu.kanade.tachiyomi.source.online.HttpSource
         if (!url.isNullOrBlank()) {
-            val loaded = runCatching { coverFinder.imageFetcher.fetchFromSource(httpSource, url) }.getOrNull()
+            val loaded = runCatching { coverFinder.imageFetcher.fetchFromSource(httpSource, url).loaded }.getOrNull()
             if (loaded != null) {
                 val file = runCatching { coverFinder.imageFetcher.save(loaded, url) }.getOrNull()
                 if (file != null && file.exists()) {
@@ -930,7 +930,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         if (!found) {
             val candidate = runCatching { coverFinder.cheapPublicCover(manga.manga) }.getOrNull()
             if (candidate != null) {
-                val loaded = runCatching { coverFinder.imageFetcher.fetchExternal(candidate.url) }.getOrNull()
+                val loaded = runCatching { coverFinder.imageFetcher.fetchExternal(candidate.url).loaded }.getOrNull()
                 if (loaded != null) {
                     val file = runCatching { coverFinder.imageFetcher.save(loaded, candidate.url) }.getOrNull()
                     if (file != null && file.exists()) {

@@ -63,6 +63,10 @@ object CoverImageValidator {
         if (bytes.size >= 12 && b0 == 0x52 && b1 == 0x49 && b2 == 0x46 && b3 == 0x46 &&
             bytes[8].toInt() == 0x57 && bytes[9].toInt() == 0x45 && bytes[10].toInt() == 0x42 && bytes[11].toInt() == 0x50
         ) return true
+        // AVIF/HEIF: ISO BMFF, bytes[4..7] == 'ftyp'
+        if (bytes.size >= 12 && bytes[4].toInt() == 0x66 && bytes[5].toInt() == 0x74 &&
+            bytes[6].toInt() == 0x79 && bytes[7].toInt() == 0x70
+        ) return true
         // BMP
         if (b0 == 0x42 && b1 == 0x4D) return true
         return false

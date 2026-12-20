@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.cover.CoverCandidate
+import eu.kanade.tachiyomi.data.cover.CoverApplyResult
+import eu.kanade.tachiyomi.data.cover.CoverApplyFailure
 import eu.kanade.tachiyomi.data.cover.CoverFinder
 import eu.kanade.tachiyomi.data.cover.CoverMatchBadge
 import eu.kanade.tachiyomi.data.cover.CoverOrigins
@@ -174,9 +176,10 @@ fun CoverPickerScreen(mangaId: Long) {
         if (busy) return
         busy = true
         scope.launch {
-            val ok = runCatching { withContext(Dispatchers.IO) { finder.applyChosen(target, candidate) } }
-                .getOrDefault(false)
+            val result = runCatching { withContext(Dispatchers.IO) { finder.applyChosen(target, candidate) } }
+                .getOrDefault(CoverApplyResult.Failed(CoverApplyFailure.NETWORK))
             busy = false
+            val ok = result is CoverApplyResult.Saved
             toast(if (ok) "Cover saved" else "Could not load this cover")
             if (ok) finishNow()
         }
@@ -391,10 +394,11 @@ fun CoverPickerScreen(mangaId: Long) {
                         val target = manga ?: return@Button
                         busy = true
                         scope.launch {
-                            val ok = runCatching {
+                            val result = runCatching {
                                 withContext(Dispatchers.IO) { finder.applyChosenUrl(target, url) }
-                            }.getOrDefault(false)
+                            }.getOrDefault(CoverApplyResult.Failed(CoverApplyFailure.NETWORK))
                             busy = false
+                            val ok = result is CoverApplyResult.Saved
                             toast(if (ok) "Cover saved" else "This link is not a usable image (150 px wide at least)")
                             if (ok) finishNow()
                         }

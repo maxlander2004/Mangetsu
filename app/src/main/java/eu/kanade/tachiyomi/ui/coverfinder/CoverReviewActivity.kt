@@ -105,10 +105,11 @@ fun CoverReviewScreen() {
         CoverProposalStore.save(context, data)
     }
 
-    suspend fun applyOne(proposal: CoverProposal, candidateUrl: String): Boolean {
+    suspend fun applyOne(proposal: CoverProposal, candidateUrl: String): eu.kanade.tachiyomi.data.cover.CoverApplyResult {
         val manga = withContext(Dispatchers.IO) { runCatching { getManga.awaitById(proposal.mangaId) }.getOrNull() }
-            ?: return false
-        val candidate = proposal.candidates.firstOrNull { it.url == candidateUrl } ?: return false
+            ?: return eu.kanade.tachiyomi.data.cover.CoverApplyResult.Failed(eu.kanade.tachiyomi.data.cover.CoverApplyFailure.NETWORK)
+        val candidate = proposal.candidates.firstOrNull { it.url == candidateUrl }
+            ?: return eu.kanade.tachiyomi.data.cover.CoverApplyResult.Failed(eu.kanade.tachiyomi.data.cover.CoverApplyFailure.SOURCE_NOT_FOUND)
         return withContext(Dispatchers.IO) {
             runCatching {
                 finder.applyChosen(
@@ -120,9 +121,10 @@ fun CoverReviewScreen() {
                         matchedTitle = candidate.matchedTitle,
                         score = candidate.score,
                         step = eu.kanade.tachiyomi.data.cover.CoverStep.OTHER_SOURCE,
+                        sourceId = candidate.sourceId,
                     ),
                 )
-            }.getOrDefault(false)
+            }.getOrDefault(eu.kanade.tachiyomi.data.cover.CoverApplyResult.Failed(eu.kanade.tachiyomi.data.cover.CoverApplyFailure.NETWORK))
         }
     }
 
@@ -130,13 +132,14 @@ fun CoverReviewScreen() {
         if (busy) return
         busy = true
         scope.launch {
-            val ok = applyOne(proposal, candidateUrl)
+            val result = applyOne(proposal, candidateUrl)
             busy = false
-            if (ok) {
+            if (result is eu.kanade.tachiyomi.data.cover.CoverApplyResult.Saved) {
                 persist(proposals.filterNot { it.mangaId == proposal.mangaId })
                 toast("Cover saved")
             } else {
-                toast("Could not load this cover")
+                val reason = (result as? eu.kanade.tachiyomi.data.cover.CoverApplyResult.Failed)?.reason?.name ?: ""
+                toast("Could not load this cover: $reason")
             }
         }
     }
@@ -153,8 +156,21 @@ fun CoverReviewScreen() {
             var saved = 0
             var failed = 0
             for (proposal in accepted) {
-                val best = CoverProposalRules.best(proposal) ?: continue
-                if (applyOne(proposal, best.url)) {
+                val manga = withContext(Dispatchers.IO) { runCatching { getManga.awaitById(proposal.mangaId) }.getOrNull() }
+                if (manga == null) { failed++; continue }
+                val cands = proposal.candidates.map { c ->
+                    CoverCandidate(
+                        url = c.url,
+                        sourceName = c.sourceName,
+                        origin = c.origin,
+                        matchedTitle = c.matchedTitle,
+                        score = c.score,
+                        step = eu.kanade.tachiyomi.data.cover.CoverStep.OTHER_SOURCE,
+                        sourceId = c.sourceId,
+                    )
+                }
+                val result = withContext(Dispatchers.IO) { finder.applyChosenAny(manga, cands) }
+                if (result is eu.kanade.tachiyomi.data.cover.CoverApplyResult.Saved) {
                     saved++
                     persist(proposals.filterNot { it.mangaId == proposal.mangaId })
                 } else {

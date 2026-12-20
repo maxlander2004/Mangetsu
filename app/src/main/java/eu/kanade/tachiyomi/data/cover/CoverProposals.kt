@@ -12,6 +12,7 @@ data class CoverProposalCandidate(
     val matchedTitle: String,
     val score: Double,
     val origin: String,
+    val sourceId: Long? = null,
 ) {
     val badge: String get() = CoverMatchBadge.label(score)
 }
@@ -78,7 +79,8 @@ object CoverProposalStore {
                         .put("sourceName", candidate.sourceName)
                         .put("matchedTitle", candidate.matchedTitle)
                         .put("score", candidate.score)
-                        .put("origin", candidate.origin),
+                        .put("origin", candidate.origin)
+                        .put("sourceId", candidate.sourceId ?: 0L),
                 )
             }
             proposals.put(
@@ -123,6 +125,7 @@ object CoverProposalStore {
                                 matchedTitle = c.optString("matchedTitle"),
                                 score = c.optDouble("score", 0.0),
                                 origin = c.optString("origin"),
+                                sourceId = c.optLong("sourceId", 0L).takeIf { it > 0L },
                             ),
                         )
                     }

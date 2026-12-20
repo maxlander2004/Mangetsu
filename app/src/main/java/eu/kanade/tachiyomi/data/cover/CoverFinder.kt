@@ -89,7 +89,7 @@ class CoverFinder(
         val borrowed = origin != null && origin != CoverOrigins.SOURCE
         if (!borrowed && !manga.thumbnail_url.isNullOrBlank()) {
             val url = manga.thumbnail_url!!
-            val loaded = imageFetcher.fetchFromSource(source, url)
+            val loaded = imageFetcher.fetchFromSource(source, url).loaded
             if (loaded != null) {
                 val candidate = CoverCandidate(loaded.url, source?.name ?: "source", CoverOrigins.SOURCE, manga.title, 1.0, CoverStep.OWN_SOURCE)
                 if (apply && applyCandidate(manga, candidate, loaded, currentValid, userChosen)) {
@@ -112,7 +112,7 @@ class CoverFinder(
                 }.getOrNull()
             }
             if (!freshUrl.isNullOrBlank()) {
-                val loaded = imageFetcher.fetchFromSource(source, freshUrl)
+                val loaded = imageFetcher.fetchFromSource(source, freshUrl).loaded
                 if (loaded != null) {
                     val candidate = CoverCandidate(
                         url = loaded.url,
@@ -141,7 +141,7 @@ class CoverFinder(
                         val otherSource = runCatching {
                             sourceManager.get(sourceIdForName(candidate.sourceName)) as? HttpSource
                         }.getOrNull()
-                        candidate to imageFetcher.fetchFromSource(otherSource, candidate.url)
+                        candidate to imageFetcher.fetchFromSource(otherSource, candidate.url).loaded
                     }
                 }.awaitAll()
             }.filter { it.second != null }
@@ -161,7 +161,7 @@ class CoverFinder(
         // Step 4: public databases in order. Stop at the first good image.
         val dbCandidates = publicLookup.lookupAll(query)
         for (candidate in dbCandidates) {
-            val loaded = imageFetcher.fetchExternal(candidate.url) ?: continue
+            val loaded = imageFetcher.fetchExternal(candidate.url).loaded ?: continue
             if (apply && applyCandidate(manga, candidate, loaded, currentValid, userChosen)) {
                 return Result(manga.id, manga.title, Outcome.Found(candidate, replacedExisting = currentValid), CoverStep.DATABASE)
             }
@@ -311,6 +311,7 @@ class CoverFinder(
                 matchedTitle = item.title,
                 score = score,
                 step = CoverStep.OTHER_SOURCE,
+                sourceId = source.id,
             )
         }
     }
@@ -355,6 +356,7 @@ class CoverFinder(
                                     matchedTitle = item.title,
                                     score = match.score,
                                     step = CoverStep.OTHER_SOURCE,
+                                    sourceId = source.id,
                                 )
                             }
                         }
@@ -397,40 +399,63 @@ class CoverFinder(
      * Saves a cover the user picked by hand. It becomes the permanent custom cover, so it
      * works offline and no automatic search ever replaces it.
      */
-    suspend fun applyChosen(manga: Manga, candidate: CoverCandidate): Boolean {
-        val loaded = fetchCandidate(manga, candidate) ?: return false
-        return saveUserChosen(manga, loaded, candidate.url, candidate.score)
+    suspend fun applyChosen(manga: Manga, candidate: CoverCandidate): CoverApplyResult {
+        val outcome = fetchCandidate(manga, candidate)
+        val loaded = outcome.loaded ?: return CoverApplyResult.Failed(outcome.failure ?: CoverApplyFailure.NETWORK)
+        val ok = saveUserChosen(manga, loaded, candidate.url, candidate.score)
+        return if (ok) CoverApplyResult.Saved else CoverApplyResult.Failed(CoverApplyFailure.WRITE_FAILED)
+    }
+
+    /** Tries up to [max] candidates for a title, returning the result of the first success. */
+    suspend fun applyChosenAny(manga: Manga, candidates: List<CoverCandidate>, max: Int = 3): CoverApplyResult {
+        var last: CoverApplyResult = CoverApplyResult.Failed(CoverApplyFailure.NETWORK)
+        for (c in candidates.take(max)) {
+            val r = applyChosen(manga, c)
+            if (r is CoverApplyResult.Saved) return r
+            last = r
+        }
+        return last
     }
 
     /** Applies an exact-match candidate from the bulk run, with the normal write rules. */
     suspend fun applyAuto(manga: Manga, candidate: CoverCandidate): Boolean {
-        val loaded = fetchCandidate(manga, candidate) ?: return false
+        val loaded = fetchCandidate(manga, candidate).loaded ?: return false
         if (hasCustomCover(manga) || manga.cover_origin == CoverOrigins.CUSTOM) return false
         return applyCandidate(manga, candidate, loaded, currentValid = hasValidCover(manga), userChosen = false)
     }
 
-    private suspend fun fetchCandidate(manga: Manga, candidate: CoverCandidate): CoverImageFetcher.Loaded? = when {
+    private suspend fun fetchCandidate(manga: Manga, candidate: CoverCandidate): CoverImageFetcher.FetchOutcome = when {
         candidate.origin == CoverOrigins.SOURCE -> {
             val source = sourceManager.get(manga.source) as? HttpSource
             imageFetcher.fetchFromSource(source, candidate.url)
         }
         candidate.origin.startsWith("other_source:") -> {
-            val name = candidate.origin.removePrefix("other_source:")
-            val otherSource = sourceManager.getCatalogueSources()
-                .firstOrNull { it.name == name && it is HttpSource } as? HttpSource
-            imageFetcher.fetchFromSource(otherSource, candidate.url)
+            val otherSource = if (candidate.sourceId != null) {
+                sourceManager.get(candidate.sourceId) as? HttpSource
+            } else {
+                val name = candidate.origin.removePrefix("other_source:")
+                sourceManager.getCatalogueSources()
+                    .firstOrNull { it.name == name && it is HttpSource } as? HttpSource
+            }
+            if (otherSource == null) {
+                CoverImageFetcher.FetchOutcome(null, CoverApplyFailure.SOURCE_NOT_FOUND, "source not found")
+            } else {
+                imageFetcher.fetchFromSource(otherSource, candidate.url)
+            }
         }
         else -> imageFetcher.fetchExternal(candidate.url)
     }
 
     /** Pasted image link: downloads, validates and saves it as the user's cover. */
-    suspend fun applyChosenUrl(manga: Manga, url: String): Boolean {
+    suspend fun applyChosenUrl(manga: Manga, url: String): CoverApplyResult {
         val clean = url.trim()
         if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
-            return false
+            return CoverApplyResult.Failed(CoverApplyFailure.NOT_IMAGE)
         }
-        val loaded = imageFetcher.fetchExternal(clean) ?: return false
-        return saveUserChosen(manga, loaded, clean, 1.0)
+        val outcome = imageFetcher.fetchExternal(clean)
+        val loaded = outcome.loaded ?: return CoverApplyResult.Failed(outcome.failure ?: CoverApplyFailure.NETWORK)
+        val ok = saveUserChosen(manga, loaded, clean, 1.0)
+        return if (ok) CoverApplyResult.Saved else CoverApplyResult.Failed(CoverApplyFailure.WRITE_FAILED)
     }
 
     /** Saves downloaded bytes as the permanent custom cover and updates the database row. */
