@@ -63,6 +63,7 @@ class NetworkHelper(
                 context = context,
                 cookieManager = cookieJar,
                 defaultUserAgentProvider = ::defaultUserAgent,
+                hostUserAgentStore = HostUserAgentStore(context),
                 uiSolver = cloudflareUiSolver,
                 enabledSourceChecker = cloudflareEnabledSourceChecker,
                 autoSolveDisabledChecker = cloudflareAutoSolveDisabledChecker,

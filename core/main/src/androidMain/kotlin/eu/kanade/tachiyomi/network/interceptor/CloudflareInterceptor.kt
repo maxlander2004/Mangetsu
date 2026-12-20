@@ -47,6 +47,7 @@ class CloudflareInterceptor(
     private val context: Context,
     private val cookieManager: AndroidCookieJar,
     defaultUserAgentProvider: () -> String,
+    private val hostUserAgentStore: eu.kanade.tachiyomi.network.HostUserAgentStore? = null,
     private val uiSolver: CloudflareUiSolver? = null,
     private val enabledSourceChecker: (String) -> Boolean = { true },
     private val autoSolveDisabledChecker: (String) -> Boolean = { false },
@@ -150,40 +151,58 @@ class CloudflareInterceptor(
                                 solveResult = CloudflareSolveResult.TIMED_OUT_AUTO
                                 step = CloudflareSolvePlan.afterHiddenFailure(foreground, isImage, hasUi, blocked = false)
                             } else {
-                                val hiddenStarted = System.currentTimeMillis()
-                                val hiddenResult = try {
-                                    resolveWithWebView(request, call, browserLike)
-                                } catch (e: Throwable) {
-                                    if (call.isCanceled()) throw IOException("Canceled")
-                                    lastError = e
-                                    SolveResult(false, null, CloudflareSolveResult.TIMED_OUT_AUTO)
+                                // Try each UA preset in order until one solves the challenge.
+                                val store = hostUserAgentStore
+                                val presets = if (store != null) {
+                                    eu.kanade.tachiyomi.network.UserAgentPool.FALLBACK_ORDER
+                                } else {
+                                    listOf(eu.kanade.tachiyomi.network.UserAgentPreset.DEFAULT)
                                 }
-                                if (!hiddenResult.solved && !call.isCanceled()) {
+                                var solved = false
+                                for (preset in presets) {
+                                    if (call.isCanceled()) throw IOException("Canceled")
+                                    val presetUa = store?.let { eu.kanade.tachiyomi.network.UserAgentPool.build(context, preset).userAgent }
+                                    val hiddenStarted = System.currentTimeMillis()
+                                    val hiddenResult = try {
+                                        resolveWithWebView(request, call, browserLike, presetUa)
+                                    } catch (e: Throwable) {
+                                        if (call.isCanceled()) throw IOException("Canceled")
+                                        lastError = e
+                                        SolveResult(false, null, CloudflareSolveResult.TIMED_OUT_AUTO)
+                                    }
+                                    solveResult = hiddenResult.result
+                                    CloudflareSolverLog.record(
+                                        host = host,
+                                        mode = "hidden",
+                                        result = hiddenResult.result,
+                                        durationMs = System.currentTimeMillis() - hiddenStarted,
+                                        webViewVersion = webViewVersion,
+                                        httpCode = httpCode,
+                                        cfMitigated = cfMitigated,
+                                        userAgentMode = preset.name,
+                                        userAgent = hiddenResult.userAgent,
+                                    )
+                                    if (hiddenResult.solved) {
+                                        val ua = hiddenResult.userAgent ?: presetUa
+                                        if (ua != null) CloudflareVerification.recordSolved(host, ua)
+                                        store?.save(host, preset)
+                                        CloudflareHostBreaker.recordSuccess(host)
+                                        solved = true
+                                        break
+                                    }
+                                }
+                                if (!solved && !call.isCanceled()) {
                                     hiddenFailedAt[host] = System.currentTimeMillis()
                                 }
-                                solveResult = hiddenResult.result
-                                CloudflareSolverLog.record(
-                                    host = host,
-                                    mode = "hidden",
-                                    result = hiddenResult.result,
-                                    durationMs = System.currentTimeMillis() - hiddenStarted,
-                                    webViewVersion = webViewVersion,
-                                    httpCode = httpCode,
-                                    cfMitigated = cfMitigated,
-                                    userAgentMode = uaMode,
-                                    userAgent = hiddenResult.userAgent,
-                                )
                                 if (call.isCanceled()) throw IOException("Canceled")
-                                if (hiddenResult.solved) {
-                                    CloudflareVerification.recordSolved(host, hiddenResult.userAgent)
-                                    CloudflareHostBreaker.recordSuccess(host)
+                                if (solved) {
                                     return@withLock finishSolve(chain, request, startedAt)
                                 }
                                 step = CloudflareSolvePlan.afterHiddenFailure(
                                     foreground = foreground,
                                     isImage = isImage,
                                     hasUi = hasUi,
-                                    blocked = hiddenResult.result == CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE,
+                                    blocked = solveResult == CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE,
                                 )
                             }
                         }
@@ -283,6 +302,7 @@ class CloudflareInterceptor(
         originalRequest: Request,
         call: Call,
         browserLikeUa: Boolean,
+        overrideUserAgent: String? = null,
     ): SolveResult {
         val latch = CountDownLatch(1)
         val handler = Handler(Looper.getMainLooper())
@@ -310,7 +330,8 @@ class CloudflareInterceptor(
             val engineUa = runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
-            val ua = (if (browserLikeUa) browserLikeUserAgent(engineUa) else engineUa)
+            val ua = overrideUserAgent
+                ?: (if (browserLikeUa) browserLikeUserAgent(engineUa) else engineUa)
                 ?: originalRequest.header("User-Agent")
             if (!ua.isNullOrBlank()) {
                 wv.settings.userAgentString = ua
