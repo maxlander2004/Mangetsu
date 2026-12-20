@@ -72,8 +72,11 @@ import eu.kanade.tachiyomi.util.system.notification
 import eu.kanade.tachiyomi.util.system.setToDefault
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import java.security.Security
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.onEach
 import org.conscrypt.Conscrypt
 import org.koin.core.context.startKoin
@@ -125,18 +128,22 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         // Hydrate persisted Cloudflare solved User-Agents so cf_clearance survives restarts.
         runCatching { CloudflareVerification.init(this) }
 
-        // Load a downloaded parser bundle, if one is verified and newer.
-        runCatching { ParserBundleLoader.loadOnStartup(this) }
+        // None of this is needed for the first frame, so it runs off the main thread and the
+        // first screen does not wait for a file read, a signature check or a DexClassLoader.
         runCatching { ParserBundleUpdateWorker.schedule(this) }
-        runCatching {
-            val extensionManager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
-            extensionManager.refreshInstalledExtensions()
-            preferences.extensionUpdatesCount().set(
-                extensionManager.installedExtensionsFlow.value.count { it.hasUpdate },
-            )
-        }.onFailure {
-            // Never let a stale stored count (from a restored backup) survive a failed load.
-            runCatching { preferences.extensionUpdatesCount().set(0) }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Load a downloaded parser bundle, if one is verified and newer.
+            runCatching { ParserBundleLoader.loadOnStartup(this@App) }
+            runCatching {
+                val extensionManager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
+                extensionManager.refreshInstalledExtensions()
+                preferences.extensionUpdatesCount().set(
+                    extensionManager.installedExtensionsFlow.value.count { it.hasUpdate },
+                )
+            }.onFailure {
+                // Never let a stale stored count (from a restored backup) survive a failed load.
+                runCatching { preferences.extensionUpdatesCount().set(0) }
+            }
         }
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
