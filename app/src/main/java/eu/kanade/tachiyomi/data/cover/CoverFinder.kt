@@ -11,9 +11,14 @@ import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
@@ -168,6 +173,215 @@ class CoverFinder(
         return Result(manga.id, manga.title, Outcome.NotFound(previousCoverKept = hasExisting && currentValid))
     }
 
+    enum class ManualSourceKind { SOURCE, DATABASE }
+
+    /** One searchable place: an enabled app source or a public database. */
+    data class ManualSource(
+        val key: String,
+        val name: String,
+        val kind: ManualSourceKind,
+    )
+
+    /** One source answer on the manual screen. */
+    data class ManualSearchEvent(
+        val source: ManualSource,
+        val candidates: List<CoverCandidate>,
+        val status: String,
+        val failed: Boolean = false,
+    )
+
+    /** Every source the user can search by hand: enabled sources plus four databases. */
+    fun manualSources(): List<ManualSource> {
+        val sources = sourceManager.getCatalogueSources()
+            .filterIsInstance<HttpSource>()
+            .map { ManualSource("source:${it.id}", it.name, ManualSourceKind.SOURCE) }
+        val databases = DATABASE_KEYS.map { key ->
+            ManualSource("db:$key", databaseLabel(key), ManualSourceKind.DATABASE)
+        }
+        return sources + databases
+    }
+
+    fun databaseKeys(): List<String> = DATABASE_KEYS
+
+    /** Number of enabled app sources a manual or bulk search can use. */
+    fun otherSourceCount(): Int = sourceManager.getCatalogueSources().count { it is HttpSource }
+
+    fun databaseLabel(key: String): String = when (key) {
+        "anilist" -> "AniList"
+        "mangadex" -> "MangaDex"
+        "kitsu" -> "Kitsu"
+        "jikan" -> "MyAnimeList"
+        else -> key
+    }
+
+    /**
+     * Manual search: streams one [ManualSearchEvent] per selected source as answers arrive.
+     * Weak matches are kept, nothing is filtered by the automatic rules, and a slow source
+     * does not block the others.
+     */
+    fun manualSearch(
+        manga: Manga,
+        query: String,
+        selected: Set<String>,
+    ): Flow<ManualSearchEvent> = channelFlow {
+        val cleanQuery = CoverSearchQueries.effectiveQuery(query, manga.title)
+        val sources = CoverSearchQueries.selectedSources(manualSources(), selected) { it.key }
+        val isLongSeries = runCatching { getChapter.awaitAll(manga, true).size > 1 }.getOrDefault(false)
+        val dbQuery = PublicCoverLookup.LookupQuery(
+            title = cleanQuery,
+            altTitles = altTitleList(manga),
+            author = manga.author,
+            isLongSeries = isLongSeries,
+            threshold = CoverMatchBadge.MANUAL_THRESHOLD,
+            limit = 12,
+        )
+        val semaphore = Semaphore(3)
+        // Keep the channel open until every source has answered or timed out.
+        coroutineScope {
+            sources.forEach { source ->
+                launch(Dispatchers.IO) {
+                    val outcome = semaphore.withPermit { runCatchingSearch(source, manga, cleanQuery, dbQuery) }
+                    if (outcome != null) send(outcome)
+                }
+            }
+        }
+    }
+
+    private suspend fun runCatchingSearch(
+        source: ManualSource,
+        manga: Manga,
+        query: String,
+        dbQuery: PublicCoverLookup.LookupQuery,
+    ): ManualSearchEvent? {
+        return try {
+            val candidates = withTimeoutOrNull(MANUAL_TIMEOUT_MS) {
+                when (source.kind) {
+                    ManualSourceKind.DATABASE -> publicLookup.searchDatabase(source.key.removePrefix("db:"), dbQuery)
+                    ManualSourceKind.SOURCE -> {
+                        val catalogue = sourceManager.getCatalogueSources()
+                            .firstOrNull { "source:${it.id}" == source.key }
+                        if (catalogue == null) emptyList() else searchOneSource(catalogue, manga, query)
+                    }
+                }
+            }
+            if (candidates == null) {
+                ManualSearchEvent(source, emptyList(), "timed out", failed = true)
+            } else {
+                val cleaned = candidates
+                    .filter { it.url.isNotBlank() }
+                    .distinctBy { it.url }
+                    .sortedWith(compareByDescending<CoverCandidate> { it.score }.thenBy { it.sourceName })
+                    .take(MANUAL_LIMIT_PER_SOURCE)
+                val status = if (cleaned.isEmpty()) "no results" else "${cleaned.size} results"
+                ManualSearchEvent(source, cleaned, status)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            ManualSearchEvent(source, emptyList(), "error: ${e.message ?: e.javaClass.simpleName}", failed = true)
+        }
+    }
+
+    /** Search one app source by hand and keep every result with a cover, weak matches included. */
+    private suspend fun searchOneSource(
+        source: CatalogueSource,
+        manga: Manga,
+        query: String,
+    ): List<CoverCandidate> {
+        val results = runCatching { source.getSearchManga(1, query, FilterList()).mangas }.getOrNull()
+            ?: return emptyList()
+        val expected = listOf(query) + altTitleList(manga) + manga.title
+        return results.mapNotNull { item ->
+            val rawUrl = item.thumbnail_url?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val resolved = when (source) {
+                is KotatsuCatalogueSource -> KotatsuCatalogueSource.resolveCoverUrl(source.baseUrl, rawUrl)
+                else -> rawUrl
+            }
+            val score = CoverMatching.match(
+                candidateTitles = listOf(item.title),
+                expectedTitles = expected,
+                candidateAuthor = item.author,
+                expectedAuthor = manga.author,
+                threshold = CoverMatchBadge.MANUAL_THRESHOLD,
+            )?.score ?: CoverMatching.similarity(item.title, query)
+            CoverCandidate(
+                url = resolved,
+                sourceName = source.name,
+                origin = CoverOrigins.otherSource(source.name),
+                matchedTitle = item.title,
+                score = score,
+                step = CoverStep.OTHER_SOURCE,
+            )
+        }
+    }
+
+    /**
+     * Relaxed candidates for the bulk run: all other enabled sources and the databases,
+     * up to three query variants, a lower similarity threshold and up to three covers each.
+     */
+    suspend fun relaxedCandidates(manga: Manga): List<CoverCandidate> {
+        val sources = sourceManager.getCatalogueSources()
+            .filter { it.id != manga.source && it is HttpSource }
+        val queries = CoverSearchQueries.variants(manga.title, altTitleList(manga), 3)
+        val isLongSeries = runCatching { getChapter.awaitAll(manga, true).size > 1 }.getOrDefault(false)
+        val semaphore = Semaphore(3)
+        val found = mutableListOf<CoverCandidate>()
+        coroutineScope {
+            sources.map { source ->
+                async {
+                    semaphore.withPermit {
+                        val perSource = mutableListOf<CoverCandidate>()
+                        for (query in queries) {
+                            val results = withTimeoutOrNull(RELAXED_TIMEOUT_MS) {
+                                runCatching { source.getSearchManga(1, query, FilterList()).mangas }.getOrNull()
+                            } ?: continue
+                            for (item in results) {
+                                val rawUrl = item.thumbnail_url?.takeIf { it.isNotBlank() } ?: continue
+                                val match = CoverMatching.match(
+                                    candidateTitles = listOf(item.title),
+                                    expectedTitles = listOf(manga.title) + altTitleList(manga),
+                                    candidateAuthor = item.author,
+                                    expectedAuthor = manga.author,
+                                    threshold = RELAXED_THRESHOLD,
+                                ) ?: continue
+                                val resolved = when (source) {
+                                    is KotatsuCatalogueSource -> KotatsuCatalogueSource.resolveCoverUrl(source.baseUrl, rawUrl)
+                                    else -> rawUrl
+                                }
+                                perSource += CoverCandidate(
+                                    url = resolved,
+                                    sourceName = source.name,
+                                    origin = CoverOrigins.otherSource(source.name),
+                                    matchedTitle = item.title,
+                                    score = match.score,
+                                    step = CoverStep.OTHER_SOURCE,
+                                )
+                            }
+                        }
+                        perSource
+                    }
+                }
+            }.awaitAll().forEach { found += it }
+        }
+        val dbQuery = PublicCoverLookup.LookupQuery(
+            title = queries.firstOrNull() ?: manga.title,
+            altTitles = altTitleList(manga),
+            author = manga.author,
+            isLongSeries = isLongSeries,
+            threshold = RELAXED_THRESHOLD,
+            limit = 5,
+        )
+        found += withTimeoutOrNull(RELAXED_TIMEOUT_MS * 2) {
+            publicLookup.lookupAll(dbQuery)
+        }.orEmpty()
+        // Never propose the cover the title already has.
+        return found
+            .filter { it.url != manga.thumbnail_url && it.url.isNotBlank() }
+            .distinctBy { it.url }
+            .sortedByDescending { it.score }
+            .take(RELAXED_MAX_CANDIDATES)
+    }
+
     /** Top candidates from steps 3 and 4 for the "Find another cover" picker. */
     suspend fun findCandidates(manga: Manga, limit: Int = 6): List<CoverCandidate> {
         val source = sourceManager.get(manga.source) as? HttpSource
@@ -179,28 +393,74 @@ class CoverFinder(
         return result.distinctBy { it.url }.take(limit)
     }
 
-    /** Applies a candidate the user picked. This is allowed to replace the current cover. */
+    /**
+     * Saves a cover the user picked by hand. It becomes the permanent custom cover, so it
+     * works offline and no automatic search ever replaces it.
+     */
     suspend fun applyChosen(manga: Manga, candidate: CoverCandidate): Boolean {
-        val loaded = when (candidate.origin) {
-            CoverOrigins.SOURCE -> {
-                val source = sourceManager.get(manga.source) as? HttpSource
-                imageFetcher.fetchFromSource(source, candidate.url)
-            }
-            else -> if (candidate.origin.startsWith("other_source:")) {
-                val otherSource = otherSourceCandidates(manga, sourceManager.get(manga.source) as? HttpSource)
-                    .firstOrNull { it.url == candidate.url }
-                    ?.let { candidateSource ->
-                        runCatching {
-                            sourceManager.get(sourceIdForName(candidateSource.sourceName)) as? HttpSource
-                        }.getOrNull()
-                    }
-                imageFetcher.fetchFromSource(otherSource, candidate.url)
-            } else {
-                imageFetcher.fetchExternal(candidate.url)
-            }
-        } ?: return false
+        val loaded = fetchCandidate(manga, candidate) ?: return false
+        return saveUserChosen(manga, loaded, candidate.url, candidate.score)
+    }
+
+    /** Applies an exact-match candidate from the bulk run, with the normal write rules. */
+    suspend fun applyAuto(manga: Manga, candidate: CoverCandidate): Boolean {
+        val loaded = fetchCandidate(manga, candidate) ?: return false
+        if (hasCustomCover(manga) || manga.cover_origin == CoverOrigins.CUSTOM) return false
+        return applyCandidate(manga, candidate, loaded, currentValid = hasValidCover(manga), userChosen = false)
+    }
+
+    private suspend fun fetchCandidate(manga: Manga, candidate: CoverCandidate): CoverImageFetcher.Loaded? = when {
+        candidate.origin == CoverOrigins.SOURCE -> {
+            val source = sourceManager.get(manga.source) as? HttpSource
+            imageFetcher.fetchFromSource(source, candidate.url)
+        }
+        candidate.origin.startsWith("other_source:") -> {
+            val name = candidate.origin.removePrefix("other_source:")
+            val otherSource = sourceManager.getCatalogueSources()
+                .firstOrNull { it.name == name && it is HttpSource } as? HttpSource
+            imageFetcher.fetchFromSource(otherSource, candidate.url)
+        }
+        else -> imageFetcher.fetchExternal(candidate.url)
+    }
+
+    /** Pasted image link: downloads, validates and saves it as the user's cover. */
+    suspend fun applyChosenUrl(manga: Manga, url: String): Boolean {
+        val clean = url.trim()
+        if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
+            return false
+        }
+        val loaded = imageFetcher.fetchExternal(clean) ?: return false
+        return saveUserChosen(manga, loaded, clean, 1.0)
+    }
+
+    /** Saves downloaded bytes as the permanent custom cover and updates the database row. */
+    private suspend fun saveUserChosen(
+        manga: Manga,
+        loaded: CoverImageFetcher.Loaded,
+        url: String,
+        score: Double,
+    ): Boolean {
+        val id = manga.id ?: return false
         if (hasCustomCover(manga)) coverCache.deleteCustomCover(manga)
-        return applyCandidate(manga, candidate, loaded, currentValid = true, userChosen = true)
+        runCatching { coverCache.setCustomCoverToCache(manga, loaded.bytes) }.getOrElse { return false }
+        val file = coverCache.getCustomCoverFile(manga)
+        if (!file.exists() || file.length() == 0L) return false
+        manga.thumbnail_url = url
+        manga.cover_origin = CoverOrigins.CUSTOM
+        manga.cover_score = score
+        manga.cover_last_modified = System.currentTimeMillis()
+        updateManga.await(
+            MangaUpdate(
+                id = id,
+                thumbnailUrl = url,
+                coverLastModified = manga.cover_last_modified,
+                coverOrigin = CoverOrigins.CUSTOM,
+                coverScore = score,
+            ),
+        )
+        runCatching { lookupStore.clearRetry(id) }
+        runCatching { eu.kanade.tachiyomi.data.library.LibraryUpdateJob.updateMutableFlow.tryEmit(id) }
+        return true
     }
 
     private suspend fun applyCandidate(
@@ -329,5 +589,11 @@ class CoverFinder(
         private const val MAX_OTHER_SOURCES = 8
         private const val SEARCH_TIMEOUT_MS = 6_000L
         private const val DETAILS_TIMEOUT_MS = 10_000L
+        private const val MANUAL_TIMEOUT_MS = 12_000L
+        private const val MANUAL_LIMIT_PER_SOURCE = 12
+        private const val RELAXED_TIMEOUT_MS = 12_000L
+        private const val RELAXED_THRESHOLD = 0.72
+        private const val RELAXED_MAX_CANDIDATES = 6
+        private val DATABASE_KEYS = listOf("anilist", "mangadex", "kitsu", "jikan")
     }
 }

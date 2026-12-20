@@ -201,10 +201,19 @@ class CoverCache(val context: Context) {
      */
     @Throws(IOException::class)
     fun setCustomCoverToCache(manga: Manga, inputStream: InputStream) {
-        val maxTextureSize = 4096f
-
         val imageBytes = inputStream.readBytes()
         inputStream.close()
+        setCustomCoverToCache(manga, imageBytes)
+    }
+
+    /**
+     * Saves already downloaded bytes as the permanent custom cover of [manga].
+     * The file lives in the custom cover folder, so the tile reads it offline and an
+     * automatic search never replaces it.
+     */
+    @Throws(IOException::class)
+    fun setCustomCoverToCache(manga: Manga, imageBytes: ByteArray) {
+        val maxTextureSize = 4096f
 
         val bounds = BitmapFactory.Options().apply {
             inJustDecodeBounds = true

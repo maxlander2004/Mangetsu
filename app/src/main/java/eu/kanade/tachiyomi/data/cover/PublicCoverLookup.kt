@@ -43,6 +43,9 @@ class PublicCoverLookup(
         val altTitles: List<String>,
         val author: String?,
         val isLongSeries: Boolean,
+        /** Manual search uses a lower threshold so weak matches are shown too. */
+        val threshold: Double = CoverMatching.MIN_SIMILARITY,
+        val limit: Int = 5,
     )
 
     /** Returns all matched candidates from the four databases, without downloading their images. */
@@ -54,6 +57,19 @@ class PublicCoverLookup(
         result += lookupJikan(query)
         return result
     }
+
+    /** The three-letter key used by the manual screen for one database. */
+    suspend fun search(source: String, query: LookupQuery): List<CoverCandidate> = when (source) {
+        "anilist" -> lookupAniList(query)
+        "mangadex" -> lookupMangaDex(query)
+        "kitsu" -> lookupKitsu(query)
+        "jikan" -> lookupJikan(query)
+        else -> emptyList()
+    }
+
+    /** One database search with the manual threshold, for the picker. */
+    suspend fun searchDatabase(source: String, query: LookupQuery): List<CoverCandidate> =
+        search(source, query.copy(threshold = CoverMatchBadge.MANUAL_THRESHOLD, limit = 12))
 
     private fun expectedTitles(query: LookupQuery) = listOf(query.title) + query.altTitles
 
@@ -132,7 +148,8 @@ class PublicCoverLookup(
         val title = media.obj("title")
         val titles = listOfNotNull(title?.str("romaji"), title?.str("english"), title?.str("native")) +
             (media["synonyms"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull() }.orEmpty()
-        val match = CoverMatching.match(titles, expectedTitles(query)) ?: return@cached emptyList()
+        val match = CoverMatching.match(titles, expectedTitles(query), threshold = query.threshold)
+            ?: return@cached emptyList()
         val cover = media.obj("coverImage")?.str("extraLarge") ?: media.obj("coverImage")?.str("large")
             ?: return@cached emptyList()
         listOf(CoverCandidate(cover, "AniList", "anilist", match.matchedTitle, match.score, CoverStep.DATABASE))
@@ -141,7 +158,7 @@ class PublicCoverLookup(
     private suspend fun lookupMangaDex(query: LookupQuery): List<CoverCandidate> = cached("mangadex", query) {
         val url = "https://api.mangadex.org/manga".toHttpUrl().newBuilder()
             .addQueryParameter("title", query.title)
-            .addQueryParameter("limit", "5")
+            .addQueryParameter("limit", query.limit.toString())
             .addQueryParameter("includes[]", "cover_art")
             .addQueryParameter("includes[]", "author")
             .addQueryParameter("contentRating[]", "safe")
@@ -176,6 +193,7 @@ class PublicCoverLookup(
                 expectedTitles = expectedTitles(query),
                 candidateAuthor = authors.takeIf { it.isNotEmpty() }?.joinToString(", "),
                 expectedAuthor = query.author,
+                threshold = query.threshold,
             ) ?: continue
             val id = manga.str("id") ?: continue
             val file = coverFile ?: continue
@@ -188,7 +206,7 @@ class PublicCoverLookup(
     private suspend fun lookupKitsu(query: LookupQuery): List<CoverCandidate> = cached("kitsu", query) {
         val url = "https://kitsu.io/api/edge/manga".toHttpUrl().newBuilder()
             .addQueryParameter("filter[text]", query.title)
-            .addQueryParameter("page[limit]", "5")
+            .addQueryParameter("page[limit]", query.limit.toString())
             .build()
         val request = Request.Builder().url(url)
             .header("Accept", "application/vnd.api+json")
@@ -208,7 +226,8 @@ class PublicCoverLookup(
             (attrs["abbreviatedTitles"] as? JsonArray)?.forEach { value ->
                 (value as? JsonPrimitive)?.contentOrNull()?.let(titles::add)
             }
-            val match = CoverMatching.match(titles, expectedTitles(query)) ?: continue
+            val match = CoverMatching.match(titles, expectedTitles(query), threshold = query.threshold)
+                ?: continue
             val poster = attrs.obj("posterImage")
             val cover = poster?.str("large") ?: poster?.str("original") ?: continue
             result += CoverCandidate(cover, "Kitsu", "kitsu", match.matchedTitle, match.score, CoverStep.DATABASE)
@@ -219,7 +238,7 @@ class PublicCoverLookup(
     private suspend fun lookupJikan(query: LookupQuery): List<CoverCandidate> = cached("jikan", query) {
         val url = "https://api.jikan.moe/v4/manga".toHttpUrl().newBuilder()
             .addQueryParameter("q", query.title)
-            .addQueryParameter("limit", "5")
+            .addQueryParameter("limit", query.limit.toString())
             .build()
         val request = Request.Builder().url(url).header("Accept", "application/json").build()
         val root = requestJson("jikan", request)
@@ -238,6 +257,7 @@ class PublicCoverLookup(
                 expectedTitles = expectedTitles(query),
                 candidateAuthor = authors?.takeIf { it.isNotEmpty() }?.joinToString(", "),
                 expectedAuthor = query.author,
+                threshold = query.threshold,
             ) ?: continue
             val images = item.obj("images")
             val jpg = images?.obj("jpg") ?: images?.obj("webp")
