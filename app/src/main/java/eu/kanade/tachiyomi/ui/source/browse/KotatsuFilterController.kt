@@ -71,12 +71,15 @@ class KotatsuFilterController(bundle: Bundle) : BaseComposeController(bundle) {
     }
 
     fun applyAndClose() {
-        val s = source ?: return
-        val opts = options ?: return
-        val filterList = stateToFilterList(s, state, opts)
-        // Find the BrowseSourceController that opened this sheet.
-        val prev = router.backstack.getOrNull(router.backstackSize - 2)?.controller as? BrowseSourceController
-        prev?.applyKotatsuFilter(state, filterList)
+        val s = source ?: run { router.popCurrentController(); return }
+        val opts = options
+        val filterList = if (opts != null) stateToFilterList(s, state, opts) else null
+        // Find the BrowseSourceController that opened this screen.
+        val prev = (targetController as? BrowseSourceController)
+            ?: (router.backstack.getOrNull(router.backstackSize - 2)?.controller as? BrowseSourceController)
+        if (filterList != null) {
+            prev?.applyKotatsuFilter(state, filterList)
+        }
         router.popCurrentController()
     }
 

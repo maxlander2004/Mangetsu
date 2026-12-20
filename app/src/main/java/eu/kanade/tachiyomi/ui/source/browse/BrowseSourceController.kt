@@ -226,7 +226,9 @@ open class BrowseSourceController(bundle: Bundle) :
         binding.btnGroupFilter.setOnClickListener {
             if (presenter.source is KotatsuCatalogueSource) {
                 val bundle = android.os.Bundle().apply { putLong(eu.kanade.tachiyomi.ui.source.browse.KotatsuFilterController.SOURCE_ID_KEY, presenter.source.id) }
-                router.pushController(eu.kanade.tachiyomi.ui.source.browse.KotatsuFilterController(bundle).withFadeTransaction())
+                val fc = eu.kanade.tachiyomi.ui.source.browse.KotatsuFilterController(bundle)
+                fc.setTargetController(this)
+                router.pushController(fc.withFadeTransaction())
             } else {
                 showFilters()
                 binding.btnGroupFilter.isChecked = isFiltered()
