@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.source.kotatsu
 
 import android.app.Application
 import android.content.Context
+import kotlinx.coroutines.launch
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
 import eu.kanade.tachiyomi.network.awaitSuccess
@@ -145,13 +146,22 @@ class KotatsuCatalogueSource(
     private val storedPopularOrder = java.util.concurrent.ConcurrentHashMap<String, SortOrder>()
     private val dupGuardLogged = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicBoolean>()
 
+    private val filterPrefetchScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
+    @Volatile
+    private var filterPrefetchRunning = false
+
     private fun requestKey(kind: String, query: String, filters: Any?): String =
         Companion.companionRequestKey(kind, query, filters)
 
     private fun lastPageSize(key: String): Int = lastRawPageSize.getOrDefault(key, 20)
 
-    /** Public access to cached filter options. */
-    suspend fun kotatsuFilterOptions(): MangaListFilterOptions = loadFilterOptions()
+    /** Public access to cached filter options. Always fetched off the main thread. */
+    suspend fun kotatsuFilterOptions(): MangaListFilterOptions =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            loadFilterOptions(allowBlocking = true)
+        }
 
     /** Public access to filter capabilities. */
     val kotatsuFilterCapabilities: org.koitharu.kotatsu.parsers.model.MangaListFilterCapabilities
@@ -199,29 +209,29 @@ class KotatsuCatalogueSource(
                             result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
                         }
                         f.name.equals("State", ignoreCase = true) -> {
-                            val newSub = (sub as? List<CheckBoxFilter>)?.mapIndexed { i, cb ->
-                                val name = opts.availableStates.toList().getOrNull(i)?.name
+                            val newSub = (sub as? List<CheckBoxFilter>)?.map { cb ->
+                                val name = opts.availableStates.firstOrNull { it.name.equals(cb.name, ignoreCase = true) }?.name
                                 CheckBoxFilter(cb.name, name != null && name in state.states)
                             } ?: sub
                             result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
                         }
                         f.name.equals("Content rating", ignoreCase = true) -> {
-                            val newSub = (sub as? List<CheckBoxFilter>)?.mapIndexed { i, cb ->
-                                val name = opts.availableContentRating.toList().getOrNull(i)?.name
+                            val newSub = (sub as? List<CheckBoxFilter>)?.map { cb ->
+                                val name = opts.availableContentRating.firstOrNull { it.name.equals(cb.name, ignoreCase = true) }?.name
                                 CheckBoxFilter(cb.name, name != null && name in state.contentRatings)
                             } ?: sub
                             result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
                         }
                         f.name.equals("Content type", ignoreCase = true) -> {
-                            val newSub = (sub as? List<CheckBoxFilter>)?.mapIndexed { i, cb ->
-                                val name = opts.availableContentTypes.toList().getOrNull(i)?.name
+                            val newSub = (sub as? List<CheckBoxFilter>)?.map { cb ->
+                                val name = opts.availableContentTypes.firstOrNull { it.name.equals(cb.name, ignoreCase = true) }?.name
                                 CheckBoxFilter(cb.name, name != null && name in state.types)
                             } ?: sub
                             result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
                         }
                         f.name.equals("Demographic", ignoreCase = true) -> {
-                            val newSub = (sub as? List<CheckBoxFilter>)?.mapIndexed { i, cb ->
-                                val name = opts.availableDemographics.toList().getOrNull(i)?.name
+                            val newSub = (sub as? List<CheckBoxFilter>)?.map { cb ->
+                                val name = opts.availableDemographics.firstOrNull { it.name.equals(cb.name, ignoreCase = true) }?.name
                                 CheckBoxFilter(cb.name, name != null && name in state.demographics)
                             } ?: sub
                             result.add(GroupFilter(f.name, newSub as List<Filter<*>>))
@@ -246,11 +256,20 @@ class KotatsuCatalogueSource(
         return FilterList(result)
     }
 
-    private fun loadFilterOptions(): MangaListFilterOptions {
+    /**
+     * Filter options for the filter sheet. A cold cache normally means a network request, so
+     * [getFilterList] must not wait for it: the UI gets the cached or empty list at once and the
+     * real options are fetched in the background.
+     */
+    private fun loadFilterOptions(allowBlocking: Boolean = true): MangaListFilterOptions {
         val now = System.currentTimeMillis()
         val cached = filterOptionsCache
-        if (cached != null && now - filterOptionsCacheTime < 24 * 60 * 60 * 1000L) {
+        if (cached != null && now - filterOptionsCacheTime < FILTER_CACHE_TTL_MS) {
             return cached
+        }
+        if (!allowBlocking) {
+            prefetchFilterOptions()
+            return cached ?: MangaListFilterOptions()
         }
         return try {
             val opts = kotlinx.coroutines.runBlocking { parser.getFilterOptions() }
@@ -258,7 +277,25 @@ class KotatsuCatalogueSource(
             filterOptionsCacheTime = now
             opts
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             cached ?: MangaListFilterOptions()
+        }
+    }
+
+    /** Loads the options once in the background and fills the cache. */
+    private fun prefetchFilterOptions() {
+        if (filterPrefetchRunning) return
+        filterPrefetchRunning = true
+        filterPrefetchScope.launch {
+            try {
+                filterOptionsCache = parser.getFilterOptions()
+                filterOptionsCacheTime = System.currentTimeMillis()
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // Keep the previous cache on failure.
+            } finally {
+                filterPrefetchRunning = false
+            }
         }
     }
 
@@ -274,7 +311,8 @@ class KotatsuCatalogueSource(
     class TextFilter(name: String, state: String = "") : Filter.Text(name, state)
 
     override fun getFilterList(): FilterList {
-        val opts = loadFilterOptions()
+        // Never block: this can be called on the main thread when the filter sheet opens.
+        val opts = loadFilterOptions(allowBlocking = false)
         val caps = parser.filterCapabilities
         val items = mutableListOf<Filter<*>>()
 
@@ -414,24 +452,28 @@ class KotatsuCatalogueSource(
                             tagsExclude = sub.filterIsInstance<GenreFilter>().filter { it.isExcluded() }.mapNotNull { it.tag }.toSet()
                         }
                         groupName.equals("State", ignoreCase = true) -> {
-                            states = sub.mapIndexedNotNull { i, cb ->
-                                if ((cb as? CheckBoxFilter)?.state == true) opts.availableStates.toList().getOrNull(i) else null
-                            }.toSet()
+                            states = sub.filterIsInstance<CheckBoxFilter>()
+                                .filter { it.state }
+                                .mapNotNull { cb -> opts.availableStates.firstOrNull { it.name.equals(cb.name, ignoreCase = true) } }
+                                .toSet()
                         }
                         groupName.equals("Content rating", ignoreCase = true) -> {
-                            contentRating = sub.mapIndexedNotNull { i, cb ->
-                                if ((cb as? CheckBoxFilter)?.state == true) opts.availableContentRating.toList().getOrNull(i) else null
-                            }.toSet()
+                            contentRating = sub.filterIsInstance<CheckBoxFilter>()
+                                .filter { it.state }
+                                .mapNotNull { cb -> opts.availableContentRating.firstOrNull { it.name.equals(cb.name, ignoreCase = true) } }
+                                .toSet()
                         }
                         groupName.equals("Content type", ignoreCase = true) -> {
-                            types = sub.mapIndexedNotNull { i, cb ->
-                                if ((cb as? CheckBoxFilter)?.state == true) opts.availableContentTypes.toList().getOrNull(i) else null
-                            }.toSet()
+                            types = sub.filterIsInstance<CheckBoxFilter>()
+                                .filter { it.state }
+                                .mapNotNull { cb -> opts.availableContentTypes.firstOrNull { it.name.equals(cb.name, ignoreCase = true) } }
+                                .toSet()
                         }
                         groupName.equals("Demographic", ignoreCase = true) -> {
-                            demographics = sub.mapIndexedNotNull { i, cb ->
-                                if ((cb as? CheckBoxFilter)?.state == true) opts.availableDemographics.toList().getOrNull(i) else null
-                            }.toSet()
+                            demographics = sub.filterIsInstance<CheckBoxFilter>()
+                                .filter { it.state }
+                                .mapNotNull { cb -> opts.availableDemographics.firstOrNull { it.name.equals(cb.name, ignoreCase = true) } }
+                                .toSet()
                         }
                     }
                 }
@@ -448,11 +490,15 @@ class KotatsuCatalogueSource(
                         if (y != null) year = y
                     }
                     if (fname.contains("author") && caps.isAuthorSearchSupported) {
-                        author = f.state
+                        author = f.state.trim()
                     }
                 }
                 else -> {}
             }
+        }
+        // Swap inverted year range.
+        if (yearFrom != org.koitharu.kotatsu.parsers.model.YEAR_UNKNOWN && yearTo != org.koitharu.kotatsu.parsers.model.YEAR_UNKNOWN && yearFrom > yearTo) {
+            val t = yearFrom; yearFrom = yearTo; yearTo = t
         }
         // Year range: if two text fields named from/to are not present, keep year.
         val filter = MangaListFilter(
@@ -468,7 +514,7 @@ class KotatsuCatalogueSource(
             year = year,
             yearFrom = yearFrom,
             yearTo = yearTo,
-            author = if (caps.isAuthorSearchSupported) author else "",
+            author = if (caps.isAuthorSearchSupported) author.trim() else "",
         )
         return sort to filter
     }
@@ -559,6 +605,7 @@ class KotatsuCatalogueSource(
                             return@tryDomainFallback MangasPage(keptMangas, hasNext)
                         }
                     } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
                         lastError = e
                         recordError("getList", baseUrl, e)
                     }
@@ -569,6 +616,7 @@ class KotatsuCatalogueSource(
                 recordSuccess()
                 MangasPage(emptyList(), false)
             } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
             }
@@ -617,6 +665,7 @@ class KotatsuCatalogueSource(
                 val hasNext = rawCount > 0 && !allDup
                 MangasPage(keptMangas, hasNext)
             } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
             }
@@ -676,6 +725,7 @@ class KotatsuCatalogueSource(
                 val hasNext = rawCount > 0 && !allDup
                 MangasPage(keptMangas, hasNext)
             } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
                 recordError("getList", baseUrl, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
             }
@@ -774,6 +824,7 @@ class KotatsuCatalogueSource(
                 recordSuccess()
                 toSManga(parsed).apply { initialized = true }
             } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
                 recordError("getDetails", manga.url, e)
                 val readable = if (name.contains("MangaDex", ignoreCase = true) &&
                     (e.message.orEmpty().trimStart().startsWith("<") || e.message.orEmpty().contains("<!doctype", ignoreCase = true))
@@ -810,6 +861,7 @@ class KotatsuCatalogueSource(
                     )
                 }
             } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
                 recordError("getChapterList", manga.url, e)
                 throw Exception(if (isHttp404(e)) "HTTP 404 on ${manga.url}. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
             }
@@ -829,6 +881,7 @@ class KotatsuCatalogueSource(
             if (parsed.chapters.isNullOrEmpty()) throw IllegalStateException("No chapters")
             parsed
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             val resolved = findMangaByTitle(manga.title)
             if (resolved != null) {
                 manga.url = resolved.url.trim()
@@ -855,6 +908,7 @@ class KotatsuCatalogueSource(
             // the first search result, which could be the wrong manga.
             results.firstOrNull { it.title.equals(title, ignoreCase = true) }
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             null
         }
     }
@@ -874,6 +928,7 @@ class KotatsuCatalogueSource(
                 )
             }
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             recordError("getPages", chapter.url, e)
             throw Exception(e.toReadableMessage(), e)
         }
@@ -890,6 +945,7 @@ class KotatsuCatalogueSource(
         return try {
             parser.getPageUrl(mangaPage)
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             recordError("getPageUrl", page.url, e)
             val fallback = page.imageUrl ?: page.url
             if (looksLikeImageUrl(fallback)) {
@@ -955,6 +1011,7 @@ class KotatsuCatalogueSource(
             }
             response
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             recordError("getImage", request.url.toString(), e)
             throw e
         }
@@ -1125,6 +1182,7 @@ class KotatsuCatalogueSource(
         try {
             return action()
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             if (!isHttp404(e) || presets.size <= 1) throw e
         }
         // Try each alternate domain.
@@ -1134,6 +1192,7 @@ class KotatsuCatalogueSource(
             try {
                 return action()
             } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
                 if (!isHttp404(e)) {
                     setDomainPref(original)
                     throw e
@@ -1146,6 +1205,7 @@ class KotatsuCatalogueSource(
 
     companion object {
         private const val PAGE_SIZE = 30
+        private const val FILTER_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
 
         /** Resolves a possibly relative cover URL against the source base URL. */
         fun requestKeyForTest(kind: String, query: String, filters: Any?): String =
