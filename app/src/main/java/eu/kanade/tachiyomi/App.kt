@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.network.AppVisibility
+import eu.kanade.tachiyomi.network.CloudflareVerification
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.bundle.ParserBundleLoader
 import eu.kanade.tachiyomi.source.bundle.ParserBundleUpdateWorker
@@ -120,6 +121,9 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             modules(preferenceModule(this@App), appModule(this@App), domainModule())
         }
         initExpensiveComponents(this)
+
+        // Hydrate persisted Cloudflare solved User-Agents so cf_clearance survives restarts.
+        runCatching { CloudflareVerification.init(this) }
 
         // Load a downloaded parser bundle, if one is verified and newer.
         runCatching { ParserBundleLoader.loadOnStartup(this) }
@@ -243,10 +247,17 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
 
     override fun onStart(owner: LifecycleOwner) {
         AppVisibility.isForeground = true
+        // The hidden Cloudflare solver attaches its WebView to this root view, so its
+        // JavaScript timers keep running while the app is in the foreground.
+        AppVisibility.currentRoot = runCatching {
+            (owner as? android.app.Activity)?.window?.decorView
+        }.getOrNull()
     }
 
     override fun onStop(owner: LifecycleOwner) {
         AppVisibility.isForeground = false
+        AppVisibility.currentRoot = null
+        runCatching { ParserBundleLoader.reportHealthy(this) }
     }
 
     override fun onPause(owner: LifecycleOwner) {

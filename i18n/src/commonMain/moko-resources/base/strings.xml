@@ -1085,6 +1085,12 @@
     <string name="failed_to_bypass_cloudflare">Failed to bypass Cloudflare</string>
     <string name="solving_captcha_automatically">Solving captcha automatically…</string>
     <string name="captcha_automatic_check_failed">Automatic check did not finish. Complete the verification below.</string>
+    <string name="reload">Reload</string>
+    <string name="try_desktop_mode">Try desktop mode</string>
+    <string name="disable_auto_captcha_solving">Disable automatic CAPTCHA solving</string>
+    <string name="disable_auto_captcha_solving_summary">Skip the hidden attempt for this source. The verification window opens at once.</string>
+    <string name="captcha_browser_like_user_agent">Browser-like user agent for captcha checks</string>
+    <string name="captcha_browser_like_user_agent_summary">Remove the WebView markers from the user agent. Turn off if a check stops working.</string>
     <string name="cloudflare_blocked_message">This site is blocking this device or network. Try another network, or another source.</string>
     <string name="information_cloudflare_help">Tap here for help with Cloudflare</string>
     <string name="please_update_webview">Please update the WebView app for better compatibility</string>
