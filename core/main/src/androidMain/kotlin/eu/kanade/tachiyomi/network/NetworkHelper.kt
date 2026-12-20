@@ -22,6 +22,7 @@ class NetworkHelper(
     private val cloudflareUiSolver: CloudflareUiSolver? = null,
     private val cloudflareEnabledSourceChecker: (String) -> Boolean = { true },
     private val cloudflareAutoSolveDisabledChecker: (String) -> Boolean = { false },
+    private val cloudflareNotificationsDisabledChecker: (String) -> Boolean = { false },
     private val cloudflareBrowserLikeUaChecker: (String) -> Boolean = { true },
     private val block: (OkHttpClient.Builder) -> Unit,
 ) {
@@ -65,6 +66,7 @@ class NetworkHelper(
                 uiSolver = cloudflareUiSolver,
                 enabledSourceChecker = cloudflareEnabledSourceChecker,
                 autoSolveDisabledChecker = cloudflareAutoSolveDisabledChecker,
+                notificationsDisabledChecker = cloudflareNotificationsDisabledChecker,
                 browserLikeUaChecker = cloudflareBrowserLikeUaChecker,
             ),
         )

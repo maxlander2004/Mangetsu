@@ -10,7 +10,7 @@ class HostUserAgentStore(context: Context) {
 
     fun currentPreset(host: String): UserAgentPreset {
         val name = prefs.getString("preset_$host", null)
-        return runCatching { UserAgentPreset.valueOf(name!!) }.getOrDefault(UserAgentPreset.WEBVIEW_NATIVE)
+        return runCatching { UserAgentPreset.valueOf(name!!) }.getOrDefault(UserAgentPreset.DEFAULT)
     }
 
     fun save(host: String, preset: UserAgentPreset) {
@@ -28,7 +28,7 @@ class HostUserAgentStore(context: Context) {
         prefs.edit().clear().apply()
     }
 
-    fun currentEntry(context: Context, host: String, parserUa: String? = null): UserAgentEntry {
-        return UserAgentPool.build(context, currentPreset(host), parserUa)
+    fun currentEntry(context: Context, host: String): UserAgentEntry {
+        return UserAgentPool.build(context, currentPreset(host))
     }
 }

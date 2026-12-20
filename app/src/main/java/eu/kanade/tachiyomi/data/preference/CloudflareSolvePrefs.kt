@@ -11,6 +11,7 @@ object CloudflareSolvePrefs {
     const val PREFS_NAME = "cloudflare_solve"
 
     private const val DISABLE_AUTO_PREFIX = "disable_auto_"
+    private const val DISABLE_NOTIF_PREFIX = "disable_notif_"
     private const val BROWSER_UA_PREFIX = "browser_ua_"
 
     private fun prefs(context: Context) =
@@ -22,7 +23,10 @@ object CloudflareSolvePrefs {
 
     /** True when the solver should send a browser-like User-Agent for this host. Default ON. */
     fun browserLikeUserAgent(context: Context, host: String): Boolean =
-        runCatching { prefs(context).getBoolean(BROWSER_UA_PREFIX + host, true) }.getOrDefault(true)
+        runCatching { prefs(context).getBoolean(BROWSER_UA_PREFIX + host, false) }.getOrDefault(false)
+
+    fun notificationsDisabled(context: Context, host: String): Boolean =
+        runCatching { prefs(context).getBoolean(DISABLE_NOTIF_PREFIX + host, false) }.getOrDefault(false)
 
     fun setAutoSolveDisabled(context: Context, host: String, disabled: Boolean) {
         runCatching { prefs(context).edit().putBoolean(DISABLE_AUTO_PREFIX + host, disabled).apply() }
@@ -30,5 +34,9 @@ object CloudflareSolvePrefs {
 
     fun setBrowserLikeUserAgent(context: Context, host: String, enabled: Boolean) {
         runCatching { prefs(context).edit().putBoolean(BROWSER_UA_PREFIX + host, enabled).apply() }
+    }
+
+    fun setNotificationsDisabled(context: Context, host: String, disabled: Boolean) {
+        runCatching { prefs(context).edit().putBoolean(DISABLE_NOTIF_PREFIX + host, disabled).apply() }
     }
 }

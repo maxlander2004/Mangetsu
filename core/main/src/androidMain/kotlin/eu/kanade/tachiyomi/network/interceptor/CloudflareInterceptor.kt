@@ -50,6 +50,7 @@ class CloudflareInterceptor(
     private val uiSolver: CloudflareUiSolver? = null,
     private val enabledSourceChecker: (String) -> Boolean = { true },
     private val autoSolveDisabledChecker: (String) -> Boolean = { false },
+    private val notificationsDisabledChecker: (String) -> Boolean = { false },
     private val browserLikeUaChecker: (String) -> Boolean = { true },
 ) : WebViewInterceptor(context, defaultUserAgentProvider) {
 
@@ -189,8 +190,10 @@ class CloudflareInterceptor(
 
                         // Background: one throttled notification per host, never a dialog.
                         if (step == CloudflareSolveStep.BACKGROUND_NOTIFICATION) {
-                            uiSolver?.let { solver ->
-                                runCatching { solver.showVerifyNotification(request.url.toString(), host) }
+                            if (!notificationsDisabledChecker(host)) {
+                                uiSolver?.let { solver ->
+                                    runCatching { solver.showVerifyNotification(request.url.toString(), host) }
+                                }
                             }
                         }
 

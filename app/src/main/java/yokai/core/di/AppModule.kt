@@ -122,6 +122,7 @@ fun appModule(app: Application) = module {
                 }.getOrDefault(true)
             },
             { host -> eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.autoSolveDisabled(app, host) },
+            { host -> eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.notificationsDisabled(app, host) },
             { host -> eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.browserLikeUserAgent(app, host) },
         ) { builder ->
             if (BuildConfig.DEBUG) {
