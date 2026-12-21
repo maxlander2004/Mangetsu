@@ -52,7 +52,8 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private var webViewUserAgent: String = ""
     private var okProbeCount: Int = 0
     private var actionsShown: Boolean = false
-    private var challengeCycles: Int = 0
+    private val challengeCounter = CloudflareChallengeCounter()
+    private var limitReached: Boolean = false
 
     private val manualTimeoutRunnable = Runnable {
         if (!completed) timeoutVerification()
@@ -139,10 +140,17 @@ class CloudflareSolveActivity : AppCompatActivity() {
         binding.webView.apply {
             setDefaultSettings()
             settings.javaScriptCanOpenWindowsAutomatically = true
+            setOnTouchListener { _, _ ->
+                challengeCounter.markTouched()
+                false
+            }
             webViewClient = object : WebViewClientCompat() {
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     co.touchlab.kermit.Logger.i { "Cloudflare manual page started host=$host url=$url" }
+                    val rayId = runCatching { url.substringAfter("ray=", "").substringBefore("&") }.getOrNull()
+                    challengeCounter.onNavigation(rayId, url, System.currentTimeMillis())
+                    co.touchlab.kermit.Logger.i { "Cloudflare manual cycle=${challengeCounter.cycles} reason=navigation seconds=${challengeCounter.secondsOnPage()} touched=${challengeCounter.touched}" }
                 }
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
@@ -201,23 +209,33 @@ class CloudflareSolveActivity : AppCompatActivity() {
                     binding.manualActions.visibility = View.VISIBLE
                 }
                 state == "ok" -> {
-                    okProbeCount++
-                    if (okProbeCount >= 3) succeed()
+                    val clearance = runCatching { android.webkit.CookieManager.getInstance().getCookie(binding.webView.url) }
+                        .getOrNull()?.contains("cf_clearance=") == true
+                    if (clearance) {
+                        // Cookie present and page no longer a challenge: succeed right away.
+                        succeed()
+                    } else {
+                        okProbeCount++
+                        if (okProbeCount >= 3) succeed()
+                    }
                 }
                 state == "challenge" || state == "loading" || state == "interactive" -> {
                     okProbeCount = 0
                     val clearance = runCatching { android.webkit.CookieManager.getInstance().getCookie(binding.webView.url) }
                         .getOrNull()?.contains("cf_clearance=") == true
-                    if (!clearance && state == "challenge") {
-                        challengeCycles++
-                        co.touchlab.kermit.Logger.i { "Cloudflare manual challenge cycle=$challengeCycles host=$host" }
-                        binding.manualText.text = if (challengeCycles <= 1) {
-                            getString(MR.strings.captcha_automatic_check_failed)
-                        } else {
-                            getString(MR.strings.cloudflare_asking_again, challengeCycles, 3)
+                    if (clearance) {
+                        // Cookie present: accept immediately.
+                        succeed()
+                        return@evaluateJavascript
+                    }
+                    if (state == "challenge" && !limitReached) {
+                        co.touchlab.kermit.Logger.i {
+                            "Cloudflare manual challenge cycle=${challengeCounter.cycles} host=$host " +
+                                "seconds=${challengeCounter.secondsOnPage()} touched=${challengeCounter.touched}"
                         }
-                        if (challengeCycles >= 3) {
-                            stopRepeatedChallenge()
+                        if (challengeCounter.cycles >= 5) {
+                            limitReached = true
+                            showNonBlockingBanner()
                         }
                     }
                 }
@@ -228,26 +246,22 @@ class CloudflareSolveActivity : AppCompatActivity() {
         }
     }
 
-    private fun stopRepeatedChallenge() {
+    private fun showNonBlockingBanner() {
         if (completed) return
-        completed = true
-        handler.removeCallbacksAndMessages(null)
-        co.touchlab.kermit.Logger.w { "Cloudflare manual repeated challenge host=$host" }
+        co.touchlab.kermit.Logger.w { "Cloudflare manual repeated challenge host=$host cycles=${challengeCounter.cycles}" }
+        // Only pause/flip once the real cycle limit is reached.
         CloudflareSolvePrefs.flipBrowserLikeUserAgent(this, host)
         runCatching { eu.kanade.tachiyomi.network.CloudflareHostBreaker.pause(host) }
-        AlertDialog.Builder(this)
-            .setTitle("Cloudflare keeps rejecting this device or network")
-            .setMessage("Try another network, open in browser, or cancel.")
-            .setPositiveButton("Try other network") { _, _ -> finishCanceled() }
-            .setNeutralButton("Open in browser") { _, _ ->
-                runCatching {
-                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl)))
-                }
-                finishCanceled()
-            }
-            .setNegativeButton("Cancel") { _, _ -> finishCanceled() }
-            .setOnDismissListener { if (!isFinishing) finishCanceled() }
-            .show()
+        actionsShown = true
+        binding.manualActions.visibility = View.VISIBLE
+        binding.manualText.text = "Cloudflare keeps rejecting this device or network"
+        // Wire "Open in browser" and "Cancel" into the existing action buttons.
+        binding.reloadButton.text = "Open in browser"
+        binding.reloadButton.setOnClickListener {
+            runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl))) }
+        }
+        binding.manualCloseButton.setOnClickListener { cancelVerification() }
+        // Keep the WebView visible and tappable; do NOT complete or stop polling.
     }
 
     private fun finishCanceled() {
@@ -342,7 +356,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
         private const val EXTRA_URL = "cloudflare_url"
         private const val EXTRA_HOST = "cloudflare_host"
         private const val EXTRA_MANUAL_ONLY = "manual_only"
-        private const val MANUAL_TIMEOUT_MS = 90_000L
+        private const val MANUAL_TIMEOUT_MS = 120_000L
         private const val ACTIONS_DELAY_MS = 20_000L
         private const val POLL_INTERVAL_MS = 900L
         private const val STATE_COMPLETED = "state_completed"

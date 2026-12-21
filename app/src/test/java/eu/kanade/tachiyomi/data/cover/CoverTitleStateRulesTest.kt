@@ -84,6 +84,6 @@ class CoverTitleStateRulesTest {
 
     @Test
     fun refreshCap() {
-        assertEquals(30, CoverTitleStateRules.REFRESH_CAP)
+        assertEquals(60, CoverTitleStateRules.REFRESH_CAP)
     }
 }

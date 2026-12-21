@@ -35,6 +35,7 @@ class CrashLogUtil(private val context: Context) {
         try {
             val file = context.createFileInCacheDir(CRASH_LOG_FILE_NAME)
             val logcat = readLogcat()
+            val coverReport = readCoverReport()
 
             file.writeText(
                 buildString {
@@ -58,6 +59,8 @@ class CrashLogUtil(private val context: Context) {
                     append(readKermitLog())
                     append("\n\n----- Last crash (file fallback) -----\n")
                     append(readLastCrash())
+                    append("\n\n----- Cover report -----\n")
+                    append(coverReport)
                     append("\n\n----- Restore trace -----\n")
                     append(RestoreTrace.read(context))
                     append("\n\n----- logcat -----\n")
@@ -122,6 +125,39 @@ class CrashLogUtil(private val context: Context) {
             val f = java.io.File(context.filesDir, eu.kanade.tachiyomi.ui.crash.GlobalExceptionHandler.LAST_CRASH_FILE)
             if (f.exists()) f.readText() else "no last crash file\n"
         }.getOrDefault("could not read last crash file\n")
+    }
+
+    private suspend fun readCoverReport(): String {
+        return runCatching {
+            val getLibrary = runCatching { Injekt.get<yokai.domain.manga.interactor.GetLibraryManga>() }.getOrNull()
+            val store = eu.kanade.tachiyomi.data.cover.CoverTitleStateStore(context)
+            val coverFinder = runCatching { Injekt.get<eu.kanade.tachiyomi.data.cover.CoverFinder>() }.getOrNull()
+            val list = getLibrary?.await().orEmpty()
+            val sb = StringBuilder()
+            sb.append("total library: ${list.size}\n")
+            val missing = list.filter { lm ->
+                val m = lm.manga
+                if (m.source == eu.kanade.tachiyomi.source.LocalSource.ID) return@filter false
+                if (coverFinder != null) !coverFinder.hasValidCover(m) else {
+                    val url = m.thumbnail_url
+                    url.isNullOrBlank() || runCatching { eu.kanade.tachiyomi.data.cache.CoverCache(context).getCoverFile(url, false)?.exists() != true }.getOrDefault(true)
+                }
+            }
+            sb.append("missing covers: ${missing.size}\n")
+            // count by reason (lastError)
+            val byReason = missing.groupingBy { store.get(it.manga.id ?: -1).lastError.ifBlank { "unknown" } }.eachCount()
+            sb.append("by reason: $byReason\n")
+            sb.append("by step: ${missing.groupingBy { store.get(it.manga.id ?: -1).lastStep.ifBlank { "unknown" } }.eachCount()}\n")
+            sb.append("by state: done=${missing.count { store.get(it.manga.id ?: -1).restoreFillDone }} gaveup/backoff=${missing.count { store.get(it.manga.id ?: -1).missAttempts >= 5 }} nevertried=${missing.count { store.get(it.manga.id ?: -1).checkedAt == 0L }}\n")
+            for (lm in missing.take(200)) {
+                val m = lm.manga
+                val id = m.id ?: -1
+                val st = store.get(id)
+                sb.append("id=$id source=${m.source} state=done:${st.restoreFillDone} miss:${st.missAttempts} checked:${st.checkedAt} err:${st.lastError} step:${st.lastStep}\n")
+            }
+            if (missing.size > 200) sb.append("... ${missing.size - 200} more\n")
+            sb.toString()
+        }.getOrDefault("could not build cover report\n")
     }
 
     private fun readKermitLog(): String {

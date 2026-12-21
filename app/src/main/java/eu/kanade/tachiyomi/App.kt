@@ -156,6 +156,27 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
                 }
             }
             runCatching { Injekt.get<eu.kanade.tachiyomi.data.cache.CoverCache>().deleteCachedCovers() }
+            // One-time migration: clear done/gave-up marks for titles whose cover is missing.
+            runCatching {
+                val prefs = getSharedPreferences("cover_state_migration", Context.MODE_PRIVATE)
+                if (!prefs.getBoolean("v1", false)) {
+                    val store = eu.kanade.tachiyomi.data.cover.CoverTitleStateStore(this@App)
+                    val getLibrary = Injekt.get<yokai.domain.manga.interactor.GetLibraryManga>()
+                    val coverFinder = Injekt.get<eu.kanade.tachiyomi.data.cover.CoverFinder>()
+                    val list = getLibrary.await()
+                    var cleared = 0
+                    for (lm in list) {
+                        val m = lm.manga
+                        if (m.source == eu.kanade.tachiyomi.source.LocalSource.ID) continue
+                        if (coverFinder.hasValidCover(m)) continue
+                        val id = m.id ?: continue
+                        store.reset(id)
+                        cleared++
+                    }
+                    prefs.edit().putBoolean("v1", true).apply()
+                    co.touchlab.kermit.Logger.i { "Cover state migration v1: cleared $cleared missing-cover titles" }
+                }
+            }
             // Load a downloaded parser bundle, if one is verified and newer.
             runCatching { ParserBundleLoader.loadOnStartup(this@App) }
             runCatching {

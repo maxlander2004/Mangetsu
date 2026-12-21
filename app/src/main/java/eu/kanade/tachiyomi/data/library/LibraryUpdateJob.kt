@@ -897,6 +897,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 missAttempts = state.missAttempts,
                 lastCheckedAt = state.checkedAt,
                 now = System.currentTimeMillis(),
+                hasValidCover = false,
             )
         ) return
         // Cap per refresh.
@@ -909,11 +910,18 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         if (eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore.isUnhealthy(context, sourceId)) return
         coverRefreshCount.incrementAndGet()
         var found = false
+        var failReason = ""
+        var failStep = ""
         // Attempt 1: original source cover URL already fetched during this refresh.
         val url = manga.manga.thumbnail_url
         val httpSource = source as? eu.kanade.tachiyomi.source.online.HttpSource
         if (!url.isNullOrBlank()) {
-            val loaded = runCatching { coverFinder.imageFetcher.fetchFromSource(httpSource, url).loaded }.getOrNull()
+            val fetchRes = runCatching { coverFinder.imageFetcher.fetchFromSource(httpSource, url) }.getOrNull()
+            val loaded = fetchRes?.loaded
+            if (loaded == null) {
+                failReason = fetchRes?.detail ?: fetchRes?.failure?.name ?: "source fetch failed"
+                failStep = "own source"
+            }
             if (loaded != null) {
                 val file = runCatching { coverFinder.imageFetcher.save(loaded, url) }.getOrNull()
                 if (file != null && file.exists()) {
@@ -939,6 +947,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         // Attempt 2: at most one cheap public lookup.
         if (!found) {
             val candidate = runCatching { coverFinder.cheapPublicCover(manga.manga) }.getOrNull()
+            if (candidate == null) { failReason = "no public candidate"; failStep = "public DB" }
             if (candidate != null) {
                 val loaded = runCatching { coverFinder.imageFetcher.fetchExternal(candidate.url).loaded }.getOrNull()
                 if (loaded != null) {
@@ -965,7 +974,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 }
             }
         }
-        coverTitleStateStore.recordAttempt(id, found)
+        coverTitleStateStore.recordAttempt(id, found, error = if (found) "" else failReason, step = if (found) "" else failStep)
     }
 
     private suspend fun handleDeadManga(
