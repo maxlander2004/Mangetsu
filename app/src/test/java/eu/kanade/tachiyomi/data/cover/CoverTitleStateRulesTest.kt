@@ -115,6 +115,20 @@ class CoverTitleStateRulesTest {
     }
 
     @Test
+    fun blankCoverClearsOldMarks() {
+        // Migration: a blank title is eligible regardless of prior done/gave-up marks.
+        assertTrue(
+            CoverTitleStateRules.shouldRecheckOnRefresh(
+                restoreFillDone = true,
+                missAttempts = 10,
+                lastCheckedAt = 0L,
+                now = 1000L,
+                hasValidCover = false,
+            ),
+        )
+    }
+
+    @Test
     fun blankCoverEligibleAfter24h() {
         val now = 100_000L
         assertTrue(

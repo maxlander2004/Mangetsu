@@ -127,7 +127,7 @@ class CrashLogUtil(private val context: Context) {
         }.getOrDefault("could not read last crash file\n")
     }
 
-    private suspend fun readCoverReport(): String {
+    suspend fun readCoverReport(): String {
         return runCatching {
             val getLibrary = runCatching { Injekt.get<yokai.domain.manga.interactor.GetLibraryManga>() }.getOrNull()
             val store = eu.kanade.tachiyomi.data.cover.CoverTitleStateStore(context)

@@ -249,6 +249,32 @@ class SettingsGeneralController : SettingsLegacyController() {
                     startActivity(android.content.Intent(context, CoverFinderActivity::class.java))
                 }
             }
+            switchPreference {
+                key = "cover_express_enabled_toggle"
+                isPersistent = false
+                title = "Cover Express (fill blank covers during refresh)"
+                summary = "Tries to fill every blank cover during a library refresh"
+                setChecked(context.getSharedPreferences("cover_express", android.content.Context.MODE_PRIVATE).getBoolean("enabled", true))
+                onChange { newValue ->
+                    context.getSharedPreferences("cover_express", android.content.Context.MODE_PRIVATE)
+                        .edit().putBoolean("enabled", newValue as Boolean).apply()
+                    true
+                }
+            }
+            preference {
+                key = "cover_report"
+                isPersistent = false
+                title = "Cover report"
+                summary = "Show the last cover-fill report"
+                onClick {
+                    val report = runBlocking { eu.kanade.tachiyomi.util.CrashLogUtil(context).readCoverReport() }
+                    android.app.AlertDialog.Builder(context)
+                        .setTitle("Cover report")
+                        .setMessage(report)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
         }
 
         preferenceCategory {
