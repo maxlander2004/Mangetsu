@@ -37,22 +37,11 @@ fun applyBrowserLikeWebViewSettings(context: Context, webView: WebView, browserL
     val engineUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
     val ua = if (browserLike) browserLikeUserAgent(engineUa) else engineUa
     if (!ua.isNullOrBlank()) webView.settings.userAgentString = ua
-    if (!browserLike) return
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
-    val major = UserAgentPool.webViewMajorVersion(context)
-            val brands = listOf(
-        androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-            .setBrand("Chromium").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
-        androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-            .setBrand("Google Chrome").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
-    )
-    val metadata = androidx.webkit.UserAgentMetadata.Builder()
-        .setBrandVersionList(brands)
-        .setFullVersion("$major.0.0.0")
-        .setPlatform("Android")
-        .setMobile(true)
-        .build()
-    runCatching { WebSettingsCompat.setUserAgentMetadata(webView.settings, metadata) }
+        if (!browserLike) return
+    val metadata = BrowserFingerprint.buildMetadataOrNull(ua)
+    if (metadata != null) {
+        runCatching { WebSettingsCompat.setUserAgentMetadata(webView.settings, metadata) }
+    }
 }
 
 /** Builds Sec-CH-UA* headers that match the given User-Agent string. */

@@ -362,6 +362,7 @@ class CloudflareInterceptor(
         val headers = parseHeaders(originalRequest.headers)
 
         executor.execute {
+            try {
             val wv = createWebView(originalRequest)
             webview = wv
 
@@ -380,20 +381,8 @@ class CloudflareInterceptor(
             } else if (overrideUserAgent != null && overrideUserAgent.contains("Chrome")) {
                 // Keep WebView client hints in sync with pool presets when supported.
                 applyBrowserLikeWebViewSettings(context, wv, false)
-                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.USER_AGENT_METADATA)) {
-                    val major = eu.kanade.tachiyomi.network.UserAgentPool.webViewMajorVersion(context)
-                    val brands = listOf(
-                        androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-                            .setBrand("Chromium").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
-                        androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-                            .setBrand("Google Chrome").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
-                    )
-                    val metadata = androidx.webkit.UserAgentMetadata.Builder()
-                        .setBrandVersionList(brands)
-                        .setFullVersion("$major.0.0.0")
-                        .setPlatform(if (overrideUserAgent.contains("Linux")) "Linux" else "Android")
-                        .setMobile(overrideUserAgent.contains("Mobile"))
-                        .build()
+                val metadata = eu.kanade.tachiyomi.network.BrowserFingerprint.buildMetadataOrNull(overrideUserAgent ?: ua)
+                if (metadata != null) {
                     runCatching { androidx.webkit.WebSettingsCompat.setUserAgentMetadata(wv.settings, metadata) }
                 }
             }
@@ -520,6 +509,11 @@ class CloudflareInterceptor(
                 wv.resumeTimers()
             }
             wv.loadUrl(origRequestUrl, headers)
+            } catch (e: Throwable) {
+                co.touchlab.kermit.Logger.e(e) { "Cloudflare hidden solve crashed" }
+                runCatching { eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordFailure(originalRequest.url.host) }
+                runCatching { latch.countDown() }
+            }
         }
 
         val finished = awaitLatch(latch, HIDDEN_TIMEOUT_MS, call)

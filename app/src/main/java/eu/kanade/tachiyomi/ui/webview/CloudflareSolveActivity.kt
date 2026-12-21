@@ -310,20 +310,10 @@ class CloudflareSolveActivity : AppCompatActivity() {
         val browserLike = CloudflareSolvePrefs.browserLikeUserAgent(this, host)
         if (!browserLike) return
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
-        val major = UserAgentPool.webViewMajorVersion(this)
-        val brands = listOf(
-            androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-                .setBrand("Chromium").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
-            androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-                .setBrand("Google Chrome").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
-        )
-        val metadata = androidx.webkit.UserAgentMetadata.Builder()
-            .setBrandVersionList(brands)
-            .setFullVersion("$major.0.0.0")
-            .setPlatform("Android")
-            .setMobile(true)
-            .build()
-        runCatching { WebSettingsCompat.setUserAgentMetadata(binding.webView.settings, metadata) }
+        val metadata = eu.kanade.tachiyomi.network.BrowserFingerprint.buildMetadataOrNull(webViewUserAgent)
+        if (metadata != null) {
+            runCatching { WebSettingsCompat.setUserAgentMetadata(binding.webView.settings, metadata) }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
