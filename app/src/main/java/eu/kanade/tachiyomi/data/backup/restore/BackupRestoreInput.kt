@@ -45,14 +45,15 @@ object RestoreInFlight {
 object RestoreCrashCounts {
     private const val FILE_NAME = "crashcounts.txt"
     private fun file(context: Context) = File(BackupRestoreInput.dir(context), FILE_NAME)
-    fun read(context: Context): Map<Int, Int> = runCatching {
-        file(context).readLines().mapNotNull { line ->
-            val parts = line.split(":")
-            val idx = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
-            val count = parts.getOrNull(1)?.toIntOrNull() ?: 0
-            idx to count
-        }.toMap()
-    }.getOrNull() ?: emptyMap()
+    fun read(context: Context): Map<Int, Int> = runCatching { parse(file(context).readText()) }.getOrNull() ?: emptyMap()
+
+    /** Pure parser, exposed for unit tests. */
+    fun parse(text: String): Map<Int, Int> = text.lines().mapNotNull { line ->
+        val parts = line.split(":")
+        val idx = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+        val count = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        idx to count
+    }.toMap()
     fun write(context: Context, index: Int, count: Int) {
         runCatching {
             val current = read(context).toMutableMap()
@@ -71,12 +72,15 @@ object RestoreCheckpoint {
 
     private fun file(context: Context) = File(BackupRestoreInput.dir(context), FILE_NAME)
 
-    fun read(context: Context): State? = runCatching {
-        val lines = file(context).readLines()
-        val key = lines.getOrNull(0) ?: return null
+    fun read(context: Context): State? = runCatching { parse(file(context).readText()) }.getOrNull()
+
+    /** Pure parser, exposed for unit tests. */
+    fun parse(text: String): State? {
+        val lines = text.lines()
+        val key = lines.getOrNull(0)?.takeIf { it.isNotBlank() } ?: return null
         val index = lines.getOrNull(1)?.toIntOrNull() ?: return null
-        State(key, index)
-    }.getOrNull()
+        return State(key, index)
+    }
 
     fun write(context: Context, key: String, index: Int) {
         runCatching {

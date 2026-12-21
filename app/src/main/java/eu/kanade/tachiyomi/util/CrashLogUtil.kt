@@ -14,6 +14,9 @@ import eu.kanade.tachiyomi.util.system.notificationManager
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.withNonCancellableContext
 import eu.kanade.tachiyomi.util.system.withUIContext
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import yokai.domain.storage.StorageManager
 import yokai.i18n.MR
 import yokai.util.lang.getString
 import java.io.IOException
@@ -51,7 +54,9 @@ class CrashLogUtil(private val context: Context) {
                     append(eu.kanade.tachiyomi.network.CoverLoadLog.text())
                     append("\n\n----- Process exit reasons -----\n")
                     append(ProcessExitLog.read(context))
-                    append("\n----- Restore trace -----\n")
+                    append("\n\n----- Kermit log (last 200 lines) -----\n")
+                    append(readKermitLog())
+                    append("\n\n----- Restore trace -----\n")
                     append(RestoreTrace.read(context))
                     append("\n\n----- logcat -----\n")
                     append(logcat)
@@ -108,6 +113,16 @@ class CrashLogUtil(private val context: Context) {
             Device model: ${Build.MODEL}
             Device product name: ${Build.PRODUCT}
         """.trimIndent()
+    }
+
+    private fun readKermitLog(): String {
+        return runCatching {
+            val logsDir = runCatching { Injekt.get<StorageManager>().getLogsDirectory() }.getOrNull()
+            val logFile = logsDir?.listFiles()?.filter { it.name?.endsWith(".log") == true }?.maxByOrNull { it.lastModified() }
+            logFile?.openInputStream()?.bufferedReader()?.use { reader ->
+                reader.readLines().takeLast(200).joinToString("\n")
+            } ?: "no kermit log available\n"
+        }.getOrDefault("could not read kermit log\n")
     }
 
     private fun showNotification(uri: Uri) {
