@@ -39,7 +39,7 @@
   <!-- Torii gate (dark silhouetted ground color, not pure black) -->
   <g fill="#150C28">
     <path d="M184 480 C300 412 700 412 816 480 L816 532 C700 468 300 468 184 532 Z"/>
-    <path d="M276 604 L512 604 L512 652 L276 652 Z"/>
+    <path d="M276 604 L716 604 L716 652 L276 652 Z"/>
     <path d="M480 524 L512 524 L512 564 L480 564 Z"/>
     <path d="M352 504 L352 1024 L388 1024 L388 504 Z"/>
     <path d="M604 504 L604 1024 L640 1024 L640 504 Z"/>
