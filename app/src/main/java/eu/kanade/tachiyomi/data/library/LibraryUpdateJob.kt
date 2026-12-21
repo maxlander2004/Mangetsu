@@ -262,6 +262,11 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 //     runCatching { fillMissingCovers.await(limit = 500) }
                 // }
                 // Cover sync is now manual (see LibraryController "Find missing covers").
+                // Titles that a refresh found without a cover wait in the recovery queue:
+                // drain it when work is pending, so refresh doubles as a cover refresh.
+                runCatching {
+                    eu.kanade.tachiyomi.data.cover.CoverRecoveryCoordinator.startIfPending(context)
+                }
             }
         }
     }
@@ -863,7 +868,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         if (manga.manga.isLocal()) return false
         if (coverFinder.hasCustomCover(manga.manga)) return false
         if (coverFinder.hasValidCover(manga.manga)) return false
-        manga.manga.id?.let { runCatching { coverFinder.scheduleRetry(it) } }
+        val id = manga.manga.id
+        if (id != null) {
+            runCatching { coverFinder.scheduleRetry(id) }
+            // The title joins the recovery queue; one coordinator searches it.
+            runCatching { eu.kanade.tachiyomi.data.cover.CoverRecoveryQueue.from(context).enqueue(id) }
+        }
         return false
     }
 

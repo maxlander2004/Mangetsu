@@ -23,7 +23,14 @@ import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.ui.coverfinder.CoverFinderActivity
 import eu.kanade.tachiyomi.util.system.workManager
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import yokai.domain.base.BasePreferences
@@ -107,26 +114,50 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
     ): Result {
         val library = getLibraryManga.await()
         val byId = library.mapNotNull { item -> item.manga.id?.let { it to item.manga } }.toMap()
-        // Count only titles that can be checked, so the run can really reach "Finished".
-        val total = byId.size
         val previous = CoverFinderProgressStore.load(applicationContext)
         val start = if (resume && previous.checkedIds.isNotEmpty()) previous else CoverRunProgress()
+        val pending = CoverRunRules.pendingIds(byId.keys.toList(), start.checkedIds, resume)
+        // The count covers exactly the titles this run checks: the ones an earlier run
+        // already did plus the ones that wait now. So "done" can reach "total".
+        val alreadyChecked = start.checkedIds.count { it in byId }
+        val total = alreadyChecked + pending.size
         var progress = start.copy(state = CoverRunState.RUNNING, total = total, updatedAt = System.currentTimeMillis())
         if (progress.startedAt == 0L) progress = progress.copy(startedAt = progress.updatedAt)
         CoverFinderProgressStore.save(applicationContext, progress)
         setForegroundIfPossible(progress.checked, total, "Finding missing covers")
-        val pending = CoverRunRules.pendingIds(byId.keys.toList(), progress.checkedIds, resume)
         val titleStateStore = CoverTitleStateStore(applicationContext)
+        // A small pool searches several titles at once. One lock keeps the progress counters right.
+        val progressLock = Mutex()
+        val nextIndex = AtomicInteger(0)
         try {
-            for ((index, id) in pending.withIndex()) {
-                if (isStopped) break
-                val manga = byId[id] ?: continue
-                progress = handleTitle(finder, manga, progress)
-                manga.id?.let { titleStateStore.setRestoreFillDone(it) }
-                if (index % 5 == 0 || index == pending.lastIndex) {
-                    CoverFinderProgressStore.save(applicationContext, progress)
-                    setProgress(workDataOf(KEY_DONE to progress.checked, KEY_TOTAL to total))
-                    setForegroundIfPossible(progress.checked, total, "Finding missing covers")
+            coroutineScope {
+                val workers = minOf(MAX_PARALLEL_TITLES, pending.size)
+                repeat(workers) {
+                    launch(Dispatchers.IO) {
+                        while (isActive && !isStopped) {
+                            val index = nextIndex.getAndIncrement()
+                            if (index >= pending.size) break
+                            val id = pending[index]
+                            val manga = byId[id]
+                            val counts = if (manga == null) TitleCounts() else handleTitle(finder, manga)
+                            titleStateStore.setRestoreFillDone(id)
+                            progressLock.withLock {
+                                progress = progress.copy(
+                                    checkedIds = progress.checkedIds + id,
+                                    ownSource = progress.ownSource + counts.own,
+                                    otherSources = progress.otherSources + counts.other,
+                                    databases = progress.databases + counts.database,
+                                    updatedAt = System.currentTimeMillis(),
+                                )
+                                val done = progress.checked
+                                if (done % SAVE_EVERY == 0 || done >= total) {
+                                    CoverFinderProgressStore.save(applicationContext, progress)
+                                    setProgress(workDataOf(KEY_DONE to done, KEY_TOTAL to total))
+                                    setForegroundIfPossible(done, total, "Finding missing covers")
+                                }
+                            }
+                        }
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -170,40 +201,49 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         return Result.success()
     }
 
+    /** What one title added to the run counters. */
+    private data class TitleCounts(val own: Int = 0, val other: Int = 0, val database: Int = 0)
+
+    /** Checks one title and returns what it added. Safe to run on several titles at once. */
     private suspend fun handleTitle(
         finder: CoverFinder,
         manga: eu.kanade.tachiyomi.domain.manga.models.Manga,
-        progress: CoverRunProgress,
-    ): CoverRunProgress {
-        val id = manga.id ?: return progress
-        var own = progress.ownSource
-        var other = progress.otherSources
-        var database = progress.databases
-        try {
+    ): TitleCounts {
+        val id = manga.id ?: return TitleCounts()
+        return try {
             when {
-                manga.source == LocalSource.ID -> own++
-                finder.hasCustomCover(manga) -> own++
+                manga.source == LocalSource.ID -> TitleCounts(own = 1)
+                finder.hasCustomCover(manga) -> TitleCounts(own = 1)
                 finder.hasValidCover(manga) -> {
                     val origin = manga.cover_origin
                     when {
-                        origin?.startsWith("other_source:") == true -> other++
-                        origin in DATABASE_ORIGINS -> database++
-                        else -> own++
+                        origin?.startsWith("other_source:") == true -> TitleCounts(other = 1)
+                        origin in DATABASE_ORIGINS -> TitleCounts(database = 1)
+                        else -> TitleCounts(own = 1)
                     }
                 }
                 else -> {
                     val result = runCatching { finder.find(manga) }.getOrNull()
                     when (result?.outcome) {
                         is CoverFinder.Outcome.Found -> when (result.step) {
-                            CoverStep.OWN_SOURCE, CoverStep.FRESH_DETAILS -> own++
-                            CoverStep.OTHER_SOURCE -> other++
-                            CoverStep.DATABASE -> database++
-                            null -> Unit
+                            CoverStep.OWN_SOURCE, CoverStep.FRESH_DETAILS -> TitleCounts(own = 1)
+                            CoverStep.OTHER_SOURCE -> TitleCounts(other = 1)
+                            CoverStep.DATABASE -> TitleCounts(database = 1)
+                            null -> TitleCounts()
                         }
-                        is CoverFinder.Outcome.NotFound -> runCatching { finder.scheduleRetry(id) }
-                        is CoverFinder.Outcome.TimedOut -> runCatching { finder.scheduleRetry(id) }
-                        is CoverFinder.Outcome.Skipped -> own++
-                        null -> runCatching { finder.scheduleRetry(id) }
+                        is CoverFinder.Outcome.NotFound -> {
+                            runCatching { finder.scheduleRetry(id) }
+                            TitleCounts()
+                        }
+                        is CoverFinder.Outcome.TimedOut -> {
+                            runCatching { finder.scheduleRetry(id) }
+                            TitleCounts()
+                        }
+                        is CoverFinder.Outcome.Skipped -> TitleCounts(own = 1)
+                        null -> {
+                            runCatching { finder.scheduleRetry(id) }
+                            TitleCounts()
+                        }
                     }
                 }
             }
@@ -211,14 +251,8 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
             throw e
         } catch (e: Throwable) {
             Logger.w(e) { "Cover search failed for ${manga.title}" }
+            TitleCounts()
         }
-        return progress.copy(
-            checkedIds = progress.checkedIds + id,
-            ownSource = own,
-            otherSources = other,
-            databases = database,
-            updatedAt = System.currentTimeMillis(),
-        )
     }
 
     /**
@@ -353,6 +387,12 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         const val KEY_MANGA_ID = "manga_id"
         const val KEY_DONE = "done"
         const val KEY_TOTAL = "total"
+
+        /** Titles searched at the same time. One AniList batch serves all of them. */
+        private const val MAX_PARALLEL_TITLES = 4
+
+        /** Saves the run progress after this many titles. */
+        private const val SAVE_EVERY = 5
 
         const val MODE_ALL = "all"
         const val MODE_RESUME = "resume"

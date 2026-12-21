@@ -131,6 +131,19 @@ class CoverRecoveryQueue(
         persist()
     }
 
+    /** Drops finished items, so the stored queue does not grow without limit. */
+    @Synchronized
+    fun pruneDone() {
+        var changed = false
+        for (id in items.keys.toList()) {
+            if (items[id]?.state == State.DONE) {
+                items.remove(id)
+                changed = true
+            }
+        }
+        if (changed) persist()
+    }
+
     @Synchronized
     fun clear() {
         items.clear()

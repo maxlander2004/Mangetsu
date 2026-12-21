@@ -75,6 +75,18 @@ class PublicCoverLookup(
         }
     }
 
+    /**
+     * MangaDex, Kitsu and Jikan for one title. AniList is left out here because it is asked
+     * for many titles in one [lookupAniListBatch] request instead.
+     */
+    suspend fun lookupOtherDatabases(query: LookupQuery): List<CoverCandidate> {
+        val result = mutableListOf<CoverCandidate>()
+        result += lookupMangaDex(query)
+        result += lookupKitsu(query)
+        result += lookupJikan(query)
+        return result
+    }
+
     /** Returns all matched candidates from the four databases, without downloading their images. */
     suspend fun lookupAll(query: LookupQuery): List<CoverCandidate> {
         val result = mutableListOf<CoverCandidate>()

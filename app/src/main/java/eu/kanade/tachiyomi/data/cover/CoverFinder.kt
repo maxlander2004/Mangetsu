@@ -47,6 +47,7 @@ class CoverFinder(
     val imageFetcher = CoverImageFetcher(coverCache, network)
     private val lookupStore = CoverLookupStore(handler)
     private val publicLookup = PublicCoverLookup(network, lookupStore)
+    private val aniListBatcher = AniListBatcher(publicLookup)
 
     sealed class Outcome {
         data class Found(val candidate: CoverCandidate, val replacedExisting: Boolean) : Outcome()
@@ -140,8 +141,9 @@ class CoverFinder(
             return Result(manga.id, manga.title, Outcome.TimedOut(previousCoverKept = hasExisting && currentValid))
         }
         // Step 3: public databases FIRST for titles without a usable own-source cover.
-        // Tiny JSON, then one image. Stop at the first good image.
-        val dbCandidates = publicLookup.lookupAll(query)
+        // Tiny JSON, then one image. Stop at the first good image. AniList is asked in one
+        // batch request, so parallel searches of many titles share it.
+        val dbCandidates = databaseCandidates(query)
         for (candidate in dbCandidates.sortedByDescending { it.score }) {
             val loaded = imageFetcher.fetchExternal(candidate.url).loaded ?: continue
             if (apply && applyCandidate(manga, candidate, loaded, currentValid, userChosen)) {
@@ -630,6 +632,20 @@ class CoverFinder(
         lookupStore.clearRetry(mangaId)
     }
 
+    /**
+     * Database candidates for one title. AniList comes from the shared batch request; the
+     * other databases run one by one. Results are filtered by the query threshold.
+     */
+    private suspend fun databaseCandidates(query: PublicCoverLookup.LookupQuery): List<CoverCandidate> {
+        val titles = listOf(query.title) + query.altTitles
+        val aniList = aniListBatcher.lookup(titles).values.flatten()
+        val others = runCatching { publicLookup.lookupOtherDatabases(query) }.getOrDefault(emptyList())
+        return (aniList + others)
+            .filter { it.url.isNotBlank() && it.score >= query.threshold }
+            .distinctBy { it.url }
+            .sortedByDescending { it.score }
+    }
+
     /** One cheap public-database candidate for the refresh re-check (at most one lookup). */
     suspend fun cheapPublicCover(manga: Manga): CoverCandidate? {
         val isLongSeries = runCatching { getChapter.awaitAll(manga, true).size > 1 }.getOrDefault(false)
@@ -640,7 +656,7 @@ class CoverFinder(
             isLongSeries = isLongSeries,
             limit = 1,
         )
-        return runCatching { publicLookup.lookupAll(query).firstOrNull() }.getOrNull()
+        return runCatching { databaseCandidates(query).firstOrNull() }.getOrNull()
     }
 
     suspend fun dueRetries(now: Long = System.currentTimeMillis()): List<CoverLookupStore.Retry> =
