@@ -217,7 +217,8 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         runCatching { MangaCoverMetadata.load() }
 
         // One-time migration: remove broken stored covers, then rebuild.
-        runCatching { eu.kanade.tachiyomi.data.cover.BrokenCoverMigrationJob.start(this) }
+                    runCatching { eu.kanade.tachiyomi.data.cover.BrokenCoverMigrationJob.start(this) }
+            runCatching { eu.kanade.tachiyomi.data.cover.CoverQualityPassJob.schedule(this) }
         // No launch-time hydrate/fill: covers are handled by restore fill and library refresh.
         preferences.nightMode().changes()
             .onEach { AppCompatDelegate.setDefaultNightMode(it) }

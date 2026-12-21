@@ -38,6 +38,9 @@ object LibraryUpdateReport {
         val newChapters: Int,
         val noChange: Int,
         val coverFixed: Int,
+        val coverExpressOwn: Int = 0,
+        val coverExpressOther: Int = 0,
+        val coverExpressMissing: Int = 0,
         val failed: Int,
         val notChecked: Int = 0,
         val needsCaptcha: Int = 0,
@@ -49,7 +52,10 @@ object LibraryUpdateReport {
     ) {
         fun summary(): String =
             "Checked $checked, new chapters in $newChapters, no change $noChange, " +
-                "cover fixed $coverFixed, failed $failed, not checked $notChecked, needs captcha $needsCaptcha"
+                "cover fixed $coverFixed, failed $failed, not checked $notChecked, needs captcha $needsCaptcha" +
+                if (coverExpressOwn + coverExpressOther + coverExpressMissing > 0)
+                    ", Covers: ${coverExpressOwn + coverExpressOther} filled (own $coverExpressOwn, other $coverExpressOther), $coverExpressMissing still missing"
+                else ""
 
         fun reportText(): String = buildString {
             appendLine(summary())
@@ -106,6 +112,9 @@ object LibraryUpdateReport {
             json.put("newChapters", run.newChapters)
             json.put("noChange", run.noChange)
             json.put("coverFixed", run.coverFixed)
+            json.put("coverExpressOwn", run.coverExpressOwn)
+            json.put("coverExpressOther", run.coverExpressOther)
+            json.put("coverExpressMissing", run.coverExpressMissing)
             json.put("failed", run.failed)
             json.put("notChecked", run.notChecked)
             json.put("needsCaptcha", run.needsCaptcha)
@@ -185,6 +194,9 @@ object LibraryUpdateReport {
                 newChapters = json.optInt("newChapters"),
                 noChange = json.optInt("noChange"),
                 coverFixed = json.optInt("coverFixed"),
+                coverExpressOwn = json.optInt("coverExpressOwn"),
+                coverExpressOther = json.optInt("coverExpressOther"),
+                coverExpressMissing = json.optInt("coverExpressMissing"),
                 failed = json.optInt("failed"),
                 notChecked = json.optInt("notChecked"),
                 needsCaptcha = json.optInt("needsCaptcha"),
