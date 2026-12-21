@@ -413,9 +413,9 @@ class CoverCache(val context: Context) {
     private fun resizeCoverBytes(bytes: ByteArray, width: Int, height: Int): ByteArray? {
         if (width <= 0 || height <= 0) return null
         val maxDim = 600
-        if (width <= maxDim && height <= maxDim) {
-            // Still re-encode to JPEG to shrink; if decode fails keep original.
-        }
+        // Only re-encode when the image exceeds the target dimensions; otherwise keep
+        // the original bytes (no decode/re-encode, no quality loss, no extra work).
+        if (width <= maxDim && height <= maxDim) return null
         return try {
             val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
             val scale = if (maxOf(bitmap.width, bitmap.height) > maxDim) {

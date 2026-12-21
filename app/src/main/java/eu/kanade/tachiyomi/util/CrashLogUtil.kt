@@ -56,6 +56,8 @@ class CrashLogUtil(private val context: Context) {
                     append(ProcessExitLog.read(context))
                     append("\n\n----- Kermit log (last 200 lines) -----\n")
                     append(readKermitLog())
+                    append("\n\n----- Last crash (file fallback) -----\n")
+                    append(readLastCrash())
                     append("\n\n----- Restore trace -----\n")
                     append(RestoreTrace.read(context))
                     append("\n\n----- logcat -----\n")
@@ -113,6 +115,13 @@ class CrashLogUtil(private val context: Context) {
             Device model: ${Build.MODEL}
             Device product name: ${Build.PRODUCT}
         """.trimIndent()
+    }
+
+    private fun readLastCrash(): String {
+        return runCatching {
+            val f = java.io.File(context.filesDir, eu.kanade.tachiyomi.ui.crash.GlobalExceptionHandler.LAST_CRASH_FILE)
+            if (f.exists()) f.readText() else "no last crash file\n"
+        }.getOrDefault("could not read last crash file\n")
     }
 
     private fun readKermitLog(): String {

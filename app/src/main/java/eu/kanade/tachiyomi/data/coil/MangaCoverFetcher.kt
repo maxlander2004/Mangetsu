@@ -394,6 +394,8 @@ class MangaCoverFetcher(
     private fun resizeCoverBytes(bytes: ByteArray, width: Int, height: Int): ByteArray? {
         if (width <= 0 || height <= 0) return null
         val maxDim = 600
+        // Only re-encode when the image exceeds the target dimensions.
+        if (width <= maxDim && height <= maxDim) return null
         return try {
             val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
             val scale = if (maxOf(bitmap.width, bitmap.height) > maxDim) {

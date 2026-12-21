@@ -149,6 +149,12 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             // Record how the last process ended, for "Dump crash logs".
             runCatching { eu.kanade.tachiyomi.util.ProcessExitLog.record(this@App) }
+            runCatching {
+                val f = java.io.File(filesDir, eu.kanade.tachiyomi.ui.crash.GlobalExceptionHandler.LAST_CRASH_FILE)
+                if (f.exists()) {
+                    co.touchlab.kermit.Logger.e { "Previous launch crashed:\n${f.readText()}" }
+                }
+            }
             runCatching { Injekt.get<eu.kanade.tachiyomi.data.cache.CoverCache>().deleteCachedCovers() }
             // Load a downloaded parser bundle, if one is verified and newer.
             runCatching { ParserBundleLoader.loadOnStartup(this@App) }

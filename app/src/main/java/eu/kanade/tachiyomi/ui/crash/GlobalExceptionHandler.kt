@@ -40,6 +40,13 @@ class GlobalExceptionHandler private constructor(
                     "uncaught exception on thread ${thread.name}:\n${exception.stackTraceToString()}",
                 )
             }
+            // File-based fallback so a launch failure can be diagnosed without adb.
+            runCatching {
+                val f = java.io.File(applicationContext.filesDir, LAST_CRASH_FILE)
+                f.writeText(
+                    "thread=${thread.name}\ntime=${System.currentTimeMillis()}\n${exception.stackTraceToString()}",
+                )
+            }
             launchActivity(applicationContext, activityToBeLaunched, exception)
             exitProcess(0)
         } catch (_: Exception) {
@@ -62,6 +69,8 @@ class GlobalExceptionHandler private constructor(
 
     companion object {
         private const val INTENT_EXTRA = "Throwable"
+
+        const val LAST_CRASH_FILE = "last_crash.txt"
 
         fun initialize(
             applicationContext: Context,
