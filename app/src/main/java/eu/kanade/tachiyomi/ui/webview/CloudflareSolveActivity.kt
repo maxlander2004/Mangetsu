@@ -313,9 +313,9 @@ class CloudflareSolveActivity : AppCompatActivity() {
         val major = UserAgentPool.webViewMajorVersion(this)
         val brands = listOf(
             androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-                .setBrand("Chromium").setMajorVersion(major.toString()).build(),
+                .setBrand("Chromium").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
             androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-                .setBrand("Google Chrome").setMajorVersion(major.toString()).build(),
+                .setBrand("Google Chrome").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
         )
         val metadata = androidx.webkit.UserAgentMetadata.Builder()
             .setBrandVersionList(brands)

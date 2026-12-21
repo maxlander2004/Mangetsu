@@ -40,11 +40,11 @@ fun applyBrowserLikeWebViewSettings(context: Context, webView: WebView, browserL
     if (!browserLike) return
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
     val major = UserAgentPool.webViewMajorVersion(context)
-    val brands = listOf(
+            val brands = listOf(
         androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-            .setBrand("Chromium").setMajorVersion(major.toString()).build(),
+            .setBrand("Chromium").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
         androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
-            .setBrand("Google Chrome").setMajorVersion(major.toString()).build(),
+            .setBrand("Google Chrome").setMajorVersion(major.toString()).setFullVersion("$major.0.0.0").build(),
     )
     val metadata = androidx.webkit.UserAgentMetadata.Builder()
         .setBrandVersionList(brands)
