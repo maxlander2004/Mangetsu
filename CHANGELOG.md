@@ -8,6 +8,17 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.36]
+
+### Changes
+- Cover search now runs a fast, light pipeline with a fixed time budget per title, so library covers fill in quicker.
+- Source requests now send the parser request headers, and use the device WebView user agent.
+
+### Fixes
+- Cover images no longer start a Cloudflare solve.
+- Cloudflare solving no longer loops on a source that never finishes the check.
+- Cover loading shows the difference between an empty result and an error.
+
 ## [1.12.7]
 
 ### Changes
