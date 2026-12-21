@@ -22,6 +22,8 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.cover.CoverFinder
+import eu.kanade.tachiyomi.data.cover.CoverTitleStateRules
+import eu.kanade.tachiyomi.data.cover.CoverTitleStateStore
 import eu.kanade.tachiyomi.data.cover.CoverOrigins
 import eu.kanade.tachiyomi.data.database.models.Category
 import eu.kanade.tachiyomi.data.database.models.Chapter
@@ -92,6 +94,7 @@ import yokai.domain.category.interactor.GetCategories
 import yokai.domain.chapter.interactor.GetChapter
 import yokai.domain.manga.interactor.GetLibraryManga
 import yokai.domain.manga.interactor.UpdateManga
+import yokai.domain.manga.models.MangaUpdate
 import yokai.domain.manga.models.cover
 import yokai.domain.track.interactor.GetTrack
 import yokai.domain.track.interactor.InsertTrack
@@ -119,6 +122,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
     private val coverFixedCount = AtomicInteger(0)
     private val notCheckedCount = AtomicInteger(0)
+    private val coverTitleStateStore = CoverTitleStateStore(context)
+    private val coverRefreshCount = AtomicInteger(0)
     private val circuitBreaker = LibraryUpdateCircuitBreaker()
 
     private var extraDeferredJobs = mutableListOf<Deferred<Any>>()
@@ -257,6 +262,11 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 //     runCatching { fillMissingCovers.await(limit = 500) }
                 // }
                 // Cover sync is now manual (see LibraryController "Find missing covers").
+                // Titles that a refresh found without a cover wait in the recovery queue:
+                // drain it when work is pending, so refresh doubles as a cover refresh.
+                runCatching {
+                    eu.kanade.tachiyomi.data.cover.CoverRecoveryCoordinator.startIfPending(context)
+                }
             }
         }
     }
@@ -739,6 +749,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             if (runCatching { repairCoverIfNeeded(manga, source) }.getOrDefault(false)) {
                 coverFixedCount.incrementAndGet()
             }
+            // Cheap cover re-check during refresh (cap 30, healthy source only).
+            runCatching { tryRefreshCoverOnUpdate(manga, source) }
 
             if (fetchedChapters.isNotEmpty()) {
                 val syncResult = syncChaptersWithSource(fetchedChapters, manga.manga, source)
@@ -856,8 +868,104 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         if (manga.manga.isLocal()) return false
         if (coverFinder.hasCustomCover(manga.manga)) return false
         if (coverFinder.hasValidCover(manga.manga)) return false
-        manga.manga.id?.let { runCatching { coverFinder.scheduleRetry(it) } }
+        val id = manga.manga.id
+        if (id != null) {
+            runCatching { coverFinder.scheduleRetry(id) }
+            // The title joins the recovery queue; one coordinator searches it.
+            runCatching { eu.kanade.tachiyomi.data.cover.CoverRecoveryQueue.from(context).enqueue(id) }
+        }
         return false
+    }
+
+    /**
+     * Cheap cover re-check during a library refresh. Only titles that went through the
+     * restore fill are considered. At most [CoverTitleStateRules.REFRESH_CAP] per refresh,
+     * only when the source is healthy. One attempt from the already-fetched cover URL,
+     * then at most one cheap public lookup. No UI noise on miss.
+     */
+    private suspend fun tryRefreshCoverOnUpdate(manga: LibraryManga, source: CatalogueSource) {
+        val id = manga.manga.id ?: return
+        if (manga.manga.isLocal()) return
+        if (coverFinder.hasCustomCover(manga.manga)) return
+        if (coverFinder.hasValidCover(manga.manga)) {
+            // Already has a valid cover: nothing to do, clear miss state.
+            return
+        }
+        val state = coverTitleStateStore.get(id)
+        if (!CoverTitleStateRules.shouldRecheckOnRefresh(
+                restoreFillDone = state.restoreFillDone,
+                missAttempts = state.missAttempts,
+                lastCheckedAt = state.checkedAt,
+                now = System.currentTimeMillis(),
+            )
+        ) return
+        // Cap per refresh.
+        if (coverRefreshCount.get() >= CoverTitleStateRules.REFRESH_CAP) return
+        // Only when source is healthy (not paused/stopped by circuit breaker).
+        val sourceId = source.id
+        val cb = circuitBreaker.state(sourceId)
+        if (cb.paused || cb.stopped) return
+        // Source health: also skip if marked unhealthy/down.
+        if (eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore.isUnhealthy(context, sourceId)) return
+        coverRefreshCount.incrementAndGet()
+        var found = false
+        // Attempt 1: original source cover URL already fetched during this refresh.
+        val url = manga.manga.thumbnail_url
+        val httpSource = source as? eu.kanade.tachiyomi.source.online.HttpSource
+        if (!url.isNullOrBlank()) {
+            val loaded = runCatching { coverFinder.imageFetcher.fetchFromSource(httpSource, url).loaded }.getOrNull()
+            if (loaded != null) {
+                val file = runCatching { coverFinder.imageFetcher.save(loaded, url) }.getOrNull()
+                if (file != null && file.exists()) {
+                    manga.manga.cover_origin = eu.kanade.tachiyomi.data.cover.CoverOrigins.SOURCE
+                    manga.manga.cover_last_modified = System.currentTimeMillis()
+                    runCatching {
+                        updateManga.await(
+                            MangaUpdate(
+                                id = id,
+                                thumbnailUrl = url,
+                                coverLastModified = manga.manga.cover_last_modified,
+                                coverOrigin = eu.kanade.tachiyomi.data.cover.CoverOrigins.SOURCE,
+                                coverScore = 1.0,
+                            ),
+                        )
+                    }
+                    found = true
+                    coverFixedCount.incrementAndGet()
+                    runCatching { eu.kanade.tachiyomi.data.library.LibraryUpdateJob.updateMutableFlow.tryEmit(id) }
+                }
+            }
+        }
+        // Attempt 2: at most one cheap public lookup.
+        if (!found) {
+            val candidate = runCatching { coverFinder.cheapPublicCover(manga.manga) }.getOrNull()
+            if (candidate != null) {
+                val loaded = runCatching { coverFinder.imageFetcher.fetchExternal(candidate.url).loaded }.getOrNull()
+                if (loaded != null) {
+                    val file = runCatching { coverFinder.imageFetcher.save(loaded, candidate.url) }.getOrNull()
+                    if (file != null && file.exists()) {
+                        manga.manga.thumbnail_url = candidate.url
+                        manga.manga.cover_origin = candidate.origin
+                        manga.manga.cover_last_modified = System.currentTimeMillis()
+                        runCatching {
+                            updateManga.await(
+                                MangaUpdate(
+                                    id = id,
+                                    thumbnailUrl = candidate.url,
+                                    coverLastModified = manga.manga.cover_last_modified,
+                                    coverOrigin = candidate.origin,
+                                    coverScore = candidate.score,
+                                ),
+                            )
+                        }
+                        found = true
+                        coverFixedCount.incrementAndGet()
+                        runCatching { eu.kanade.tachiyomi.data.library.LibraryUpdateJob.updateMutableFlow.tryEmit(id) }
+                    }
+                }
+            }
+        }
+        coverTitleStateStore.recordAttempt(id, found)
     }
 
     private suspend fun handleDeadManga(

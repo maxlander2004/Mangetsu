@@ -12,6 +12,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import co.touchlab.kermit.Logger
@@ -22,6 +23,14 @@ import eu.kanade.tachiyomi.source.LocalSource
 import eu.kanade.tachiyomi.ui.coverfinder.CoverFinderActivity
 import eu.kanade.tachiyomi.util.system.workManager
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import yokai.domain.base.BasePreferences
@@ -39,128 +48,297 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         return when (mode) {
             MODE_SINGLE -> {
                 val id = inputData.getLong(KEY_MANGA_ID, -1L)
-                val manga = if (id > 0) getManga.awaitById(id) else null
-                if (manga != null) {
-                    val result = runCatching { finder.find(manga) }.getOrNull()
-                    when (result?.outcome) {
-                        is CoverFinder.Outcome.NotFound -> runCatching { finder.scheduleRetry(id) }
-                        is CoverFinder.Outcome.Found, is CoverFinder.Outcome.Skipped -> runCatching { finder.clearRetry(id) }
-                        null -> Unit
-                    }
-                }
-                Result.success()
+                runSingle(finder, getManga, id)
             }
-            MODE_RETRY -> {
-                val retries = runCatching { finder.dueRetries() }.getOrDefault(emptyList())
-                if (retries.isNotEmpty()) setForegroundIfPossible(0, retries.size)
-                try {
-                    for (retry in retries) {
-                        val manga = getManga.awaitById(retry.mangaId) ?: run {
-                            finder.clearRetry(retry.mangaId)
-                            continue
-                        }
-                        if (finder.hasValidCover(manga) || finder.hasCustomCover(manga)) {
-                            finder.clearRetry(retry.mangaId)
-                            continue
-                        }
-                        val result = runCatching { finder.find(manga) }.getOrNull()
-                        when (result?.outcome) {
-                            is CoverFinder.Outcome.NotFound -> {
-                                finder.scheduleRetry(retry.mangaId)
-                                Logger.i { "Cover still missing for ${manga.title}" }
-                            }
-                            is CoverFinder.Outcome.Found, is CoverFinder.Outcome.Skipped -> finder.clearRetry(retry.mangaId)
-                            null -> Unit
-                        }
-                    }
-                } finally {
-                    cancelNotification()
-                }
-                scheduleRetry(applicationContext, TimeUnit.DAYS.toMillis(1))
-                Result.success()
-            }
-            else -> findMissingCovers(finder, getLibraryManga)
+            MODE_RETRY -> runRetries(finder, getManga)
+            MODE_BULK -> searchOtherSources(finder, getLibraryManga)
+            else -> findMissingCovers(finder, getLibraryManga, resume = mode == MODE_RESUME)
         }
     }
 
+    private suspend fun runSingle(finder: CoverFinder, getManga: GetManga, id: Long): Result {
+        val manga = if (id > 0) getManga.awaitById(id) else null
+        if (manga != null) {
+            val result = runCatching { finder.find(manga) }.getOrNull()
+            when (result?.outcome) {
+                is CoverFinder.Outcome.NotFound -> runCatching { finder.scheduleRetry(id) }
+                        is CoverFinder.Outcome.TimedOut -> runCatching { finder.scheduleRetry(id) }
+                is CoverFinder.Outcome.Found, is CoverFinder.Outcome.Skipped -> runCatching { finder.clearRetry(id) }
+                null -> Unit
+            }
+        }
+        return Result.success()
+    }
+
+    private suspend fun runRetries(finder: CoverFinder, getManga: GetManga): Result {
+        val retries = runCatching { finder.dueRetries() }.getOrDefault(emptyList())
+        if (retries.isNotEmpty()) setForegroundIfPossible(0, retries.size, "Finding missing covers")
+        try {
+            for (retry in retries) {
+                val manga = getManga.awaitById(retry.mangaId) ?: run {
+                    finder.clearRetry(retry.mangaId)
+                    continue
+                }
+                if (finder.hasValidCover(manga) || finder.hasCustomCover(manga)) {
+                    finder.clearRetry(retry.mangaId)
+                    continue
+                }
+                val result = runCatching { finder.find(manga) }.getOrNull()
+                when (result?.outcome) {
+                    is CoverFinder.Outcome.NotFound -> {
+                        finder.scheduleRetry(retry.mangaId)
+                    }
+                    is CoverFinder.Outcome.TimedOut -> {
+                        finder.scheduleRetry(retry.mangaId)
+                        Logger.i { "Cover still missing for ${manga.title}" }
+                    }
+                    is CoverFinder.Outcome.Found, is CoverFinder.Outcome.Skipped -> finder.clearRetry(retry.mangaId)
+                    null -> Unit
+                }
+            }
+        } finally {
+            cancelNotification()
+        }
+        scheduleRetry(applicationContext, TimeUnit.DAYS.toMillis(1))
+        return Result.success()
+    }
+
+    /**
+     * Checks every title. [resume] continues a stopped run with the titles it did not reach,
+     * so the user never loses their place and no title is checked twice.
+     */
     private suspend fun findMissingCovers(
         finder: CoverFinder,
         getLibraryManga: GetLibraryManga,
+        resume: Boolean,
     ): Result {
         val library = getLibraryManga.await()
-        val total = library.size
-        var done = 0
-        var own = 0
-        var other = 0
-        var database = 0
-        val notFound = mutableListOf<CoverFinderReport.NotFound>()
-        var report = CoverFinderReport.Report(total = total, running = true, timestamp = System.currentTimeMillis())
-        CoverFinderReport.save(applicationContext, report)
-        setForegroundIfPossible(done, total)
-        for (item in library) {
-            val manga = item.manga
-            val id = manga.id
-            try {
-                if (manga.source == LocalSource.ID) {
-                    own++
-                } else if (finder.hasCustomCover(manga)) {
-                    own++
-                } else if (finder.hasValidCover(manga)) {
-                    val origin = manga.cover_origin
-                    when {
-                        origin?.startsWith("other_source:") == true -> other++
-                        origin in DATABASE_ORIGINS -> database++
-                        else -> own++
-                    }
-                } else {
-                    val result = runCatching { finder.find(manga) }.getOrNull()
-                    when (val outcome = result?.outcome) {
-                        is CoverFinder.Outcome.Found -> when (result.step) {
-                            CoverStep.OWN_SOURCE, CoverStep.FRESH_DETAILS -> own++
-                            CoverStep.OTHER_SOURCE -> other++
-                            CoverStep.DATABASE -> database++
-                            null -> Unit
-                        }
-                        is CoverFinder.Outcome.NotFound -> {
-                            notFound.add(CoverFinderReport.NotFound(id ?: 0L, manga.title))
-                            id?.let { runCatching { finder.scheduleRetry(it) } }
-                        }
-                        is CoverFinder.Outcome.Skipped -> own++
-                        null -> {
-                            notFound.add(CoverFinderReport.NotFound(id ?: 0L, manga.title))
-                            id?.let { runCatching { finder.scheduleRetry(it) } }
+        val byId = library.mapNotNull { item -> item.manga.id?.let { it to item.manga } }.toMap()
+        val previous = CoverFinderProgressStore.load(applicationContext)
+        val start = if (resume && previous.checkedIds.isNotEmpty()) previous else CoverRunProgress()
+        val pending = CoverRunRules.pendingIds(byId.keys.toList(), start.checkedIds, resume)
+        // The count covers exactly the titles this run checks: the ones an earlier run
+        // already did plus the ones that wait now. So "done" can reach "total".
+        val alreadyChecked = start.checkedIds.count { it in byId }
+        val total = alreadyChecked + pending.size
+        var progress = start.copy(state = CoverRunState.RUNNING, total = total, updatedAt = System.currentTimeMillis())
+        if (progress.startedAt == 0L) progress = progress.copy(startedAt = progress.updatedAt)
+        CoverFinderProgressStore.save(applicationContext, progress)
+        setForegroundIfPossible(progress.checked, total, "Finding missing covers")
+        val titleStateStore = CoverTitleStateStore(applicationContext)
+        // A small pool searches several titles at once. One lock keeps the progress counters right.
+        val progressLock = Mutex()
+        val nextIndex = AtomicInteger(0)
+        try {
+            coroutineScope {
+                val workers = minOf(MAX_PARALLEL_TITLES, pending.size)
+                repeat(workers) {
+                    launch(Dispatchers.IO) {
+                        while (isActive && !isStopped) {
+                            val index = nextIndex.getAndIncrement()
+                            if (index >= pending.size) break
+                            val id = pending[index]
+                            val manga = byId[id]
+                            val counts = if (manga == null) TitleCounts() else handleTitle(finder, manga)
+                            titleStateStore.setRestoreFillDone(id)
+                            progressLock.withLock {
+                                progress = progress.copy(
+                                    checkedIds = progress.checkedIds + id,
+                                    ownSource = progress.ownSource + counts.own,
+                                    otherSources = progress.otherSources + counts.other,
+                                    databases = progress.databases + counts.database,
+                                    updatedAt = System.currentTimeMillis(),
+                                )
+                                val done = progress.checked
+                                if (done % SAVE_EVERY == 0 || done >= total) {
+                                    CoverFinderProgressStore.save(applicationContext, progress)
+                                    setProgress(workDataOf(KEY_DONE to done, KEY_TOTAL to total))
+                                    setForegroundIfPossible(done, total, "Finding missing covers")
+                                }
+                            }
                         }
                     }
                 }
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                notFound.add(CoverFinderReport.NotFound(id ?: 0L, manga.title))
             }
-            done++
-            report = CoverFinderReport.Report(
-                total = total,
-                done = done,
-                ownSource = own,
-                otherSources = other,
-                databases = database,
-                notFound = notFound.toList(),
-                running = true,
-                timestamp = System.currentTimeMillis(),
+        } catch (e: CancellationException) {
+            CoverFinderProgressStore.save(
+                applicationContext,
+                CoverRunRules.stopped(progress, System.currentTimeMillis()),
             )
-            setProgress(workDataOf(KEY_DONE to done, KEY_TOTAL to total))
-            setForegroundIfPossible(done, total)
-            if (done % 5 == 0 || done == total) {
-                CoverFinderReport.save(applicationContext, report)
+            throw e
+        }
+
+        val remaining = pending.count { it !in progress.checkedIds }
+        val stoppedEarly = isStopped || remaining > 0
+        if (stoppedEarly) {
+            CoverFinderProgressStore.save(
+                applicationContext,
+                CoverRunRules.stopped(progress, System.currentTimeMillis()),
+            )
+        } else {
+            CoverFinderProgressStore.save(
+                applicationContext,
+                CoverRunRules.finished(progress, total, System.currentTimeMillis()),
+            )
+            if (progress.checkedIds.isNotEmpty()) {
+                scheduleRetry(applicationContext, TimeUnit.DAYS.toMillis(1))
+            }
+            // Final summary notification.
+            runCatching {
+                val recovered = progress.ownSource + progress.otherSources + progress.databases
+                val stillMissing = (total - recovered).coerceAtLeast(0)
+                val nm = androidx.core.app.NotificationManagerCompat.from(applicationContext)
+                val n = androidx.core.app.NotificationCompat.Builder(applicationContext, eu.kanade.tachiyomi.data.notification.Notifications.CHANNEL_LIBRARY_PROGRESS)
+                    .setContentTitle("Covers")
+                    .setContentText("Covers: $recovered recovered, $stillMissing still missing")
+                    .setSmallIcon(eu.kanade.tachiyomi.R.drawable.ic_mangetsu_notification)
+                    .setAutoCancel(true)
+                    .build()
+                nm.notify(9912, n)
             }
         }
-        val final = report.copy(running = false, done = total, timestamp = System.currentTimeMillis())
-        CoverFinderReport.save(applicationContext, final)
-        if (notFound.isNotEmpty()) scheduleRetry(applicationContext, TimeUnit.DAYS.toMillis(1))
         cancelNotification()
         return Result.success()
     }
 
-    private suspend fun setForegroundIfPossible(done: Int, total: Int) {
+    /** What one title added to the run counters. */
+    private data class TitleCounts(val own: Int = 0, val other: Int = 0, val database: Int = 0)
+
+    /** Checks one title and returns what it added. Safe to run on several titles at once. */
+    private suspend fun handleTitle(
+        finder: CoverFinder,
+        manga: eu.kanade.tachiyomi.domain.manga.models.Manga,
+    ): TitleCounts {
+        val id = manga.id ?: return TitleCounts()
+        return try {
+            when {
+                manga.source == LocalSource.ID -> TitleCounts(own = 1)
+                finder.hasCustomCover(manga) -> TitleCounts(own = 1)
+                finder.hasValidCover(manga) -> {
+                    val origin = manga.cover_origin
+                    when {
+                        origin?.startsWith("other_source:") == true -> TitleCounts(other = 1)
+                        origin in DATABASE_ORIGINS -> TitleCounts(database = 1)
+                        else -> TitleCounts(own = 1)
+                    }
+                }
+                else -> {
+                    val result = runCatching { finder.find(manga) }.getOrNull()
+                    when (result?.outcome) {
+                        is CoverFinder.Outcome.Found -> when (result.step) {
+                            CoverStep.OWN_SOURCE, CoverStep.FRESH_DETAILS -> TitleCounts(own = 1)
+                            CoverStep.OTHER_SOURCE -> TitleCounts(other = 1)
+                            CoverStep.DATABASE -> TitleCounts(database = 1)
+                            null -> TitleCounts()
+                        }
+                        is CoverFinder.Outcome.NotFound -> {
+                            runCatching { finder.scheduleRetry(id) }
+                            TitleCounts()
+                        }
+                        is CoverFinder.Outcome.TimedOut -> {
+                            runCatching { finder.scheduleRetry(id) }
+                            TitleCounts()
+                        }
+                        is CoverFinder.Outcome.Skipped -> TitleCounts(own = 1)
+                        null -> {
+                            runCatching { finder.scheduleRetry(id) }
+                            TitleCounts()
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Logger.w(e) { "Cover search failed for ${manga.title}" }
+            TitleCounts()
+        }
+    }
+
+    /**
+     * Bulk run: relaxed search of all other sources and databases for every title without a
+     * cover. Exact matches are applied; the rest are saved as proposals for the review screen.
+     */
+    private suspend fun searchOtherSources(
+        finder: CoverFinder,
+        getLibraryManga: GetLibraryManga,
+    ): Result {
+        val library = getLibraryManga.await()
+        val previous = CoverProposalStore.load(applicationContext)
+        // An unfinished run is continued, also after a process restart (state RUNNING).
+        val resume = previous.checkedIds.isNotEmpty() &&
+            previous.state != CoverRunState.FINISHED &&
+            previous.state != CoverRunState.IDLE
+        val checked = if (resume) previous.checkedIds else emptySet()
+        val proposals = if (resume) previous.proposals.toMutableList() else mutableListOf()
+        var data = CoverProposalData(
+            state = CoverRunState.RUNNING,
+            total = library.size,
+            checkedIds = checked,
+            proposals = proposals,
+            updatedAt = System.currentTimeMillis(),
+        )
+        CoverProposalStore.save(applicationContext, data)
+        setForegroundIfPossible(checked.size, library.size, "Searching other sources")
+        val missing = library.filter { item ->
+            val manga = item.manga
+            manga.id != null && manga.id !in checked &&
+                manga.source != LocalSource.ID &&
+                !finder.hasCustomCover(manga) &&
+                !finder.hasValidCover(manga)
+        }
+        try {
+            for ((index, item) in missing.withIndex()) {
+                if (isStopped) break
+                val manga = item.manga
+                val id = manga.id ?: continue
+                val candidates = runCatching { finder.relaxedCandidates(manga) }.getOrDefault(emptyList())
+                val auto = candidates.filter { CoverMatchBadge.isExact(it.score) }
+                val review = candidates.filterNot { CoverMatchBadge.isExact(it.score) }.toMutableList()
+                val autoCandidate = auto.firstOrNull()
+                val autoApplied = autoCandidate != null &&
+                    runCatching { finder.applyAuto(manga, autoCandidate) }.getOrDefault(false)
+                if (!autoApplied && autoCandidate != null) {
+                    // The exact match could not be loaded: keep it for the review screen.
+                    review.add(0, autoCandidate)
+                }
+                if (review.isNotEmpty()) {
+                    proposals.removeAll { it.mangaId == id }
+                    proposals += CoverProposal(
+                        mangaId = id,
+                        title = manga.title,
+                        candidates = review.take(3).map { c ->
+                                                         CoverProposalCandidate(c.url, c.sourceName, c.matchedTitle, c.score, c.origin, c.sourceId)
+                        },
+                    )
+                }
+                data = data.copy(
+                    checkedIds = data.checkedIds + id,
+                    proposals = proposals.toList(),
+                    updatedAt = System.currentTimeMillis(),
+                )
+                if (index % 3 == 0 || index == missing.lastIndex) {
+                    CoverProposalStore.save(applicationContext, data)
+                    setProgress(workDataOf(KEY_DONE to data.checkedIds.size, KEY_TOTAL to library.size))
+                    setForegroundIfPossible(data.checkedIds.size, library.size, "Searching other sources")
+                }
+            }
+        } catch (e: CancellationException) {
+            CoverProposalStore.save(applicationContext, data.copy(state = CoverRunState.STOPPED))
+            throw e
+        }
+        CoverProposalStore.save(
+            applicationContext,
+            data.copy(
+                state = if (isStopped) CoverRunState.STOPPED else CoverRunState.FINISHED,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+        cancelNotification()
+        return Result.success()
+    }
+
+    private suspend fun setForegroundIfPossible(done: Int, total: Int, title: String) {
         val text = if (total > 0) "$done / $total" else "Checking covers"
         val intent = PendingIntent.getActivity(
             applicationContext,
@@ -169,7 +347,7 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(applicationContext, CHANNEL_LIBRARY_PROGRESS)
-            .setContentTitle("Finding missing covers")
+            .setContentTitle(title)
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_mangetsu_notification)
             .setOngoing(true)
@@ -202,6 +380,7 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         const val TAG_ALL = "CoverFinderAll"
         const val TAG_SINGLE = "CoverFinderSingle"
         const val TAG_RETRY = "CoverFinderRetry"
+        const val TAG_BULK = "CoverFinderBulk"
         const val ID_NOTIFICATION = -110
 
         const val KEY_MODE = "mode"
@@ -209,41 +388,95 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
         const val KEY_DONE = "done"
         const val KEY_TOTAL = "total"
 
+        /** Titles searched at the same time. One AniList batch serves all of them. */
+        private const val MAX_PARALLEL_TITLES = 4
+
+        /** Saves the run progress after this many titles. */
+        private const val SAVE_EVERY = 5
+
         const val MODE_ALL = "all"
+        const val MODE_RESUME = "resume"
         const val MODE_SINGLE = "single"
         const val MODE_RETRY = "retry"
+        const val MODE_BULK = "bulk"
 
         private val DATABASE_ORIGINS = setOf("anilist", "mangadex", "kitsu", "jikan")
 
-        private const val MIN_AUTO_INTERVAL_MS = 30 * 60 * 1000L
         private const val PREFS = "cover_finder_throttle"
         private const val KEY_LAST_START = "last_start"
 
-        private fun constraints(context: Context): Constraints {
-            val onMobile = runCatching {
-                Injekt.get<BasePreferences>().downloadCoversOnMobileData().get()
-            }.getOrDefault(false)
-            return Constraints.Builder()
-                .setRequiredNetworkType(if (onMobile) NetworkType.CONNECTED else NetworkType.UNMETERED)
-                .setRequiresBatteryNotLow(true)
-                .build()
+        private fun constraints(context: Context, manual: Boolean): Constraints {
+            val builder = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+            // A run the user started by hand must not wait for the battery.
+            if (!manual) builder.setRequiresBatteryNotLow(true)
+            return builder.build()
         }
 
-        /** Auto starts are skipped if the last full run was less than 30 minutes ago. */
-        fun startAll(context: Context, force: Boolean = false) {
-            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val now = System.currentTimeMillis()
-            if (!force && now - prefs.getLong(KEY_LAST_START, 0L) < MIN_AUTO_INTERVAL_MS) {
-                Logger.i { "Cover finder skipped: recent run" }
-                return
+        private fun shouldSkipOnMetered(context: Context): Boolean {
+            val prefs = runCatching { Injekt.get<BasePreferences>() }.getOrNull() ?: return false
+            val onMobilePref = runCatching { prefs.downloadCoversOnMobileData().get() }.getOrDefault(false)
+            if (!onMobilePref) {
+                // master off switch: never on mobile data
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                if (cm?.isActiveNetworkMetered == true) return true
             }
-            prefs.edit().putLong(KEY_LAST_START, now).apply()
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val network = cm?.activeNetwork
+            val caps = if (network != null) cm.getNetworkCapabilities(network) else null
+            val roaming = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == false
+            val dataSaver = cm?.restrictBackgroundStatus == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+            if (roaming || dataSaver) return true
+            return false
+        }
+
+        /**
+         * Starts a new run from the beginning. [force] is a tap from the user: it replaces a
+         * queued or waiting job, so the tap always has an effect.
+         */
+        fun startAll(context: Context, force: Boolean = false, resume: Boolean = false) {
+            // Automatic (non-forced) cover runs are disabled: covers are recovered during
+            // backup restore and re-checked during a library refresh. Manual taps use force.
+            if (!force) return
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            prefs.edit().putLong(KEY_LAST_START, System.currentTimeMillis()).apply()
+            val mode = if (resume) MODE_RESUME else MODE_ALL
+            val progress = CoverFinderProgressStore.load(context)
+            if (resume && progress.checkedIds.isEmpty()) {
+                // Nothing to continue: behave like a normal start.
+                return startAll(context, force = force, resume = false)
+            }
             val request = OneTimeWorkRequestBuilder<CoverFinderJob>()
                 .addTag(TAG_ALL)
-                .setInputData(workDataOf(KEY_MODE to MODE_ALL))
-                .setConstraints(constraints(context))
+                .setInputData(workDataOf(KEY_MODE to mode))
+                .setConstraints(constraints(context, manual = force))
                 .build()
-            context.workManager.enqueueUniqueWork(TAG_ALL, ExistingWorkPolicy.KEEP, request)
+            val policy = if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.APPEND_OR_REPLACE
+            val existing = workInfo(context, TAG_ALL)
+            val now = System.currentTimeMillis()
+            val willReplace = force || existing == null || existing.state.isFinished
+            if (willReplace) {
+                // Show the new state at once, even before WorkManager starts the worker.
+                CoverFinderProgressStore.save(
+                    context,
+                    if (resume) {
+                        progress.copy(state = CoverRunState.WAITING, updatedAt = now)
+                    } else {
+                        CoverRunProgress(state = CoverRunState.WAITING, updatedAt = now)
+                    },
+                )
+            }
+            context.workManager.enqueueUniqueWork(TAG_ALL, policy, request)
+        }
+
+        /** Starts the relaxed bulk search for every title still without a cover. */
+        fun startBulk(context: Context) {
+            val request = OneTimeWorkRequestBuilder<CoverFinderJob>()
+                .addTag(TAG_BULK)
+                .setInputData(workDataOf(KEY_MODE to MODE_BULK))
+                .setConstraints(constraints(context, manual = true))
+                .build()
+            context.workManager.enqueueUniqueWork(TAG_BULK, ExistingWorkPolicy.REPLACE, request)
         }
 
         /** Runs for one title at once, when the user opens a title without a cover. */
@@ -251,7 +484,7 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
             val request = OneTimeWorkRequestBuilder<CoverFinderJob>()
                 .addTag(TAG_SINGLE)
                 .setInputData(workDataOf(KEY_MODE to MODE_SINGLE, KEY_MANGA_ID to mangaId))
-                .setConstraints(constraints(context))
+                .setConstraints(constraints(context, manual = true))
                 .build()
             context.workManager.enqueueUniqueWork(TAG_SINGLE, ExistingWorkPolicy.REPLACE, request)
         }
@@ -261,18 +494,26 @@ class CoverFinderJob(context: Context, params: WorkerParameters) : CoroutineWork
                 .addTag(TAG_RETRY)
                 .setInputData(workDataOf(KEY_MODE to MODE_RETRY))
                 .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-                .setConstraints(constraints(context))
+                .setConstraints(constraints(context, manual = false))
                 .build()
             context.workManager.enqueueUniqueWork(TAG_RETRY, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
 
-        fun isRunning(context: Context): Boolean =
+        fun isRunning(context: Context): Boolean = workInfo(context, TAG_ALL)?.state == WorkInfo.State.RUNNING
+
+        fun uniqueWorkInfo(context: Context, tag: String): WorkInfo? = workInfo(context, tag)
+
+        private fun workInfo(context: Context, tag: String): WorkInfo? =
             runCatching {
-                context.workManager.getWorkInfosForUniqueWork(TAG_ALL).get().any { !it.state.isFinished }
-            }.getOrDefault(false)
+                context.workManager.getWorkInfosForUniqueWork(tag).get().lastOrNull()
+            }.getOrNull()
 
         fun stop(context: Context) {
             context.workManager.cancelUniqueWork(TAG_ALL)
+        }
+
+        fun stopBulk(context: Context) {
+            context.workManager.cancelUniqueWork(TAG_BULK)
         }
     }
 }

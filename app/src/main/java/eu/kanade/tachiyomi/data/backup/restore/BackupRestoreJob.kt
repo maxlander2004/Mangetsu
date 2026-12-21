@@ -5,22 +5,28 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import co.touchlab.kermit.Logger
 import eu.kanade.tachiyomi.data.backup.BackupConst
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.util.RestoreTrace
 import eu.kanade.tachiyomi.util.system.jobIsRunning
 import eu.kanade.tachiyomi.util.system.localeContext
 import eu.kanade.tachiyomi.util.system.tryToSetForeground
 import eu.kanade.tachiyomi.util.system.withIOContext
 import eu.kanade.tachiyomi.util.system.workManager
+import java.io.File
+import java.io.FileNotFoundException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import yokai.i18n.MR
 import yokai.util.lang.getString
 
@@ -42,21 +48,41 @@ class BackupRestoreJob(val context: Context, workerParams: WorkerParameters) : C
     }
 
     override suspend fun doWork(): Result {
-        val uriPath = inputData.getString(BackupConst.EXTRA_URI) ?: return Result.failure()
-        val uri = Uri.parse(uriPath) ?: return Result.failure()
+        val localFile = inputData.getString(EXTRA_LOCAL_PATH)
+            ?.let { File(it) }
+            ?.takeIf { it.isFile && it.length() > 0 }
+        val uriPath = inputData.getString(BackupConst.EXTRA_URI)
+        val uri = uriPath?.let { runCatching { Uri.parse(it) }.getOrNull() }
 
+        RestoreTrace.log(context, "restore job start local=${localFile?.name} uri=$uriPath")
         tryToSetForeground()
 
         return withIOContext {
             try {
-                restorer.restore(uri)
+                if (localFile == null && uri == null) {
+                    RestoreTrace.log(context, "restore job has no readable input")
+                    notifier.showRestoreError(context.getString(MR.strings.restore_backup_file_missing))
+                    return@withIOContext Result.failure()
+                }
+                restorer.restore(uri = uri ?: Uri.EMPTY, localFile = localFile)
+                RestoreTrace.log(context, "restore job success")
+                RestoreCheckpoint.clear(context)
+                RestoreInFlight.clear(context)
+                RestoreCrashCounts.clear(context)
+                localFile?.delete()
                 Result.success()
             } catch (e: Exception) {
                 if (e is CancellationException) {
+                    RestoreTrace.log(context, "restore job canceled")
                     notifier.showRestoreError(context.getString(MR.strings.restoring_backup_canceled))
                     Result.success()
+                } else if (e is SecurityException || e is FileNotFoundException) {
+                    RestoreTrace.log(context, "restore input unreadable: ${e.message}")
+                    notifier.showRestoreError(context.getString(MR.strings.restore_backup_file_missing))
+                    Result.failure()
                 } else {
                     Logger.e(e) { "Failed to restore backup" }
+                    RestoreTrace.log(context, "restore job failed: ${e.stackTraceToString()}")
                     restorer.writeErrorLog()
                     notifier.showRestoreError(e.message)
                     Result.failure()
@@ -67,14 +93,26 @@ class BackupRestoreJob(val context: Context, workerParams: WorkerParameters) : C
 
     companion object {
         private const val TAG = "BackupRestorer"
+        private const val EXTRA_LOCAL_PATH = "local_path"
 
+        /**
+         * Copies the picked file into app storage first, while the picker grant is valid,
+         * then starts the worker. The worker reads the local copy.
+         */
         fun start(context: Context, uri: Uri) {
-            val request = OneTimeWorkRequestBuilder<BackupRestoreJob>()
-                .addTag(TAG)
-                .setInputData(workDataOf(BackupConst.EXTRA_URI to uri.toString()))
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .build()
-            context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)
+            val appContext = context.applicationContext
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                val local = BackupRestoreInput.copyToLocal(appContext, uri)
+                val data = Data.Builder()
+                    .putString(BackupConst.EXTRA_URI, uri.toString())
+                    .apply { if (local != null) putString(EXTRA_LOCAL_PATH, local.absolutePath) }
+                    .build()
+                val request = OneTimeWorkRequestBuilder<BackupRestoreJob>()
+                    .addTag(TAG)
+                    .setInputData(data)
+                    .build()
+                appContext.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)
+            }
         }
 
         fun stop(context: Context) {

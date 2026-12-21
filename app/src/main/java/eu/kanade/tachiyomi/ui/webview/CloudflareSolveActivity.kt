@@ -10,26 +10,33 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
+import eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs
 import eu.kanade.tachiyomi.databinding.ActivityCloudflareSolveBinding
 import eu.kanade.tachiyomi.network.AppVisibility
+import eu.kanade.tachiyomi.network.CLOUDFLARE_DESKTOP_USER_AGENT
 import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
 import eu.kanade.tachiyomi.network.CloudflareSolveResult
 import eu.kanade.tachiyomi.network.CloudflareUiSolver
 import eu.kanade.tachiyomi.network.CloudflareVerification
+import eu.kanade.tachiyomi.network.UserAgentPool
+import eu.kanade.tachiyomi.network.browserLikeUserAgent
 import eu.kanade.tachiyomi.util.system.WebViewClientCompat
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import yokai.i18n.MR
 import yokai.util.lang.getString
 
 /**
- * Shows a real WebView for Cloudflare/CAPTCHA challenges.
+ * Manual step of the Cloudflare solver.
  *
- * It first tries to solve automatically with a progress overlay. If that does not finish in time,
- * the overlay hides and the page stays open so the user can tap the CAPTCHA. Once clearance is
- * found, the result is saved and the network request continues.
+ * The automatic attempt now runs hidden in the network layer and the user never sees it.
+ * This dialog opens only when that attempt failed, so the page is shown straight away and
+ * the user completes the check by hand.
  */
 class CloudflareSolveActivity : AppCompatActivity() {
 
@@ -37,22 +44,24 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private var completed = false
-    private var autoMode = true
     private var checking = false
     private var blockedDetected = false
 
     private var targetUrl: String = ""
     private var host: String = ""
-    private var oldClearance: String? = null
     private var webViewUserAgent: String = ""
-    private var manualOnly: Boolean = false
-
-    private val autoTimeoutRunnable = Runnable {
-        if (!completed && autoMode) enterManualMode(blocked = blockedDetected)
-    }
+    private var okProbeCount: Int = 0
+    private var actionsShown: Boolean = false
+    private var challengeCycles: Int = 0
 
     private val manualTimeoutRunnable = Runnable {
         if (!completed) timeoutVerification()
+    }
+
+    private val showActionsRunnable = Runnable {
+        if (completed) return@Runnable
+        actionsShown = true
+        binding.manualActions.visibility = View.VISIBLE
     }
 
     private val pollRunnable = object : Runnable {
@@ -70,12 +79,18 @@ class CloudflareSolveActivity : AppCompatActivity() {
 
         targetUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         host = intent.getStringExtra(EXTRA_HOST).orEmpty()
-        manualOnly = intent.getBooleanExtra(EXTRA_MANUAL_ONLY, false)
         if (targetUrl.isBlank() || host.isBlank()) {
             finish()
             return
         }
-        co.touchlab.kermit.Logger.i { "Cloudflare solve start host=$host manualOnly=$manualOnly" }
+        // The result was already saved before the dialog was recreated, so there is nothing
+        // left to resume. This also covers a process restart after a solved challenge.
+        if (savedInstanceState?.getBoolean(STATE_COMPLETED, false) == true) {
+            completed = true
+            finish()
+            return
+        }
+        co.touchlab.kermit.Logger.i { "Cloudflare manual solve start host=$host" }
 
         binding = ActivityCloudflareSolveBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -86,20 +101,14 @@ class CloudflareSolveActivity : AppCompatActivity() {
             (resources.displayMetrics.heightPixels * 0.78).toInt(),
         )
 
-        webViewUserAgent = runCatching { WebSettings.getDefaultUserAgent(this) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36"
-
-        oldClearance = getClearance(targetUrl)
-
-        binding.autoText.text = getString(MR.strings.solving_captcha_automatically)
-        binding.autoCancelButton.text = getString(MR.strings.cancel)
         binding.manualText.text = getString(MR.strings.captcha_automatic_check_failed)
         binding.manualCloseButton.text = getString(MR.strings.close)
+        binding.reloadButton.text = getString(MR.strings.reload)
+        binding.desktopButton.text = getString(MR.strings.try_desktop_mode)
 
-        binding.autoCancelButton.setOnClickListener { cancelVerification() }
         binding.manualCloseButton.setOnClickListener { cancelVerification() }
+        binding.reloadButton.setOnClickListener { restartPage(desktop = false) }
+        binding.desktopButton.setOnClickListener { restartPage(desktop = true) }
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -110,16 +119,17 @@ class CloudflareSolveActivity : AppCompatActivity() {
             },
         )
 
+        webViewUserAgent = resolveUserAgent(desktop = false)
+        binding.webView.settings.userAgentString = webViewUserAgent
+        applyWebViewMetadata(desktop = false)
+        co.touchlab.kermit.Logger.i {
+            "Cloudflare manual solve ua=${webViewUserAgent.take(80)}"
+        }
+
         setupWebView()
 
-        if (manualOnly) {
-            autoMode = false
-            binding.autoOverlay.visibility = View.GONE
-            binding.manualBar.visibility = View.VISIBLE
-            handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
-        } else {
-            handler.postDelayed(autoTimeoutRunnable, AUTO_TIMEOUT_MS)
-        }
+        handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
+        handler.postDelayed(showActionsRunnable, ACTIONS_DELAY_MS)
         handler.postDelayed(pollRunnable, POLL_INTERVAL_MS)
         binding.webView.loadUrl(targetUrl)
     }
@@ -128,65 +138,137 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private fun setupWebView() {
         binding.webView.apply {
             setDefaultSettings()
-            // Use the browser's own User-Agent. Cloudflare ties cf_clearance to it, and a
-            // mismatched spoofed User-Agent is a common cause of verification loops.
-            settings.userAgentString = webViewUserAgent
             settings.javaScriptCanOpenWindowsAutomatically = true
             webViewClient = object : WebViewClientCompat() {
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    co.touchlab.kermit.Logger.i { "Cloudflare manual page started host=$host url=$url" }
+                }
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
+                    co.touchlab.kermit.Logger.i { "Cloudflare manual page finished host=$host url=$url title=${view.title}" }
+                    view.evaluateJavascript(
+                        "(function(){try{return JSON.stringify({ua:navigator.userAgent,brands:(navigator.userAgentData&&navigator.userAgentData.brands)||null,webdriver:navigator.webdriver});}catch(e){return '{}';}})();",
+                    ) { raw -> co.touchlab.kermit.Logger.i { "Cloudflare manual navigator host=$host raw=$raw" } }
+                    val cookies = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
+                    val clearance = cookies?.split(";")?.map { it.trim() }?.firstOrNull { it.startsWith("cf_clearance=") }
+                    co.touchlab.kermit.Logger.i { "Cloudflare manual cf_clearance host=$host value=${clearance?.take(24) ?: "none"}" }
                     checkState()
                 }
             }
         }
     }
 
+    /** Same User-Agent as the hidden solver: browser-like when the per-source switch is ON. */
+    private fun resolveUserAgent(desktop: Boolean): String {
+        if (desktop) return CLOUDFLARE_DESKTOP_USER_AGENT
+        val engineUa = runCatching { WebSettings.getDefaultUserAgent(this) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: ""
+        val browserLike = CloudflareSolvePrefs.browserLikeUserAgent(this, host)
+        val ua = if (browserLike) browserLikeUserAgent(engineUa) else engineUa
+        return ua?.takeIf { it.isNotBlank() } ?: engineUa
+    }
+
+    private fun restartPage(desktop: Boolean) {
+        if (completed) return
+        okProbeCount = 0
+        actionsShown = false
+        binding.manualActions.visibility = View.GONE
+        webViewUserAgent = resolveUserAgent(desktop)
+        binding.webView.settings.userAgentString = webViewUserAgent
+        applyWebViewMetadata(desktop)
+        handler.removeCallbacks(manualTimeoutRunnable)
+        handler.removeCallbacks(showActionsRunnable)
+        handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
+        handler.postDelayed(showActionsRunnable, ACTIONS_DELAY_MS)
+        clearClearance()
+        binding.webView.loadUrl(targetUrl)
+    }
+
     private fun checkState() {
         if (completed || checking) return
         checking = true
-        val clearanceNow = getClearance(targetUrl)
-        val cookieChanged = !clearanceNow.isNullOrBlank() && clearanceNow != oldClearance
         binding.webView.evaluateJavascript(CLOUDFLARE_PAGE_STATE_JS) { raw ->
             checking = false
             if (completed) return@evaluateJavascript
             val state = raw?.trim()?.trim('"') ?: ""
             when {
                 state == "blocked" -> {
+                    okProbeCount = 0
                     blockedDetected = true
-                    if (autoMode) enterManualMode(blocked = true)
+                    binding.manualActions.visibility = View.VISIBLE
                 }
-                state == "ok" -> succeed()
-                cookieChanged && state != "challenge" && state != "loading" && state != "empty" -> succeed()
+                state == "ok" -> {
+                    okProbeCount++
+                    if (okProbeCount >= 3) succeed()
+                }
+                state == "challenge" || state == "loading" || state == "interactive" -> {
+                    okProbeCount = 0
+                    val clearance = runCatching { android.webkit.CookieManager.getInstance().getCookie(binding.webView.url) }
+                        .getOrNull()?.contains("cf_clearance=") == true
+                    if (!clearance && state == "challenge") {
+                        challengeCycles++
+                        co.touchlab.kermit.Logger.i { "Cloudflare manual challenge cycle=$challengeCycles host=$host" }
+                        binding.manualText.text = if (challengeCycles <= 1) {
+                            getString(MR.strings.captcha_automatic_check_failed)
+                        } else {
+                            getString(MR.strings.cloudflare_asking_again, challengeCycles, 3)
+                        }
+                        if (challengeCycles >= 3) {
+                            stopRepeatedChallenge()
+                        }
+                    }
+                }
+                else -> {
+                    okProbeCount = 0
+                }
             }
         }
     }
 
-    private fun enterManualMode(blocked: Boolean) {
-        co.touchlab.kermit.Logger.w { "Cloudflare solve manual fallback host=$host blocked=$blocked" }
-        autoMode = false
-        blockedDetected = blocked || blockedDetected
-        handler.removeCallbacks(autoTimeoutRunnable)
-        handler.removeCallbacks(manualTimeoutRunnable)
-        binding.autoOverlay.visibility = View.GONE
-        binding.manualBar.visibility = View.VISIBLE
-        binding.manualText.text = getString(
-            if (blockedDetected) MR.strings.cloudflare_blocked_message else MR.strings.captcha_automatic_check_failed,
+    private fun stopRepeatedChallenge() {
+        if (completed) return
+        completed = true
+        handler.removeCallbacksAndMessages(null)
+        co.touchlab.kermit.Logger.w { "Cloudflare manual repeated challenge host=$host" }
+        CloudflareSolvePrefs.flipBrowserLikeUserAgent(this, host)
+        runCatching { eu.kanade.tachiyomi.network.CloudflareHostBreaker.pause(host) }
+        AlertDialog.Builder(this)
+            .setTitle("Cloudflare keeps rejecting this device or network")
+            .setMessage("Try another network, open in browser, or cancel.")
+            .setPositiveButton("Try other network") { _, _ -> finishCanceled() }
+            .setNeutralButton("Open in browser") { _, _ ->
+                runCatching {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl)))
+                }
+                finishCanceled()
+            }
+            .setNegativeButton("Cancel") { _, _ -> finishCanceled() }
+            .setOnDismissListener { if (!isFinishing) finishCanceled() }
+            .show()
+    }
+
+    private fun finishCanceled() {
+        if (isFinishing) return
+        CloudflareVerification.complete(
+            host,
+            if (blockedDetected) CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE else CloudflareSolveResult.USER_CANCELLED,
         )
-        handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
+        setResult(RESULT_CANCELED)
+        finish()
     }
 
     private fun succeed() {
         if (completed) return
         completed = true
-        co.touchlab.kermit.Logger.i { "Cloudflare solve success host=$host" }
+        co.touchlab.kermit.Logger.i { "Cloudflare manual solve success host=$host" }
         handler.removeCallbacksAndMessages(null)
-        CloudflareVerification.recordSolved(host, webViewUserAgent)
-        eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordSuccess(host)
         runCatching { CookieManager.getInstance().flush() }
-        CloudflareVerification.complete(
-            host,
-            if (autoMode) CloudflareSolveResult.SOLVED_AUTO else CloudflareSolveResult.SOLVED_MANUAL,
-        )
+        CloudflareVerification.recordSolved(host, binding.webView.settings.userAgentString ?: webViewUserAgent)
+        eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordSuccess(host)
+        CloudflareVerification.complete(host, CloudflareSolveResult.SOLVED_MANUAL)
         setResult(RESULT_OK)
         finish()
     }
@@ -215,17 +297,35 @@ class CloudflareSolveActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun getClearance(url: String): String? {
-        val cookies = CookieManager.getInstance().getCookie(url).orEmpty()
-        return cookies.split(";")
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("cf_clearance=") }
-            ?.substringAfter("=")
+    private fun clearClearance() {
+        runCatching {
+            CookieManager.getInstance().setCookie(targetUrl, "cf_clearance=; Max-Age=0; Path=/")
+            CookieManager.getInstance().setCookie(targetUrl, "cf_clearance=; Max-Age=0; Path=/; Domain=.$host")
+            CookieManager.getInstance().flush()
+        }
+    }
+
+    private fun applyWebViewMetadata(desktop: Boolean) {
+        if (desktop) return
+        val browserLike = CloudflareSolvePrefs.browserLikeUserAgent(this, host)
+        if (!browserLike) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
+        val metadata = eu.kanade.tachiyomi.network.BrowserFingerprint.buildMetadataOrNull(webViewUserAgent)
+        if (metadata != null) {
+            runCatching { WebSettingsCompat.setUserAgentMetadata(binding.webView.settings, metadata) }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_COMPLETED, completed)
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        if (!completed) {
+        // A configuration change-only destroy must not cancel the pending network request;
+        // the recreated activity keeps solving for the same waiter.
+        if (!completed && !isChangingConfigurations) {
             CloudflareVerification.complete(
                 host,
                 if (blockedDetected) CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE else CloudflareSolveResult.REQUEST_CANCELLED,
@@ -242,11 +342,12 @@ class CloudflareSolveActivity : AppCompatActivity() {
         private const val EXTRA_URL = "cloudflare_url"
         private const val EXTRA_HOST = "cloudflare_host"
         private const val EXTRA_MANUAL_ONLY = "manual_only"
-        private const val AUTO_TIMEOUT_MS = 15_000L
         private const val MANUAL_TIMEOUT_MS = 90_000L
+        private const val ACTIONS_DELAY_MS = 20_000L
         private const val POLL_INTERVAL_MS = 900L
+        private const val STATE_COMPLETED = "state_completed"
 
-        fun newIntent(context: Context, url: String, host: String, manualOnly: Boolean = false): Intent =
+        fun newIntent(context: Context, url: String, host: String, manualOnly: Boolean = true): Intent =
             Intent(context, CloudflareSolveActivity::class.java).apply {
                 putExtra(EXTRA_URL, url)
                 putExtra(EXTRA_HOST, host)
@@ -274,7 +375,8 @@ class AndroidCloudflareUiSolver(private val app: Context) : CloudflareUiSolver {
         }
         val waiter = CloudflareVerification.begin(host)
         return try {
-            val intent = CloudflareSolveActivity.newIntent(app, url, host, manualOnly = manualOnly)
+            // The dialog is always the manual step now.
+            val intent = CloudflareSolveActivity.newIntent(app, url, host, manualOnly = true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             app.startActivity(intent)
             val result = CloudflareVerification.await(host, waiter, timeoutMs, isCanceled)
@@ -314,7 +416,15 @@ class AndroidCloudflareUiSolver(private val app: Context) : CloudflareUiSolver {
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .build()
-            androidx.core.app.NotificationManagerCompat.from(app).notify(host.hashCode(), notification)
+            val manager = androidx.core.app.NotificationManagerCompat.from(app)
+            val canNotify = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    app,
+                    android.Manifest.permission.POST_NOTIFICATIONS,
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (canNotify && manager.areNotificationsEnabled()) {
+                manager.notify(host.hashCode(), notification)
+            }
         }
     }
 

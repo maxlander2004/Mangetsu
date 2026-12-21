@@ -138,6 +138,7 @@
     <string name="library">Library</string>
     <string name="find_missing_covers">Find missing covers</string>
     <string name="find_another_cover">Find another cover</string>
+    <string name="find_cover_from_other_sources">Find cover from other sources</string>
     <string name="choose_from_gallery">Choose from gallery</string>
     <string name="cover_from_">Cover from %1$s</string>
     <string name="also_on_mobile_data">Also on mobile data</string>
@@ -808,6 +809,8 @@
     <string name="backup_created">Backup created</string>
     <string name="restore_completed">Restore completed</string>
     <string name="restore_error">Failed to restore backup</string>
+    <string name="restore_backup_file_missing">The backup file is no longer available. Select it again.</string>
+    <string name="restore_resuming">Resuming restore (%1$d of %2$d)</string>
     <string name="restore_missing_sources">Missing sources:</string>
     <string name="restore_missing_trackers">Trackers not logged into:</string>
     <string name="restore_content_full">Data from the backup file will be restored.\n\nYou will need to install any missing extensions and log in to tracking services afterwards to use them.</string>
@@ -1084,6 +1087,13 @@
     <string name="failed_to_bypass_cloudflare">Failed to bypass Cloudflare</string>
     <string name="solving_captcha_automatically">Solving captcha automatically…</string>
     <string name="captcha_automatic_check_failed">Automatic check did not finish. Complete the verification below.</string>
+    <string name="cloudflare_asking_again">Cloudflare is asking again (attempt %1$d of %2$d)</string>
+    <string name="reload">Reload</string>
+    <string name="try_desktop_mode">Try desktop mode</string>
+    <string name="disable_auto_captcha_solving">Disable automatic CAPTCHA solving</string>
+    <string name="disable_auto_captcha_solving_summary">Skip the hidden attempt for this source. The verification window opens at once.</string>
+    <string name="captcha_browser_like_user_agent">Browser-like user agent for captcha checks</string>
+    <string name="captcha_browser_like_user_agent_summary">Remove the WebView markers from the user agent. Turn off if a check stops working.</string>
     <string name="cloudflare_blocked_message">This site is blocking this device or network. Try another network, or another source.</string>
     <string name="information_cloudflare_help">Tap here for help with Cloudflare</string>
     <string name="please_update_webview">Please update the WebView app for better compatibility</string>

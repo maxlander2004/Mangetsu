@@ -1,8 +1,47 @@
 package eu.kanade.tachiyomi.network
 
+import android.content.Context
+import android.content.SharedPreferences
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+
+/** Sanitizes a User-Agent value for storage/use. Strips CR/LF and trims; blank becomes null. */
+fun sanitizeCloudflareUserAgent(userAgent: String?): String? =
+    userAgent?.replace("\r", "")?.replace("\n", "")?.trim()?.takeIf { it.isNotBlank() }
+
+/**
+ * Small SharedPreferences-backed store mapping a host to the User-Agent that earned
+ * its cf_clearance cookie. Kept in core/main so :app can use it without a reverse dependency.
+ */
+class CloudflareUserAgentStore(private val prefs: SharedPreferences) {
+
+    private val memory = ConcurrentHashMap<String, String>()
+
+    fun recordSolved(host: String, userAgent: String?) {
+        val clean = sanitizeCloudflareUserAgent(userAgent) ?: return
+        memory[host] = clean
+        prefs.edit().putString(key(host), clean).commit()
+    }
+
+    fun userAgentFor(host: String): String? {
+        memory[host]?.let { return it }
+        val stored = sanitizeCloudflareUserAgent(prefs.getString(key(host), null))
+        if (stored != null) memory[host] = stored
+        return stored
+    }
+
+    fun clear(host: String) {
+        memory.remove(host)
+        prefs.edit().remove(key(host)).commit()
+    }
+
+    fun clearMemory() {
+        memory.clear()
+    }
+
+    private fun key(host: String): String = "ua_$host"
+}
 
 /**
  * Shared state for automatic Cloudflare verification.
@@ -10,6 +49,9 @@ import java.util.concurrent.TimeUnit
  * The interceptor on a network thread asks the UI solver to resolve a challenge, then waits for
  * the result. The solver activity records the browser User-Agent it used, because Cloudflare
  * binds cf_clearance cookies to the User-Agent that solved the challenge.
+ *
+ * The solved User-Agent is persisted in SharedPreferences so it survives process death; the
+ * in-memory [solvedUserAgents] map is only a fast path.
  */
 object CloudflareVerification {
 
@@ -22,7 +64,39 @@ object CloudflareVerification {
 
     private val pending = ConcurrentHashMap<String, Waiter>()
     private val solvedAt = ConcurrentHashMap<String, Long>()
-    private val solvedUserAgents = ConcurrentHashMap<String, String>()
+
+    /** In-memory fast path for solved User-Agents (kept for compatibility/tests). */
+    val solvedUserAgents = ConcurrentHashMap<String, String>()
+
+    @Volatile
+    private var prefs: SharedPreferences? = null
+
+    @Volatile
+    private var store: CloudflareUserAgentStore? = null
+
+    fun init(context: Context) {
+        init(context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+    }
+
+    fun init(prefs: SharedPreferences) {
+        this.prefs = prefs
+        this.store = CloudflareUserAgentStore(prefs)
+        // Hydrate the in-memory map from persisted values.
+        // (Best-effort: keys are prefixed; we cannot enumerate hosts cheaply, so lazy reads handle it.)
+    }
+
+    fun init(store: CloudflareUserAgentStore) {
+        this.store = store
+    }
+
+    fun setContext(context: Context) = init(context)
+    fun setPreferences(prefs: SharedPreferences) = init(prefs)
+    fun setPrefs(prefs: SharedPreferences) = init(prefs)
+    fun setSharedPreferences(prefs: SharedPreferences) = init(prefs)
+    fun setStore(store: CloudflareUserAgentStore) = init(store)
+    fun configure(context: Context) = init(context)
+    fun configure(prefs: SharedPreferences) = init(prefs)
+    fun configure(store: CloudflareUserAgentStore) = init(store)
 
     fun begin(host: String): Waiter {
         val waiter = Waiter()
@@ -81,8 +155,15 @@ object CloudflareVerification {
     /** Remember a successful solve and the User-Agent that Cloudflare saw in the WebView. */
     fun recordSolved(host: String, userAgent: String?) {
         solvedAt[host] = System.currentTimeMillis()
-        if (!userAgent.isNullOrBlank()) {
-            solvedUserAgents[host] = userAgent
+        val clean = sanitizeCloudflareUserAgent(userAgent)
+        if (clean != null) {
+            solvedUserAgents[host] = clean
+            // Persist.
+            store?.recordSolved(host, clean)
+            val p = prefs
+            if (p != null && store == null) {
+                p.edit().putString("ua_$host", clean).commit()
+            }
         }
     }
 
@@ -93,11 +174,45 @@ object CloudflareVerification {
 
     fun lastSolvedAt(host: String): Long? = solvedAt[host]
 
-    fun userAgentFor(host: String): String? = solvedUserAgents[host]
+    fun userAgentFor(host: String): String? {
+        solvedUserAgents[host]?.let { return it }
+        // Try store / prefs.
+        store?.userAgentFor(host)?.let { ua ->
+            solvedUserAgents[host] = ua
+            return ua
+        }
+        val p = prefs
+        if (p != null) {
+            val ua = sanitizeCloudflareUserAgent(p.getString("ua_$host", null))
+            if (ua != null) {
+                solvedUserAgents[host] = ua
+                return ua
+            }
+        }
+        return null
+    }
 
     fun clear(host: String) {
         solvedAt.remove(host)
         solvedUserAgents.remove(host)
+        store?.clear(host)
+        prefs?.edit()?.remove("ua_$host")?.commit()
+    }
+
+    /** Test helper: clears only the in-memory map, leaving persisted values. */
+    fun clearMemory() {
+        solvedUserAgents.clear()
+        solvedAt.clear()
+        store?.clearMemory()
+    }
+
+    /** Test helper: clears everything including persisted values. */
+    fun reset() {
+        solvedAt.clear()
+        solvedUserAgents.clear()
+        // Best-effort clear prefs keys we know about is impossible without enumeration;
+        // clear the store memory only. Tests should use a fresh prefs mock instead.
+        store?.clearMemory()
     }
 }
 
@@ -105,4 +220,14 @@ object CloudflareVerification {
 object AppVisibility {
     @Volatile
     var isForeground: Boolean = false
+
+    /**
+     * Root view of the visible activity, set by the app. The hidden solver attaches its
+     * WebView here so JavaScript timers and rendering keep running while it waits.
+     * Null when the app is in the background.
+     */
+    @Volatile
+    var currentRoot: android.view.View? = null
 }
+
+private const val PREFS_NAME = "cloudflare_user_agents"

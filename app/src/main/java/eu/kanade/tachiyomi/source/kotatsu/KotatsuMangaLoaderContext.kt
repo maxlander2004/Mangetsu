@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -60,11 +61,11 @@ class KotatsuMangaLoaderContext(
             try {
                 val wv = WebView(appContext)
                 webView = wv
-                wv.settings.javaScriptEnabled = true
-                wv.settings.domStorageEnabled = true
-                network.defaultUserAgent.takeIf { it.isNotBlank() }?.let {
-                    wv.settings.userAgentString = it
-                }
+                wv.setDefaultSettings()
+                // Use the device WebView UA (not the fake Chrome/135) so it matches cookies/Cloudflare.
+                runCatching { android.webkit.WebSettings.getDefaultUserAgent(appContext) }
+                    .getOrNull()?.takeIf { it.isNotBlank() }?.let { wv.settings.userAgentString = it }
+                runCatching { android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true) }
 
                 var polling = false
                 var done = false
@@ -127,7 +128,9 @@ class KotatsuMangaLoaderContext(
             }
         }
         try {
-            latch.await(timeout, TimeUnit.MILLISECONDS)
+            kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+                latch.await(timeout, TimeUnit.MILLISECONDS)
+            }
         } catch (e: Exception) {
             // ignored
         } finally {
@@ -156,11 +159,7 @@ class KotatsuMangaLoaderContext(
                     is ConfigKey.DisableUpdateChecking -> prefs.getBoolean(source.name + ":" + key.key, key.defaultValue) as T
                     is ConfigKey.InterceptCloudflare -> {
                         val prefKey = source.name + ":" + key.key
-                        if (prefs.contains(prefKey)) {
-                            prefs.getBoolean(prefKey, key.defaultValue) as T
-                        } else {
-                            (source.name.contains("Vortex", ignoreCase = true) || key.defaultValue) as T
-                        }
+                        prefs.getBoolean(prefKey, key.defaultValue) as T
                     }
                     else -> key.defaultValue
                 }
@@ -188,10 +187,79 @@ class KotatsuMangaLoaderContext(
         AndroidBitmap(android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888))
 
     override suspend fun interceptWebViewRequests(url: String, interceptorScript: String, timeout: Long): List<InterceptedRequest> =
-        emptyList()
+        interceptWebViewRequests(url, InterceptionConfig(timeoutMs = timeout, filterScript = interceptorScript))
 
-    override suspend fun interceptWebViewRequests(url: String, config: InterceptionConfig): List<InterceptedRequest> =
-        emptyList()
+    override suspend fun interceptWebViewRequests(url: String, config: InterceptionConfig): List<InterceptedRequest> {
+        val captured = mutableListOf<InterceptedRequest>()
+        val latch = CountDownLatch(1)
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var webView: WebView? = null
+        val maxRequests = if (config.maxRequests <= 0) 100 else config.maxRequests
+
+        mainHandler.post {
+            try {
+                val wv = WebView(appContext)
+                webView = wv
+                wv.setDefaultSettings()
+                runCatching { android.webkit.WebSettings.getDefaultUserAgent(appContext) }
+                    .getOrNull()?.takeIf { it.isNotBlank() }?.let { wv.settings.userAgentString = it }
+                runCatching { android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true) }
+
+                wv.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) {
+                        config.pageScript?.let { script ->
+                            view.evaluateJavascript(script, null)
+                        }
+                    }
+
+                    override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+                        val reqUrl = request.url.toString()
+                        val matches = config.urlPattern?.containsMatchIn(reqUrl) ?: true
+                        if (matches) {
+                            val intercepted = org.koitharu.kotatsu.parsers.webview.InterceptedRequest(
+                                url = reqUrl,
+                                method = request.method ?: "GET",
+                                headers = request.requestHeaders ?: emptyMap(),
+                                timestamp = System.currentTimeMillis(),
+                            )
+                            synchronized(captured) {
+                                captured.add(intercepted)
+                                if (captured.size >= maxRequests) {
+                                    mainHandler.post { latch.countDown() }
+                                }
+                            }
+                        }
+                        return super.shouldInterceptRequest(view, request)
+                    }
+
+                    override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                        if (request.isForMainFrame) {
+                            mainHandler.post { latch.countDown() }
+                        }
+                    }
+                }
+                wv.loadUrl(url)
+            } catch (e: Exception) {
+                mainHandler.post { latch.countDown() }
+            }
+        }
+
+        mainHandler.postDelayed({ latch.countDown() }, config.timeoutMs)
+        try {
+            latch.await(config.timeoutMs + 1000L, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            // ignored
+        } finally {
+            mainHandler.post {
+                mainHandler.removeCallbacksAndMessages(null)
+                runCatching {
+                    webView?.stopLoading()
+                    webView?.destroy()
+                }
+            }
+        }
+        return synchronized(captured) { captured.toList() }
+    }
 
     override fun getPreferredLocales(): List<Locale> = listOf(Locale.getDefault())
 

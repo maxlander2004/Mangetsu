@@ -8,6 +8,30 @@ The format is simplified version of [Keep a Changelog](https://keepachangelog.co
 - `Fixes` - Bugfixes
 - `Other` - Technical changes/updates
 
+## [1.12.37]
+
+### Changes
+- Cover search now groups AniList lookups into one request, and checks four titles at a time.
+- Library covers are recovered through one queue, so a restore and a manual search never work on the same title at once.
+- A restore now copies the picked file into app storage, writes a resume checkpoint every 25 titles, and resumes after a kill instead of failing with "Permission Denial".
+- The restore progress notification updates at most every 500 ms.
+- Post-restore cover work starts 60 s after the restore, one step at a time, instead of three heavy jobs at once.
+- "Dump crash logs" now includes how the last app process ended and the restore trace.
+
+### Fixes
+- A restored backup no longer fails with "Permission Denial" after the app is closed near the end of a restore.
+
+## [1.12.36]
+
+### Changes
+- Cover search now runs a fast, light pipeline with a fixed time budget per title, so library covers fill in quicker.
+- Source requests now send the parser request headers, and use the device WebView user agent.
+
+### Fixes
+- Cover images no longer start a Cloudflare solve.
+- Cloudflare solving no longer loops on a source that never finishes the check.
+- Cover loading shows the difference between an empty result and an error.
+
 ## [1.12.7]
 
 ### Changes

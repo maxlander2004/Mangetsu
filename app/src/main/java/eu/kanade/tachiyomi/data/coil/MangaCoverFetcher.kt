@@ -140,6 +140,16 @@ class MangaCoverFetcher(
                     coverFile.setLastModified(Date().time)
                 }
                 setRatioAndColorsInScope(mangaId, url, isInLibrary, UniFile.fromFile(coverFile))
+                if (eu.kanade.tachiyomi.network.CoverLoadLog.enabled(options.context)) {
+                    val src = sourceLazy.value
+                    val host = runCatching { url!!.toHttpUrl().host }.getOrNull() ?: ""
+                    eu.kanade.tachiyomi.network.CoverLoadLog.record(
+                        source = src?.name ?: "unknown",
+                        host = host,
+                        queueWaitMs = 0, dnsConnectMs = 0, ttfbMs = 0, downloadMs = 0, decodeMs = 0,
+                        status = 200, fromCache = true,
+                    )
+                }
                 return fileLoader(coverFile)
             }
         }
@@ -165,7 +175,25 @@ class MangaCoverFetcher(
             }
 
             // Fetch from network
+            val coverStartMs = System.currentTimeMillis()
             val response = executeNetworkRequest()
+            val ttfbMs = System.currentTimeMillis() - coverStartMs
+            // Debug-only cover load timing.
+            if (eu.kanade.tachiyomi.network.CoverLoadLog.enabled(options.context)) {
+                val src = sourceLazy.value
+                val host = runCatching { url!!.toHttpUrl().host }.getOrNull() ?: ""
+                eu.kanade.tachiyomi.network.CoverLoadLog.record(
+                    source = src?.name ?: "unknown",
+                    host = host,
+                    queueWaitMs = 0,
+                    dnsConnectMs = 0,
+                    ttfbMs = ttfbMs,
+                    downloadMs = 0,
+                    decodeMs = 0,
+                    status = response.code,
+                    fromCache = response.cacheResponse != null,
+                )
+            }
             val responseBody = checkNotNull(response.body) { "Null response source" }
             try {
                 // Read from cover cache after library manga cover updated
@@ -234,7 +262,9 @@ class MangaCoverFetcher(
             val plain = plainBuilder.build()
             val second = runCatching { execute(callFactoryLazy.value, plain) }
             if (second.isSuccess) return second.getOrThrow()
-            Logger.e(second.exceptionOrNull() ?: first.exceptionOrNull()!!) {
+            val err = second.exceptionOrNull() ?: first.exceptionOrNull()!!
+            if (err is kotlinx.coroutines.CancellationException) throw err
+            Logger.e(err) {
                 "Cover request failed for ${request.url} and plain retry"
             }
         }

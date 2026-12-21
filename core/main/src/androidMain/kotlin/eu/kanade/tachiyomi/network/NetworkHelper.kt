@@ -21,6 +21,10 @@ class NetworkHelper(
     private val preferences: NetworkPreferences,
     private val cloudflareUiSolver: CloudflareUiSolver? = null,
     private val cloudflareEnabledSourceChecker: (String) -> Boolean = { true },
+    private val cloudflareAutoSolveDisabledChecker: (String) -> Boolean = { false },
+    private val cloudflareNotificationsDisabledChecker: (String) -> Boolean = { false },
+    private val cloudflareBrowserLikeUaChecker: (String) -> Boolean = { true },
+    private val sourceHeadersInterceptor: okhttp3.Interceptor? = null,
     private val block: (OkHttpClient.Builder) -> Unit,
 ) {
 
@@ -50,13 +54,24 @@ class NetworkHelper(
                 maxRequestsPerHost = 2
             })
             .addInterceptor(UncaughtExceptionInterceptor())
-            .addInterceptor(UserAgentInterceptor(::defaultUserAgent))
+            .apply { sourceHeadersInterceptor?.let { addInterceptor(it) } }
+            .addInterceptor(UserAgentInterceptor(::defaultUserAgent, HostUserAgentStore(context), { context }))
             // KeiSource asserts IgnoreGzip/Brotli are absent on the host client.
 
         block(builder)
 
         builder.addInterceptor(
-            CloudflareInterceptor(context, cookieJar, ::defaultUserAgent, cloudflareUiSolver, cloudflareEnabledSourceChecker),
+            CloudflareInterceptor(
+                context = context,
+                cookieManager = cookieJar,
+                defaultUserAgentProvider = ::defaultUserAgent,
+                hostUserAgentStore = HostUserAgentStore(context),
+                uiSolver = cloudflareUiSolver,
+                enabledSourceChecker = cloudflareEnabledSourceChecker,
+                autoSolveDisabledChecker = cloudflareAutoSolveDisabledChecker,
+                notificationsDisabledChecker = cloudflareNotificationsDisabledChecker,
+                browserLikeUaChecker = cloudflareBrowserLikeUaChecker,
+            ),
         )
 
         // Determine the underlying resolver the user selected, then wrap it in RetryingDns

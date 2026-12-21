@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.network.AppVisibility
+import eu.kanade.tachiyomi.network.CloudflareVerification
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.bundle.ParserBundleLoader
 import eu.kanade.tachiyomi.source.bundle.ParserBundleUpdateWorker
@@ -71,8 +72,11 @@ import eu.kanade.tachiyomi.util.system.notification
 import eu.kanade.tachiyomi.util.system.setToDefault
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import java.security.Security
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.onEach
 import org.conscrypt.Conscrypt
 import org.koin.core.context.startKoin
@@ -105,6 +109,21 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
     override fun onCreate() {
         super<Application>.onCreate()
 
+        // The :error_handler process must never run Koin/WorkManager/parser loading: those
+        // can crash during start and hide the crash screen. Do the minimum and return.
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getProcessName()
+        } else {
+            null
+        }
+        val isErrorProcess = processName != null && processName.endsWith(":error_handler")
+        if (isErrorProcess) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching { WebView.setDataDirectorySuffix(processName) }
+            }
+            return
+        }
+
         // TLS 1.3 support for Android 10 and below
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             Security.insertProviderAt(Conscrypt.newProvider(), 1)
@@ -121,18 +140,27 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         }
         initExpensiveComponents(this)
 
-        // Load a downloaded parser bundle, if one is verified and newer.
-        runCatching { ParserBundleLoader.loadOnStartup(this) }
+        // Hydrate persisted Cloudflare solved User-Agents so cf_clearance survives restarts.
+        runCatching { CloudflareVerification.init(this) }
+
+        // None of this is needed for the first frame, so it runs off the main thread and the
+        // first screen does not wait for a file read, a signature check or a DexClassLoader.
         runCatching { ParserBundleUpdateWorker.schedule(this) }
-        runCatching {
-            val extensionManager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
-            extensionManager.refreshInstalledExtensions()
-            preferences.extensionUpdatesCount().set(
-                extensionManager.installedExtensionsFlow.value.count { it.hasUpdate },
-            )
-        }.onFailure {
-            // Never let a stale stored count (from a restored backup) survive a failed load.
-            runCatching { preferences.extensionUpdatesCount().set(0) }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Record how the last process ended, for "Dump crash logs".
+            runCatching { eu.kanade.tachiyomi.util.ProcessExitLog.record(this@App) }
+            // Load a downloaded parser bundle, if one is verified and newer.
+            runCatching { ParserBundleLoader.loadOnStartup(this@App) }
+            runCatching {
+                val extensionManager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
+                extensionManager.refreshInstalledExtensions()
+                preferences.extensionUpdatesCount().set(
+                    extensionManager.installedExtensionsFlow.value.count { it.hasUpdate },
+                )
+            }.onFailure {
+                // Never let a stale stored count (from a restored backup) survive a failed load.
+                runCatching { preferences.extensionUpdatesCount().set(0) }
+            }
         }
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
@@ -161,14 +189,8 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         MangaCoverMetadata.load()
 
         // One-time migration: remove broken stored covers, then rebuild.
-        eu.kanade.tachiyomi.data.cover.BrokenCoverMigrationJob.start(this)
-        // One-time full scan of library titles (chapters + covers) after migration,
-        // so restored/migrated titles do not stay "not scanned".
-        val hydratePrefs = getSharedPreferences("mangetsu_hydrate", Context.MODE_PRIVATE)
-        if (!hydratePrefs.getBoolean("done_v1", false)) {
-            eu.kanade.tachiyomi.data.library.LibraryHydrateJob.start(this)
-            // Flag is set by LibraryUpdateJob once the scan actually completes.
-        }
+        runCatching { eu.kanade.tachiyomi.data.cover.BrokenCoverMigrationJob.start(this) }
+        // No launch-time hydrate/fill: covers are handled by restore fill and library refresh.
         preferences.nightMode().changes()
             .onEach { AppCompatDelegate.setDefaultNightMode(it) }
             .launchIn(scope)
@@ -243,10 +265,16 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
 
     override fun onStart(owner: LifecycleOwner) {
         AppVisibility.isForeground = true
+        // The hidden Cloudflare solver attaches its WebView to this root view, so its
+        // JavaScript timers keep running while the app is in the foreground.
+        AppVisibility.currentRoot = runCatching {
+            (owner as? android.app.Activity)?.window?.decorView
+        }.getOrNull()
     }
 
     override fun onStop(owner: LifecycleOwner) {
         AppVisibility.isForeground = false
+        AppVisibility.currentRoot = null
     }
 
     override fun onPause(owner: LifecycleOwner) {
@@ -378,7 +406,7 @@ fun buildLogWritersToAdd(
 ) = buildList {
     if (!BuildConfig.DEBUG) add(CrashlyticsLogWriter())
 
- //   if (logPath != null && !BuildConfig.DEBUG) add(RollingUniFileLogWriter(logPath = logPath, isVerbose = isVerbose))
+    if (logPath != null && !BuildConfig.DEBUG) add(RollingUniFileLogWriter(logPath = logPath, isVerbose = isVerbose))
 }
 
 private const val ACTION_DISABLE_INCOGNITO_MODE = "tachi.action.DISABLE_INCOGNITO_MODE"

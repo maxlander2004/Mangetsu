@@ -2,8 +2,10 @@ package eu.kanade.tachiyomi.data.backup.restore
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuManga
+import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport
 import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuSourceResolver
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.SourceManager
@@ -11,10 +13,10 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesBackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaBackupRestorer
-import eu.kanade.tachiyomi.data.cover.CoverFinderJob
-import eu.kanade.tachiyomi.data.library.LibraryCoverSyncJob
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceBackupRestorer
+import eu.kanade.tachiyomi.network.NoSolve
 import eu.kanade.tachiyomi.util.BackupUtil
+import eu.kanade.tachiyomi.util.RestoreTrace
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -35,44 +37,89 @@ class BackupRestorer(
     private var restoreAmount = 0
     private var restoreProgress = 0
 
+    /** Last time the progress notification was updated, for throttling. */
+    private var lastProgressNotify = 0L
+    private var lastProgressPercent = -1
+
     /**
      * Mapping of source ID to source name from backup data
      */
     private var sourceMapping: Map<Long, String> = emptyMap()
 
     private val errors = mutableListOf<Pair<Date, String>>()
+    private val restoreProblems = mutableListOf<String>()
+    private val titleDurations = mutableListOf<Pair<Int, Long>>()
+    private val skipTitles = mutableSetOf<Int>()
 
-    suspend fun restore(uri: Uri) {
+    suspend fun restore(uri: Uri, localFile: File? = null) {
         val startTime = System.currentTimeMillis()
         restoreProgress = 0
+        lastProgressNotify = 0L
+        lastProgressPercent = -1
         errors.clear()
-
-        performRestore(uri)
+        restoreProblems.clear()
+        titleDurations.clear()
+        skipTitles.clear()
+        RestoreTrace.log(context, "restore start local=${localFile?.name} size=${localFile?.length()}")
+        NoSolve.enterGlobal()
+        try {
+        val checkpointKey = localFile?.let { "${it.name}:${it.length()}:${it.lastModified()}" }
+        performRestore(uri, localFile, checkpointKey)
+        RestoreCheckpoint.clear(context)
+        } finally {
+            NoSolve.exitGlobal()
+        }
 
         val endTime = System.currentTimeMillis()
         val time = endTime - startTime
+        RestoreTrace.log(context, "restore titles done in ${time}ms, errors=${errors.size}")
 
         val logFile = writeErrorLog()
 
-        val hasLog = errors.isNotEmpty() || eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.allEntries().isNotEmpty()
+        val hasLog = errors.isNotEmpty() || KotatsuRestoreReport.allEntries().isNotEmpty()
         notifier.showRestoreComplete(time, errors.size, logFile.parent, logFile.name, hasLog)
-        // Rebuild library covers in the background after a restore.
-        LibraryCoverSyncJob.start(context)
-        // Auto-search covers for titles that have none, without a manual button.
-        CoverFinderJob.startAll(context)
-        // Full scan of every restored title (chapters + covers), so nothing needs opening.
-        eu.kanade.tachiyomi.data.library.LibraryHydrateJob.start(context)
+        // Covers finish when Wi-Fi is available, if the user does not allow mobile data.
+        val onMobile = runCatching {
+            Injekt.get<yokai.domain.base.BasePreferences>().downloadCoversOnMobileData().get()
+        }.getOrDefault(false)
+        val onWifi = runCatching {
+            context.getSystemService(android.net.ConnectivityManager::class.java)?.activeNetworkInfo?.type == android.net.ConnectivityManager.TYPE_WIFI
+        }.getOrDefault(false)
+        if (!onMobile && !onWifi) {
+            runCatching {
+                androidx.core.app.NotificationManagerCompat.from(context).notify(
+                    9911,
+                    androidx.core.app.NotificationCompat.Builder(context, eu.kanade.tachiyomi.data.notification.Notifications.CHANNEL_LIBRARY_PROGRESS)
+                        .setContentTitle("Covers")
+                        .setContentText("Covers will finish when Wi-Fi is available")
+                        .setSmallIcon(eu.kanade.tachiyomi.R.drawable.ic_mangetsu_notification)
+                        .setAutoCancel(true)
+                        .build(),
+                )
+            }
+        }
+        // Follow-up work runs one step at a time after a delay, so three heavy jobs
+        // never start together at the end of a restore.
+        RestoreTrace.log(context, "scheduling post-restore work")
+        runCatching { PostRestoreJob.start(context) }
         // Recompute the extension update badge from the actually installed extensions
         // so a stale count restored from a backup does not linger.
         runCatching { Injekt.get<ExtensionManager>().refreshInstalledExtensions() }
+        RestoreTrace.log(context, "restore finished")
     }
 
-    private suspend fun performRestore(uri: Uri) {
-        val backup = BackupUtil.decodeBackup(context, uri)
+    private suspend fun performRestore(uri: Uri, localFile: File?, checkpointKey: String?) {
+        val backup = if (localFile != null && localFile.isFile) {
+            BackupUtil.decodeBackup(context, localFile)
+        } else {
+            BackupUtil.decodeBackup(context, uri)
+        }
+        val total = backup.backupManga.size
+        RestoreTrace.log(context, "decoded manga=$total categories=${backup.backupCategories.size}")
 
-        backup.unmatchedEntries.forEach { errors.add(Date() to "Not imported, no matching source: $it") }
+        backup.unmatchedEntries.forEach { addError("Not imported, no matching source: $it") }
 
-        restoreAmount = backup.backupManga.size + 3 // +3 for categories, app prefs, source prefs
+        restoreAmount = total + 3 // +3 for categories, app prefs, source prefs
 
         sourceMapping = backup.backupSources.associate { it.sourceId to it.name }
 
@@ -113,6 +160,33 @@ class BackupRestorer(
             }
         }
 
+        // Resume from the last checkpoint after a process kill.
+        val checkpoint = if (checkpointKey != null) RestoreCheckpoint.read(context) else null
+        val startIndex = checkpoint?.takeIf { it.key == checkpointKey }?.index?.coerceIn(0, total) ?: 0
+        restoreProgress = startIndex
+        // Detect a repeated crash on the same in-flight title and skip it on the second try.
+        val inflightIndex = RestoreInFlight.read(context)
+        if (inflightIndex != null && inflightIndex == startIndex) {
+            val counts = RestoreCrashCounts.read(context)
+            val newCount = (counts[inflightIndex] ?: 0) + 1
+            RestoreCrashCounts.write(context, inflightIndex, newCount)
+            if (newCount >= 2) {
+                skipTitles.add(inflightIndex)
+                restoreProblems.add("Skipped title index $inflightIndex after repeated crash")
+                RestoreTrace.log(context, "skipping title index $inflightIndex after $newCount crashes")
+            }
+        }
+        RestoreInFlight.clear(context)
+        if (startIndex > 0) {
+            RestoreTrace.log(context, "resuming restore at $startIndex of $total")
+            notifier.showRestoreProgress(
+                context.getString(MR.strings.restore_resuming, startIndex, total),
+                startIndex,
+                restoreAmount,
+            )
+            lastProgressNotify = SystemClock.elapsedRealtime()
+        }
+
         coroutineScope {
             // Restore categories
             if (backup.backupCategories.isNotEmpty()) {
@@ -135,10 +209,18 @@ class BackupRestorer(
             }
 
             // Restore individual manga
-            backup.backupManga.forEach {
+            backup.backupManga.forEachIndexed { index, manga ->
+                if (index < startIndex) return@forEachIndexed
+                if (skipTitles.contains(index)) {
+                    RestoreTrace.log(context, "skipping title index $index (${manga.title})")
+                    return@forEachIndexed
+                }
                 ensureActive()
+                RestoreInFlight.write(context, index)
+                RestoreTrace.log(context, "in flight: index $index, title url ${manga.url}")
+                val titleStart = System.currentTimeMillis()
                 mangaBackupRestorer.restoreManga(
-                    it,
+                    manga,
                     backup.backupCategories,
                     onComplete = { manga ->
                         restoreProgress += 1
@@ -146,16 +228,39 @@ class BackupRestorer(
                     },
                     onError = { manga, e ->
                         val sourceName = sourceMapping[manga.source] ?: manga.source.toString()
-                        errors.add(Date() to "${manga.title} [$sourceName]: ${e.message}")
+                        addError("${manga.title} [$sourceName]: ${e.message}")
                     },
                 )
+                RestoreInFlight.clear(context)
+                val titleDuration = System.currentTimeMillis() - titleStart
+                titleDurations.add(index to titleDuration)
+                val done = index + 1
+                if (checkpointKey != null && (done % CHECKPOINT_BATCH == 0 || done == total)) {
+                    RestoreCheckpoint.write(context, checkpointKey, done)
+                }
+                if (done % TRACE_EVERY == 0 || done == total) {
+                    RestoreTrace.log(context, "restored $done/$total (last title ${titleDuration}ms)")
+                }
             }
         }
+        // Log the slowest titles to help find restore stalls.
+        titleDurations.sortedByDescending { it.second }.take(5).forEach { (idx, dur) ->
+            RestoreTrace.log(context, "slow title index=$idx duration=${dur}ms")
+        }
+        restoreProblems.forEach { addError(it) }
         // TODO: optionally trigger online library + tracker update
+    }
+
+    private fun addError(message: String) {
+        if (errors.size < MAX_ERRORS) {
+            errors.add(Date() to message)
+        }
     }
 
     /**
      * Called to update dialog in [BackupConst]
+     *
+     * Throttled to at most one update per 500 ms and per 1%.
      *
      * @param progress restore progress
      * @param amount total restoreAmount of manga
@@ -166,6 +271,14 @@ class BackupRestorer(
         amount: Int,
         title: String,
     ) {
+        val now = SystemClock.elapsedRealtime()
+        val percent = if (amount > 0) (progress * 100) / amount else 0
+        val due = progress <= 1 || progress >= amount ||
+            now - lastProgressNotify >= PROGRESS_INTERVAL_MS ||
+            percent >= lastProgressPercent + 1
+        if (!due) return
+        lastProgressNotify = now
+        lastProgressPercent = percent
         notifier.showRestoreProgress(title, progress, amount)
     }
 
@@ -177,10 +290,10 @@ class BackupRestorer(
                 errors.forEach { (date, message) ->
                     out.write("[${sdf.format(date)}] $message\n")
                 }
-                val totals = eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.totals()
+                val totals = KotatsuRestoreReport.totals()
                 if (totals.isNotBlank() && totals != "resolved: ; pending: 0; failed: 0") {
                     out.write("\nRead progress: $totals\n")
-                    eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuRestoreReport.allEntries().forEach { e ->
+                    KotatsuRestoreReport.allEntries().forEach { e ->
                         out.write("  manga=${e.mangaId} title=${e.title} status=${e.status} strategy=${e.strategy} approx=${e.approximate} backupId=${e.backupChapterId} liveIds=${e.liveChapterIds} reason=${e.reason}\n")
                     }
                 }
@@ -190,5 +303,12 @@ class BackupRestorer(
             // Empty
         }
         return File("")
+    }
+
+    companion object {
+        private const val CHECKPOINT_BATCH = 10
+        private const val TRACE_EVERY = 50
+        private const val PROGRESS_INTERVAL_MS = 500L
+        private const val MAX_ERRORS = 1000
     }
 }

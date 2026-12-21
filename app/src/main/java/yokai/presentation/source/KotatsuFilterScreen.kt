@@ -1,6 +1,8 @@
 package yokai.presentation.source
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,23 +12,34 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
 import eu.kanade.tachiyomi.source.kotatsu.KotatsuFilterState
@@ -40,44 +53,77 @@ fun KotatsuFilterScreen(
     source: KotatsuCatalogueSource?,
 ) {
     val options = controller.options
-    val caps = source?.kotatsuFilterCapabilities
 
-    if (controller.loading) {
-        Text("Loading filters…", modifier = Modifier.padding(16.dp))
-        return
-    }
-    controller.error?.let { err ->
-        Column(Modifier.padding(16.dp)) {
-            Text("Filters are not available for this source right now")
-            Text(err, style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = { /* retry not implemented */ }) { Text("Retry") }
-        }
-        return
-    }
-    if (options == null || caps == null || source == null) {
-        Text("Filters are not available for this source right now", modifier = Modifier.padding(16.dp))
-        return
-    }
-    val opts = options!!
-
+    // All state is created unconditionally at the top.
     var state by remember { mutableStateOf(controller.state) }
     fun update(s: KotatsuFilterState) { state = s; controller.state = s }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+    if (controller.loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Loading filters…", color = MaterialTheme.colorScheme.onSurface)
+        }
+        return
+    }
+    controller.error?.let { err ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Filters are not available for this source right now", color = MaterialTheme.colorScheme.onSurface)
+                Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { controller.load(force = true) }) { Text("Retry") }
+            }
+        }
+        return
+    }
+    if (source == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Filters are not available for this source right now", color = MaterialTheme.colorScheme.onSurface)
+        }
+        return
+    }
+    val caps = source.kotatsuFilterCapabilities
+    val opts = options
+    if (opts == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Filters are not available for this source right now", color = MaterialTheme.colorScheme.onSurface)
+        }
+        return
+    }
+
+    if (controller.showMoreGenres) {
+        MoreGenresScreen(
+            opts = opts,
+            caps = caps,
+            state = state,
+            onUpdate = { update(it) },
+            onClose = { controller.showMoreGenres = false },
+        )
+        return
+    }
+
+    val sortOrders = source.kotatsuAvailableSortOrders.toList()
+
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Sorting
-        DropdownSection(
-            title = "Sorting order",
-            options = source.kotatsuAvailableSortOrders.map { it.name },
-            selected = state.sort ?: source.kotatsuAvailableSortOrders.first().name,
-            onSelect = { update(state.copy(sort = it)) },
-        )
+        if (sortOrders.isNotEmpty()) {
+            DropdownSection(
+                title = "Sorting order",
+                options = sortOrders.map { it.name },
+                selected = state.sort ?: sortOrders.first().name,
+                onSelect = { update(state.copy(sort = it)) },
+            )
+        }
 
         // Language
         if (opts.availableLocales.isNotEmpty()) {
@@ -135,17 +181,6 @@ fun KotatsuFilterScreen(
                 }
             }
             TextButton(onClick = { controller.showMoreGenres = true }) { Text("More") }
-        }
-
-        // More genres screen
-        if (controller.showMoreGenres) {
-            MoreGenresSheet(
-                opts = opts,
-                caps = caps,
-                state = state,
-                onUpdate = { update(it) },
-                onClose = { controller.showMoreGenres = false },
-            )
         }
 
         // State
@@ -264,16 +299,15 @@ fun KotatsuFilterScreen(
         // Bottom bar
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { controller.reset(); update(KotatsuFilterState()) }) { Text("Reset") }
-            TextButton(onClick = { /* save preset not implemented */ }) { Text("Save") }
             Spacer(Modifier.weight(1f))
             Button(onClick = { controller.applyAndClose() }) { Text("Done") }
         }
     }
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MoreGenresSheet(
+fun MoreGenresScreen(
     opts: MangaListFilterOptions,
     caps: org.koitharu.kotatsu.parsers.model.MangaListFilterCapabilities,
     state: KotatsuFilterState,
@@ -281,40 +315,69 @@ fun MoreGenresSheet(
     onClose: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val sorted = opts.availableTags.distinctBy { it.key }.sortedBy { it.title.lowercase() }
-    val filtered = if (query.isBlank()) sorted else sorted.filter { it.title.contains(query, ignoreCase = true) }
-    val selected = filtered.filter { it.key in state.includedTags || it.key in state.excludedTags }
-    val rest = filtered.filter { it.key !in state.includedTags && it.key !in state.excludedTags }
+    val sorted = remember(opts, state.includedTags, state.excludedTags) {
+        opts.availableTags.distinctBy { it.key }.sortedWith(compareBy({ it.key !in state.includedTags && it.key !in state.excludedTags }, { it.title.lowercase() }))
+    }
+    val filtered = remember(query, sorted) {
+        if (query.isBlank()) sorted else sorted.filter { it.title.contains(query, ignoreCase = true) }
+    }
 
-    Column(Modifier.fillMaxWidth().padding(8.dp)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text("Start typing the genre name") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text("${state.includedTags.size + state.excludedTags.size} selected")
-        TextButton(onClick = {
-            onUpdate(state.copy(includedTags = emptySet(), excludedTags = emptySet()))
-        }) { Text("Clear") }
-        (if (query.isBlank()) selected + rest else filtered).forEach { tag ->
-            val included = tag.key in state.includedTags
-            val excluded = tag.key in state.excludedTags
-            Row {
-                Text(tag.title, modifier = Modifier.weight(1f))
-                TextButton(onClick = {
-                    val ns = when {
-                        included -> if (caps.isTagsExclusionSupported) state.copy(includedTags = state.includedTags - tag.key, excludedTags = state.excludedTags + tag.key) else state.copy(includedTags = state.includedTags - tag.key)
-                        excluded -> state.copy(excludedTags = state.excludedTags - tag.key)
-                        else -> state.copy(includedTags = state.includedTags + tag.key)
-                    }
-                    onUpdate(ns)
-                }) {
-                    Text(if (included) "✓" else if (excluded) "−" else "")
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Start typing the genre name") },
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onClose) { Text("Close") }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("${state.includedTags.size + state.excludedTags.size} selected")
+            TextButton(onClick = {
+                onUpdate(state.copy(includedTags = emptySet(), excludedTags = emptySet()))
+            }) { Text("Clear") }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            items(filtered, key = { it.key }) { tag ->
+                val included = tag.key in state.includedTags
+                val excluded = tag.key in state.excludedTags
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val ns = when {
+                                included -> if (caps.isTagsExclusionSupported) state.copy(includedTags = state.includedTags - tag.key, excludedTags = state.excludedTags + tag.key) else state.copy(includedTags = state.includedTags - tag.key)
+                                excluded -> state.copy(excludedTags = state.excludedTags - tag.key)
+                                else -> state.copy(includedTags = state.includedTags + tag.key)
+                            }
+                            onUpdate(ns)
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TriStateCheckbox(
+                        state = when {
+                            included -> ToggleableState.On
+                            excluded -> ToggleableState.Indeterminate
+                            else -> ToggleableState.Off
+                        },
+                        onClick = {
+                            val ns = when {
+                                included -> if (caps.isTagsExclusionSupported) state.copy(includedTags = state.includedTags - tag.key, excludedTags = state.excludedTags + tag.key) else state.copy(includedTags = state.includedTags - tag.key)
+                                excluded -> state.copy(excludedTags = state.excludedTags - tag.key)
+                                else -> state.copy(includedTags = state.includedTags + tag.key)
+                            }
+                            onUpdate(ns)
+                        },
+                    )
+                    Text(tag.title, modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }
-        TextButton(onClick = onClose) { Text("Close") }
+    }
     }
 }
 

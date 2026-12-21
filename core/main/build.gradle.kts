@@ -45,6 +45,7 @@ kotlin {
                 api(libs.okhttp.zstd)
 
                 api(androidx.preference)
+                api(androidx.webkit)
 
                 implementation(libs.quickjs.android)
 

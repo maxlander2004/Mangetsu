@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B1040"/><stop offset="0.45" stop-color="#3E2359"/>
+      <stop offset="0.75" stop-color="#5C3163"/><stop offset="1" stop-color="#150C28"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFE9B0" stop-opacity="0.35"/><stop offset="0.5" stop-color="#B7E8D8" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#9FE8D4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moon" cx="0.45" cy="0.4" r="0.6">
+      <stop offset="0" stop-color="#FFFFFBDC"/><stop offset="0.65" stop-color="#FFEFB8"/><stop offset="1" stop-color="#F6D98F"/>
+    </radialGradient>
+    <clipPath id="r"><rect width="1280" height="640" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="1280" height="640" fill="url(#sky)"/>
+    <circle cx="960" cy="290" r="360" fill="url(#halo)"/>
+    <circle cx="960" cy="290" r="200" fill="url(#moon)"/>
+    <g fill="#FFF3D6"><path d="M700 120l4 14-4 14-4-14z"/><path d="M1150 150l3 11-3 11-3-11z"/><circle cx="1180" cy="330" r="5"/><circle cx="760" cy="300" r="4"/><circle cx="1090" cy="80" r="3"/></g>
+    <path d="M0 520C200 480 420 500 640 540C860 580 1060 550 1280 500L1280 640L0 640Z" fill="#1C1130"/>
+    <path d="M0 585C260 545 520 575 760 595C960 612 1120 585 1280 570L1280 640L0 640Z" fill="#120A22"/>
+    <!-- torii, symmetric around x=960 -->
+    <g fill="#150C28">
+      <path d="M800 262C880 214 1040 214 1120 262L1120 296C1040 250 880 250 800 296Z"/>
+      <path d="M828 372H1092V402H828Z"/>
+      <path d="M944 296H976V372H944Z"/>
+      <path d="M848 290H884V560H848Z"/>
+      <path d="M1036 290H1072V560H1036Z"/>
+    </g>
+    <!-- text on a soft dark panel for contrast -->
+    <rect x="60" y="150" width="620" height="270" rx="24" fill="#150C28" fill-opacity="0.55"/>
+    <text x="110" y="270" font-family="DejaVu Sans, Noto Sans, sans-serif" font-weight="700" font-size="100" fill="#FFF6DD">Mangetsu</text>
+    <text x="114" y="340" font-family="Noto Sans CJK JP, Noto Sans JP, DejaVu Sans, sans-serif" font-size="44" fill="#F3E3B0">満月  ·  full moon</text>
+    <text x="114" y="392" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="26" fill="#D8CCF0">A free and open source manga reader</text>
+    <rect x="3" y="3" width="1274" height="634" rx="26" fill="none" stroke="#3a2c66" stroke-width="3"/>
+  </g>
+</svg>

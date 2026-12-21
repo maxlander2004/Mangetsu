@@ -201,10 +201,19 @@ class CoverCache(val context: Context) {
      */
     @Throws(IOException::class)
     fun setCustomCoverToCache(manga: Manga, inputStream: InputStream) {
-        val maxTextureSize = 4096f
-
         val imageBytes = inputStream.readBytes()
         inputStream.close()
+        setCustomCoverToCache(manga, imageBytes)
+    }
+
+    /**
+     * Saves already downloaded bytes as the permanent custom cover of [manga].
+     * The file lives in the custom cover folder, so the tile reads it offline and an
+     * automatic search never replaces it.
+     */
+    @Throws(IOException::class)
+    fun setCustomCoverToCache(manga: Manga, imageBytes: ByteArray) {
+        val maxTextureSize = 4096f
 
         val bounds = BitmapFactory.Options().apply {
             inJustDecodeBounds = true
@@ -243,17 +252,46 @@ class CoverCache(val context: Context) {
             bitmap.recycle()
             bitmap = scaledBitmap
         }
-        getCustomCoverFile(manga).outputStream().use {
-            @Suppress("DEPRECATION")
-            bitmap.compress(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-                    Bitmap.CompressFormat.WEBP_LOSSLESS
-                else
-                    Bitmap.CompressFormat.WEBP,
-                100,
-                it
-            )
-            bitmap.recycle()
+        val target = getCustomCoverFile(manga)
+        val out = java.io.ByteArrayOutputStream()
+        @Suppress("DEPRECATION")
+        bitmap.compress(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                Bitmap.CompressFormat.WEBP_LOSSLESS
+            else
+                Bitmap.CompressFormat.WEBP,
+            100,
+            out,
+        )
+        bitmap.recycle()
+        val bytes = out.toByteArray()
+        val width = bounds.outWidth
+        val height = bounds.outHeight
+        if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidStoredCover(bytes, width, height)) {
+            throw IOException("Invalid cover image")
+        }
+        // Atomic write: keep the old cover until the new file is complete.
+        target.parentFile?.mkdirs()
+        val temp = File(target.parentFile, target.name + ".tmp")
+        temp.delete()
+        try {
+            temp.writeBytes(bytes)
+            if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidCover(temp)) {
+                throw IOException("Invalid cover file")
+            }
+            try {
+                java.nio.file.Files.move(
+                    temp.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (e: Exception) {
+                temp.copyTo(target, overwrite = true)
+            }
+            lastCoverSaveMs = System.currentTimeMillis()
+        } finally {
+            temp.delete()
         }
     }
 

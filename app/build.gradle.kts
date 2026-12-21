@@ -27,7 +27,7 @@ fun runCommand(command: String): String {
 }
 
 @Suppress("PropertyName")
-val _versionName = "1.12.34"
+val _versionName = "1.12.37"
 val betaCount by lazy {
     val betaTags = runCommand("git tag -l --sort=refname v${_versionName}-b*")
 
@@ -50,7 +50,7 @@ val supportedAbis = setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
 android {
     defaultConfig {
         applicationId = "eu.kanade.tachiyomi"
-        versionCode = 217
+        versionCode = 220
         versionName = _versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
@@ -61,7 +61,7 @@ android {
         buildConfigField("String", "BUILD_TIME", "\"${buildTime}\"")
         buildConfigField("String", "PARSER_COMMIT", "\"d036a84e\"")
         buildConfigField("String", "PARSER_COMMIT_DATE", "\"2026-12-12\"")
-        buildConfigField("String", "PARSER_BUNDLE_PUBLIC_KEY", "\"tgP95ssB1ep8uSIIUzyfVVqhx3NNiVoje2aBRBUHcbg=\"")
+        buildConfigField("String", "PARSER_BUNDLE_PUBLIC_KEY", "\"wf3abg36iU7h7F3np2qaPosrkRK5oD6HVKrgGX3H5CQ=\"")
         buildConfigField("String", "PARSER_BUNDLE_MANIFEST_URL", "\"https://github.com/maxlander2004/Mangetsu/releases/latest/download/manifest.json\"")
         buildConfigField("Boolean", "INCLUDE_UPDATER", "false")
         buildConfigField("Boolean", "BETA", "false")

@@ -4,39 +4,63 @@ on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and verify the bundle without publishing a release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: recursive
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME}"
+          ls "${ANDROID_HOME}/platforms"
+          test -f "$(ls -d ${ANDROID_HOME}/platforms/android-* | sort -V | tail -1)/android.jar"
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
+      - name: Check signing secret
+        env:
+          PARSER_BUNDLE_SIGNING_KEY: ${{ secrets.PARSER_BUNDLE_SIGNING_KEY }}
+        run: |
+          if [ -z "${PARSER_BUNDLE_SIGNING_KEY}" ]; then
+            echo "::error::PARSER_BUNDLE_SIGNING_KEY secret is missing. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "Signing secret present."
 
       - name: Build parser bundle
         working-directory: kotatsu-parsers-redo
-        run: |
-          chmod +x gradlew
-          ./gradlew parsersBundleZip --offline 2>&1 | tail -40 || ./gradlew parsersBundleZip 2>&1 | tail -40
+        run: ./gradlew parsersBundleZip
 
       - name: Sign and write manifest
         env:
           PARSER_BUNDLE_SIGNING_KEY: ${{ secrets.PARSER_BUNDLE_SIGNING_KEY }}
         run: |
           python3 - <<'PY'
-          import os, hashlib, base64, json, glob, subprocess
+          import os, hashlib, base64, json, glob, subprocess, shutil
           key_b64 = os.environ.get("PARSER_BUNDLE_SIGNING_KEY", "").strip()
           if not key_b64:
               raise SystemExit("PARSER_BUNDLE_SIGNING_KEY secret is missing")
@@ -44,7 +68,7 @@ jobs:
           if len(seed) == 64:
               seed = seed[:32]
           if len(seed) != 32:
-              raise SystemExit("signing key must be 32-byte seed (base64)")
+              raise SystemExit("signing key must be a 32-byte seed (base64)")
           try:
               from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
           except ImportError:
@@ -53,7 +77,6 @@ jobs:
           priv = Ed25519PrivateKey.from_private_bytes(seed)
           pub = priv.public_key().public_bytes_raw()
 
-          # find the built zip
           zips = glob.glob("kotatsu-parsers-redo/build/parsersBundle/out/*.zip")
           if not zips:
               raise SystemExit("no bundle zip built")
@@ -63,26 +86,21 @@ jobs:
           sig = priv.sign(data)
           sig_b64 = base64.b64encode(sig).decode()
 
-          # version = commit timestamp
           version = subprocess.check_output(["git", "log", "-1", "--format=%ct"]).decode().strip()
           if not version.isdigit():
               import time
               version = str(int(time.time()))
           version = int(version)
 
-          # api version is fixed by contract
           api_version = 2
           min_app = 1
-
-          # changelog from git log since last tag (best effort)
           changelog = ""
 
-          # tag name
           tag = f"parsers-{version}"
 
           manifest = {
               "bundleVersion": version,
-              "url": f"https://github.com/${{ github.repository }}/releases/download/{tag}/mangetsu-parsers.zip",
+              "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/mangetsu-parsers.zip",
               "sha256": sha,
               "sig": sig_b64,
               "size": len(data),
@@ -92,8 +110,6 @@ jobs:
           }
 
           os.makedirs("dist", exist_ok=True)
-          # copy bundle under stable name
-          import shutil
           shutil.copyfile(zip_path, "dist/mangetsu-parsers.zip")
           with open("dist/manifest.json", "w") as f:
               json.dump(manifest, f, indent=2)
@@ -103,6 +119,7 @@ jobs:
           PY
 
       - name: Publish release
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -112,3 +129,32 @@ jobs:
             --title "Parser bundle ${VERSION}" \
             --notes "Automated parser bundle update." || \
           gh release upload "$TAG" dist/mangetsu-parsers.zip dist/manifest.json --clobber
+
+      - name: Update failing issue on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "Parser bundle build failing";
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const { data: issues } = await github.rest.issues.listForRepo({ owner: context.repo.owner, repo: context.repo.repo, state: "open", per_page: 100 });
+            const existing = issues.find(i => i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body: `Build failed again. Run: ${runUrl}` });
+            } else {
+              await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body: `Parser bundle build failing. Latest run: ${runUrl}` });
+            }
+
+      - name: Close failing issue on success
+        if: ${{ success() && !inputs.dry_run }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "Parser bundle build failing";
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const { data: issues } = await github.rest.issues.listForRepo({ owner: context.repo.owner, repo: context.repo.repo, state: "open", per_page: 100 });
+            const existing = issues.find(i => i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body: `Fixed by run: ${runUrl}` });
+              await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, state: "closed" });
+            }

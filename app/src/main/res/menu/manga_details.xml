@@ -77,7 +77,7 @@
 
     <item
         android:id="@+id/action_find_another_cover"
-        android:title="@string/find_another_cover"
+        android:title="@string/find_cover_from_other_sources"
         app:showAsAction="never" />
 
     <item

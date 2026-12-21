@@ -6,24 +6,36 @@ import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
@@ -63,6 +75,7 @@ import yokai.core.AppLinks
 import yokai.domain.DialogHostState
 import yokai.i18n.MR
 import yokai.presentation.AppBarType
+import yokai.presentation.component.AppIcon
 import yokai.presentation.component.preference.widget.TextPreferenceWidget
 import yokai.presentation.core.components.LinkIcon
 import yokai.presentation.core.enterAlwaysCollapsedAppBarScrollBehavior
@@ -112,6 +125,20 @@ class AboutScreen : Screen() {
         val dateFormat by lazy { preferences.dateFormatRaw().get().asDateFormat() }
         val useLargeAppBar by preferences.useLargeToolbar().collectAsState()
 
+        val copyDebugInfo: () -> Unit = {
+            val deviceInfo = CrashLogUtil(context.localeContext).getDebugInfo()
+            val clipboard = context.getSystemService<ClipboardManager>()!!
+            val appInfo = context.getString(MR.strings.app_info)
+            clipboard.setPrimaryClip(ClipData.newPlainText(appInfo, deviceInfo))
+            scope.launch {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    snackbarHostState.showSnackbar(
+                        message = context.getString(MR.strings._copied_to_clipboard, appInfo),
+                    )
+                }
+            }
+        }
+
         SettingsScaffold(
             title = stringResource(MR.strings.about),
             appBarType = if (useLargeAppBar) AppBarType.LARGE else AppBarType.SMALL,
@@ -127,6 +154,13 @@ class AboutScreen : Screen() {
                     contentPadding = contentPadding,
                     state = listState,
                 ) {
+                    item {
+                        AboutHeader(
+                            version = getVersionName(),
+                            onVersionClick = copyDebugInfo,
+                        )
+                    }
+
                     item {
                         TextPreferenceWidget(
                             title = stringResource(MR.strings.whats_new_this_release),
@@ -157,19 +191,7 @@ class AboutScreen : Screen() {
                         TextPreferenceWidget(
                             title = stringResource(MR.strings.version),
                             subtitle = getVersionName(),
-                            onPreferenceClick = {
-                                val deviceInfo = CrashLogUtil(context.localeContext).getDebugInfo()
-                                val clipboard = context.getSystemService<ClipboardManager>()!!
-                                val appInfo = context.getString(MR.strings.app_info)
-                                clipboard.setPrimaryClip(ClipData.newPlainText(appInfo, deviceInfo))
-                                scope.launch {
-                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                        snackbarHostState.showSnackbar(
-                                            message = context.getString(MR.strings._copied_to_clipboard, appInfo),
-                                        )
-                                    }
-                                }
-                            },
+                            onPreferenceClick = copyDebugInfo,
                         )
                     }
 
@@ -268,6 +290,49 @@ class AboutScreen : Screen() {
                 withUIContext { toastIfNotUserPrompt(MR.strings.no_new_updates_available, isUserPrompt) }
             }
         }
+    }
+}
+
+@Composable
+private fun AboutHeader(
+    version: String,
+    onVersionClick: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(
+            painter = painterResource(eu.kanade.tachiyomi.R.drawable.mangetsu_logo),
+            contentDescription = null,
+            modifier = Modifier.size(96.dp),
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "Mangetsu 満月",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            text = version,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(onClick = onVersionClick)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }
 

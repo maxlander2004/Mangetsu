@@ -15,10 +15,27 @@ object LibraryScanStateStore {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun failedIds(context: Context): Set<Long> =
-        prefs(context).getStringSet(KEY_FAILED, emptySet()).orEmpty()
-            .mapNotNull { it.toLongOrNull() }
-            .toSet()
+    // The library grid asks for this set for every tile it binds, so keep it in memory and
+    // only re-read the preferences when the set actually changes.
+    @Volatile
+    private var cachedFailedIds: Set<Long>? = null
+
+    fun failedIds(context: Context): Set<Long> {
+        cachedFailedIds?.let { return it }
+        synchronized(this) {
+            cachedFailedIds?.let { return it }
+            val ids = prefs(context).getStringSet(KEY_FAILED, emptySet()).orEmpty()
+                .mapNotNull { it.toLongOrNull() }
+                .toSet()
+            cachedFailedIds = ids
+            return ids
+        }
+    }
+
+    /** Drops the in-memory copy; the next read loads the preferences again. */
+    fun invalidate() {
+        cachedFailedIds = null
+    }
 
     fun isFailed(context: Context?, id: Long?): Boolean {
         if (context == null || id == null) return false
@@ -37,6 +54,7 @@ object LibraryScanStateStore {
             putStringSet(KEY_FAILED, ids)
             putString(KEY_MESSAGE_PREFIX + id, message?.take(200) ?: "error")
         }
+        invalidate()
     }
 
     fun markOk(context: Context, id: Long?) {
@@ -49,9 +67,11 @@ object LibraryScanStateStore {
             putStringSet(KEY_FAILED, updated)
             remove(KEY_MESSAGE_PREFIX + id)
         }
+        invalidate()
     }
 
     fun clear(context: Context) {
         prefs(context).edit { clear() }
+        invalidate()
     }
 }

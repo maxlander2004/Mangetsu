@@ -226,7 +226,9 @@ open class BrowseSourceController(bundle: Bundle) :
         binding.btnGroupFilter.setOnClickListener {
             if (presenter.source is KotatsuCatalogueSource) {
                 val bundle = android.os.Bundle().apply { putLong(eu.kanade.tachiyomi.ui.source.browse.KotatsuFilterController.SOURCE_ID_KEY, presenter.source.id) }
-                router.pushController(eu.kanade.tachiyomi.ui.source.browse.KotatsuFilterController(bundle).withFadeTransaction())
+                val fc = eu.kanade.tachiyomi.ui.source.browse.KotatsuFilterController(bundle)
+                fc.setTargetController(this)
+                router.pushController(fc.withFadeTransaction())
             } else {
                 showFilters()
                 binding.btnGroupFilter.isChecked = isFiltered()
@@ -687,20 +689,25 @@ open class BrowseSourceController(bundle: Bundle) :
         }
 
         if (adapter.isEmpty) {
+            // Distinguish an empty result (no matches) from a real error: an empty result
+            // shows a plain empty state without retry, while errors keep the retry actions.
+            val isEmptyResult = error is NoResultsException
             val actions = emptyList<EmptyView.Action>().toMutableList()
 
-            actions += if (presenter.source is LocalSource) {
-                EmptyView.Action(
-                    MR.strings.local_source_help_guide,
-                ) { openLocalSourceHelpGuide() }
-            } else {
-                EmptyView.Action(MR.strings.retry, retryAction)
-            }
+            if (!isEmptyResult) {
+                actions += if (presenter.source is LocalSource) {
+                    EmptyView.Action(
+                        MR.strings.local_source_help_guide,
+                    ) { openLocalSourceHelpGuide() }
+                } else {
+                    EmptyView.Action(MR.strings.retry, retryAction)
+                }
 
-            if (presenter.source is HttpSource) {
-                actions += EmptyView.Action(
-                    MR.strings.open_in_webview,
-                ) { openInWebView() }
+                if (presenter.source is HttpSource) {
+                    actions += EmptyView.Action(
+                        MR.strings.open_in_webview,
+                    ) { openInWebView() }
+                }
             }
 
             binding.emptyView.show(

@@ -419,6 +419,8 @@ suspend fun CoroutineWorker.tryToSetForeground() {
         delay(1000)
     } catch (e: IllegalStateException) {
         Logger.e(e) { "Not allowed to set foreground job" }
+    } catch (e: SecurityException) {
+        Logger.e(e) { "Not allowed to set foreground job" }
     }
 }
 

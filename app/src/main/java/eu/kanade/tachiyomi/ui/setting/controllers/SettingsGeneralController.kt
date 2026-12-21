@@ -245,7 +245,7 @@ class SettingsGeneralController : SettingsLegacyController() {
                 summary = if (missingCoverCount == 0) "All titles have a cover" else "$missingCoverCount titles have no cover"
                 isEnabled = missingCoverCount > 0
                 onClick {
-                    CoverFinderJob.startAll(context, force = true)
+                    // Open the screen; it shows the live count and the run controls.
                     startActivity(android.content.Intent(context, CoverFinderActivity::class.java))
                 }
             }

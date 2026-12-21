@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.source.browse
 
 import android.os.Bundle
+import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +12,7 @@ import eu.kanade.tachiyomi.source.kotatsu.KotatsuFilterState
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.ui.base.controller.BaseComposeController
 import eu.kanade.tachiyomi.util.system.launchIO
+import eu.kanade.tachiyomi.util.system.withUIContext
 import org.koitharu.kotatsu.parsers.model.MangaListFilterOptions
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -28,18 +30,36 @@ class KotatsuFilterController(bundle: Bundle) : BaseComposeController(bundle) {
     var loading: Boolean by mutableStateOf(true)
     var error: String? by mutableStateOf(null)
 
-    init {
+    private var loadStarted: Boolean = false
+
+    fun load(force: Boolean = false) {
+        if (!force && loadStarted) return
+        loadStarted = true
+        loading = true
+        error = null
+        if (force) options = null
         viewScope.launchIO {
             val s = source ?: return@launchIO
             try {
                 val opts = s.kotatsuFilterOptions()
-                options = opts
-                loading = false
+                withUIContext {
+                    options = opts
+                    loading = false
+                    error = null
+                }
             } catch (e: Throwable) {
-                error = e.message ?: "Filters are not available"
-                loading = false
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                withUIContext {
+                    error = e.message ?: "Filters are not available"
+                    loading = false
+                }
             }
         }
+    }
+
+    override fun onViewCreated(view: View) {
+        super.onViewCreated(view)
+        load()
     }
 
     @androidx.compose.runtime.Composable
@@ -51,12 +71,15 @@ class KotatsuFilterController(bundle: Bundle) : BaseComposeController(bundle) {
     }
 
     fun applyAndClose() {
-        val s = source ?: return
-        val opts = options ?: return
-        val filterList = stateToFilterList(s, state, opts)
-        // Find the BrowseSourceController that opened this sheet.
-        val prev = router.backstack.getOrNull(router.backstackSize - 2)?.controller as? BrowseSourceController
-        prev?.applyKotatsuFilter(state, filterList)
+        val s = source ?: run { router.popCurrentController(); return }
+        val opts = options
+        val filterList = if (opts != null) stateToFilterList(s, state, opts) else null
+        // Find the BrowseSourceController that opened this screen.
+        val prev = (targetController as? BrowseSourceController)
+            ?: (router.backstack.getOrNull(router.backstackSize - 2)?.controller as? BrowseSourceController)
+        if (filterList != null) {
+            prev?.applyKotatsuFilter(state, filterList)
+        }
         router.popCurrentController()
     }
 
@@ -69,7 +92,6 @@ class KotatsuFilterController(bundle: Bundle) : BaseComposeController(bundle) {
         state: KotatsuFilterState,
         opts: MangaListFilterOptions,
     ): FilterList {
-        // Reuse source's conversion by building FilterList from state via a helper.
         return source.kotatsuFilterListFromState(state, opts)
     }
 

@@ -88,6 +88,13 @@ object SettingsAdvancedScreen : ComposableSettings() {
                 subtitle = stringResource(MR.strings.helps_fix_bugs),
             ))
             add(getDumpCrashLog())
+            if (BuildConfig.DEBUG) {
+                add(Preference.PreferenceItem.SwitchPreference(
+                    pref = basePreferences.logCoverLoading(),
+                    title = "Log cover loading",
+                    subtitle = "Debug: record cover load timings (shown in Dump crash logs)",
+                ))
+            }
             add(getShareSourceErrorLog())
             add(getLastLibraryUpdateReport())
             add(Preference.PreferenceItem.SwitchPreference(
