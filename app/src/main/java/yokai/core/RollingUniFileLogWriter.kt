@@ -57,7 +57,7 @@ class RollingUniFileLogWriter(
             }
     )
 
-    private val loggingChannel: Channel<ByteArray> = Channel()
+    private val loggingChannel: Channel<ByteArray> = Channel(Channel.BUFFERED)
 
     init {
         coroutineScope.launchIO {

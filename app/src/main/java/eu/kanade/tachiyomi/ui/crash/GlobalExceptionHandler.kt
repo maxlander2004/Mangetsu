@@ -67,9 +67,10 @@ class GlobalExceptionHandler private constructor(
             applicationContext: Context,
             activityToBeLaunched: Class<*>,
         ) {
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
             val handler = GlobalExceptionHandler(
                 applicationContext,
-                Thread.getDefaultUncaughtExceptionHandler() as Thread.UncaughtExceptionHandler,
+                previous ?: Thread.UncaughtExceptionHandler { _, _ -> },
                 activityToBeLaunched,
             )
             Thread.setDefaultUncaughtExceptionHandler(handler)

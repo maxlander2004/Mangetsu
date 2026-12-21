@@ -184,9 +184,9 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             }
             .launchIn(scope)
 
-        setupNotificationChannels()
+        runCatching { setupNotificationChannels() }
 
-        MangaCoverMetadata.load()
+        runCatching { MangaCoverMetadata.load() }
 
         // One-time migration: remove broken stored covers, then rebuild.
         runCatching { eu.kanade.tachiyomi.data.cover.BrokenCoverMigrationJob.start(this) }
