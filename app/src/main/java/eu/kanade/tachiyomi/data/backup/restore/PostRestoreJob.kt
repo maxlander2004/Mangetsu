@@ -9,6 +9,7 @@ import androidx.work.WorkerParameters
 import eu.kanade.tachiyomi.data.cover.CoverRecoveryCoordinator
 import eu.kanade.tachiyomi.data.library.LibraryCoverSyncJob
 import eu.kanade.tachiyomi.data.library.LibraryHydrateJob
+import eu.kanade.tachiyomi.network.NoSolve
 import eu.kanade.tachiyomi.util.RestoreTrace
 import eu.kanade.tachiyomi.util.system.workManager
 import java.util.concurrent.TimeUnit
@@ -23,17 +24,25 @@ class PostRestoreJob(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         RestoreTrace.log(ctx, "post-restore start")
-        runCatching { LibraryCoverSyncJob.start(ctx) }
-        await { LibraryCoverSyncJob.isRunning(ctx) }
-        RestoreTrace.log(ctx, "post-restore cover sync done")
-        runCatching {
-            CoverRecoveryCoordinator.enqueueMissing(ctx)
-            CoverRecoveryCoordinator.startIfPending(ctx)
+        NoSolve.enterGlobal()
+        try {
+            runCatching { LibraryCoverSyncJob.start(ctx) }
+            await { LibraryCoverSyncJob.isRunning(ctx) }
+            RestoreTrace.log(ctx, "post-restore cover sync done")
+
+            runCatching { LibraryHydrateJob.start(ctx) }
+            delay(10_000)
+            RestoreTrace.log(ctx, "post-restore hydrate done")
+
+            runCatching {
+                CoverRecoveryCoordinator.enqueueMissing(ctx)
+                CoverRecoveryCoordinator.startIfPending(ctx)
+            }
+            await { CoverRecoveryCoordinator.isRunning(ctx) }
+            RestoreTrace.log(ctx, "post-restore cover recovery done")
+        } finally {
+            NoSolve.exitGlobal()
         }
-        await { CoverRecoveryCoordinator.isRunning(ctx) }
-        RestoreTrace.log(ctx, "post-restore cover recovery done")
-        runCatching { LibraryHydrateJob.start(ctx) }
-        RestoreTrace.log(ctx, "post-restore hydrate started")
         return Result.success()
     }
 

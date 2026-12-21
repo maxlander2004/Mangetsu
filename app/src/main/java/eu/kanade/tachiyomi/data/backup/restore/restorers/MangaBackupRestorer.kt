@@ -99,21 +99,8 @@ class MangaBackupRestorer(
                 manga.id?.let { KotatsuPendingReadAnchors.put(it, backupManga) }
             }
 
-            // Only fetch the full chapter list from the source when the backup did not
-            // already carry chapters. Backups normally include the full chapter list,
-            // so fetching again for every restored title makes large imports very slow.
-            if (chapters.isEmpty()) {
-                runCatching {
-                    val source = sourceManager.get(manga.source)
-                    if (source != null) {
-                        val fetched = source.getChapterList(manga)
-                        if (fetched.isNotEmpty()) {
-                            // Restore is a first import: these chapters are not updates.
-                            syncChaptersWithSource(fetched, manga, source, isInitialImport = true)
-                        }
-                    }
-                }
-            }
+            // Restore must stay database-only: do not fetch chapter lists from sources
+            // here. Covers and chapter refresh happen in the chained post-restore jobs.
             // If an anchor is still pending (source down / chapters not loaded), record it.
             if (hasAnchor && manga.id != null &&
                 eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuPendingReadAnchors.get(manga.id!!) != null

@@ -14,6 +14,7 @@ import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesBackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaBackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceBackupRestorer
+import eu.kanade.tachiyomi.network.NoSolve
 import eu.kanade.tachiyomi.util.BackupUtil
 import eu.kanade.tachiyomi.util.RestoreTrace
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
@@ -46,6 +47,9 @@ class BackupRestorer(
     private var sourceMapping: Map<Long, String> = emptyMap()
 
     private val errors = mutableListOf<Pair<Date, String>>()
+    private val restoreProblems = mutableListOf<String>()
+    private val titleDurations = mutableListOf<Pair<Int, Long>>()
+    private val skipTitles = mutableSetOf<Int>()
 
     suspend fun restore(uri: Uri, localFile: File? = null) {
         val startTime = System.currentTimeMillis()
@@ -53,11 +57,18 @@ class BackupRestorer(
         lastProgressNotify = 0L
         lastProgressPercent = -1
         errors.clear()
+        restoreProblems.clear()
+        titleDurations.clear()
+        skipTitles.clear()
         RestoreTrace.log(context, "restore start local=${localFile?.name} size=${localFile?.length()}")
-
+        NoSolve.enterGlobal()
+        try {
         val checkpointKey = localFile?.let { "${it.name}:${it.length()}:${it.lastModified()}" }
         performRestore(uri, localFile, checkpointKey)
         RestoreCheckpoint.clear(context)
+        } finally {
+            NoSolve.exitGlobal()
+        }
 
         val endTime = System.currentTimeMillis()
         val time = endTime - startTime
@@ -153,6 +164,19 @@ class BackupRestorer(
         val checkpoint = if (checkpointKey != null) RestoreCheckpoint.read(context) else null
         val startIndex = checkpoint?.takeIf { it.key == checkpointKey }?.index?.coerceIn(0, total) ?: 0
         restoreProgress = startIndex
+        // Detect a repeated crash on the same in-flight title and skip it on the second try.
+        val inflightIndex = RestoreInFlight.read(context)
+        if (inflightIndex != null && inflightIndex == startIndex) {
+            val counts = RestoreCrashCounts.read(context)
+            val newCount = (counts[inflightIndex] ?: 0) + 1
+            RestoreCrashCounts.write(context, inflightIndex, newCount)
+            if (newCount >= 2) {
+                skipTitles.add(inflightIndex)
+                restoreProblems.add("Skipped title index $inflightIndex after repeated crash")
+                RestoreTrace.log(context, "skipping title index $inflightIndex after $newCount crashes")
+            }
+        }
+        RestoreInFlight.clear(context)
         if (startIndex > 0) {
             RestoreTrace.log(context, "resuming restore at $startIndex of $total")
             notifier.showRestoreProgress(
@@ -187,7 +211,14 @@ class BackupRestorer(
             // Restore individual manga
             backup.backupManga.forEachIndexed { index, manga ->
                 if (index < startIndex) return@forEachIndexed
+                if (skipTitles.contains(index)) {
+                    RestoreTrace.log(context, "skipping title index $index (${manga.title})")
+                    return@forEachIndexed
+                }
                 ensureActive()
+                RestoreInFlight.write(context, index)
+                RestoreTrace.log(context, "in flight: index $index, title url ${manga.url}")
+                val titleStart = System.currentTimeMillis()
                 mangaBackupRestorer.restoreManga(
                     manga,
                     backup.backupCategories,
@@ -200,15 +231,23 @@ class BackupRestorer(
                         addError("${manga.title} [$sourceName]: ${e.message}")
                     },
                 )
+                RestoreInFlight.clear(context)
+                val titleDuration = System.currentTimeMillis() - titleStart
+                titleDurations.add(index to titleDuration)
                 val done = index + 1
                 if (checkpointKey != null && (done % CHECKPOINT_BATCH == 0 || done == total)) {
                     RestoreCheckpoint.write(context, checkpointKey, done)
                 }
                 if (done % TRACE_EVERY == 0 || done == total) {
-                    RestoreTrace.log(context, "restored $done/$total")
+                    RestoreTrace.log(context, "restored $done/$total (last title ${titleDuration}ms)")
                 }
             }
         }
+        // Log the slowest titles to help find restore stalls.
+        titleDurations.sortedByDescending { it.second }.take(5).forEach { (idx, dur) ->
+            RestoreTrace.log(context, "slow title index=$idx duration=${dur}ms")
+        }
+        restoreProblems.forEach { addError(it) }
         // TODO: optionally trigger online library + tracker update
     }
 
@@ -267,7 +306,7 @@ class BackupRestorer(
     }
 
     companion object {
-        private const val CHECKPOINT_BATCH = 25
+        private const val CHECKPOINT_BATCH = 10
         private const val TRACE_EVERY = 50
         private const val PROGRESS_INTERVAL_MS = 500L
         private const val MAX_ERRORS = 1000

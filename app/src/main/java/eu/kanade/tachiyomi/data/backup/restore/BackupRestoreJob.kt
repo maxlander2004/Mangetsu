@@ -67,6 +67,8 @@ class BackupRestoreJob(val context: Context, workerParams: WorkerParameters) : C
                 restorer.restore(uri = uri ?: Uri.EMPTY, localFile = localFile)
                 RestoreTrace.log(context, "restore job success")
                 RestoreCheckpoint.clear(context)
+                RestoreInFlight.clear(context)
+                RestoreCrashCounts.clear(context)
                 localFile?.delete()
                 Result.success()
             } catch (e: Exception) {

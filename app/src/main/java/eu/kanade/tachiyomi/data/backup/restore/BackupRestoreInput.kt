@@ -32,6 +32,37 @@ object BackupRestoreInput {
     }
 }
 
+/** Tracks the title index currently being restored, for crash-loop detection. */
+object RestoreInFlight {
+    private const val FILE_NAME = "inflight.txt"
+    private fun file(context: Context) = File(BackupRestoreInput.dir(context), FILE_NAME)
+    fun read(context: Context): Int? = runCatching { file(context).readText().trim().toIntOrNull() }.getOrNull()
+    fun write(context: Context, index: Int) { runCatching { file(context).writeText(index.toString()) } }
+    fun clear(context: Context) { runCatching { file(context).delete() } }
+}
+
+/** Counts how many times a given title index has crashed during restore. */
+object RestoreCrashCounts {
+    private const val FILE_NAME = "crashcounts.txt"
+    private fun file(context: Context) = File(BackupRestoreInput.dir(context), FILE_NAME)
+    fun read(context: Context): Map<Int, Int> = runCatching {
+        file(context).readLines().mapNotNull { line ->
+            val parts = line.split(":")
+            val idx = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+            val count = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            idx to count
+        }.toMap()
+    }.getOrNull() ?: emptyMap()
+    fun write(context: Context, index: Int, count: Int) {
+        runCatching {
+            val current = read(context).toMutableMap()
+            current[index] = count
+            file(context).writeText(current.entries.joinToString("\n") { "${it.key}:${it.value}" })
+        }
+    }
+    fun clear(context: Context) { runCatching { file(context).delete() } }
+}
+
 /** Resume point for a restore, keyed by the backup file, written every batch of titles. */
 object RestoreCheckpoint {
     private const val FILE_NAME = "checkpoint.txt"
@@ -48,7 +79,12 @@ object RestoreCheckpoint {
     }.getOrNull()
 
     fun write(context: Context, key: String, index: Int) {
-        runCatching { file(context).writeText("$key\n$index\n") }
+        runCatching {
+            val target = file(context)
+            val tmp = File(target.parentFile, target.name + ".tmp")
+            tmp.writeText("$key\n$index\n")
+            tmp.renameTo(target)
+        }
     }
 
     fun clear(context: Context) {
