@@ -66,6 +66,26 @@ abstract class LibraryHolder(
         if (view != null && icon != null) {
             view.text = icon
             view.contentDescription = LibraryTileStateRules.label(state)
+            if (state == LibraryTileState.FAILED) {
+                val mangaId = item.manga.manga.id
+                view.setOnClickListener {
+                    if (mangaId != null) {
+                        eu.kanade.tachiyomi.data.cover.CoverFinderJob.startSingle(itemView.context, mangaId)
+                        android.widget.Toast.makeText(itemView.context, "Retrying cover…", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                view.setOnLongClickListener {
+                    val reason = runCatching {
+                        eu.kanade.tachiyomi.data.cover.CoverTitleStateStore(itemView.context)
+                            .get(mangaId ?: -1).lastError
+                    }.getOrNull().orEmpty().ifBlank { "Scan failed" }
+                    android.widget.Toast.makeText(itemView.context, reason, android.widget.Toast.LENGTH_LONG).show()
+                    true
+                }
+            } else {
+                view.setOnClickListener(null)
+                view.setOnLongClickListener(null)
+            }
         }
     }
 

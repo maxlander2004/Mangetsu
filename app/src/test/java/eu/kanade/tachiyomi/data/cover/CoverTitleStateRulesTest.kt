@@ -86,4 +86,45 @@ class CoverTitleStateRulesTest {
     fun refreshCap() {
         assertEquals(60, CoverTitleStateRules.REFRESH_CAP)
     }
+
+    @Test
+    fun blankCoverEligibleEvenIfNotDone() {
+        assertTrue(
+            CoverTitleStateRules.shouldRecheckOnRefresh(
+                restoreFillDone = false,
+                missAttempts = 10,
+                lastCheckedAt = 0L,
+                now = 1000L,
+                hasValidCover = false,
+            ),
+        )
+    }
+
+    @Test
+    fun blankCoverThrottledWithin24h() {
+        val now = 100_000L
+        assertFalse(
+            CoverTitleStateRules.shouldRecheckOnRefresh(
+                restoreFillDone = false,
+                missAttempts = 0,
+                lastCheckedAt = now - 1000L,
+                now = now,
+                hasValidCover = false,
+            ),
+        )
+    }
+
+    @Test
+    fun blankCoverEligibleAfter24h() {
+        val now = 100_000L
+        assertTrue(
+            CoverTitleStateRules.shouldRecheckOnRefresh(
+                restoreFillDone = false,
+                missAttempts = 0,
+                lastCheckedAt = now - CoverTitleStateRules.DAY_MS - 1,
+                now = now,
+                hasValidCover = false,
+            ),
+        )
+    }
 }
