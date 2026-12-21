@@ -37,6 +37,10 @@ class PostRestoreJob(context: Context, params: WorkerParameters) : CoroutineWork
             }
             await { CoverRecoveryCoordinator.isRunning(ctx) }
             RestoreTrace.log(ctx, "post-restore cover recovery done")
+        runCatching {
+            ctx.getSharedPreferences("cover_express", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("pending", true).apply()
+        }
         return Result.success()
     }
 

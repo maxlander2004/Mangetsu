@@ -84,6 +84,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -124,6 +125,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val notCheckedCount = AtomicInteger(0)
     private val coverTitleStateStore = CoverTitleStateStore(context)
     private val coverRefreshCount = AtomicInteger(0)
+    private var coverExpressResult: eu.kanade.tachiyomi.data.cover.CoverExpress.Result? = null
     private val circuitBreaker = LibraryUpdateCircuitBreaker()
 
     private var extraDeferredJobs = mutableListOf<Deferred<Any>>()
@@ -235,7 +237,24 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
         return withIOContext {
             try {
+                val blankTitles = if (target == Target.CHAPTERS) {
+                    mangaList.map { it.manga }.filter { m ->
+                        !m.isLocal() && runCatching { !coverFinder.hasValidCover(m) }.getOrDefault(false)
+                    }
+                } else emptyList()
+                val expressDeferred = if (blankTitles.isNotEmpty() && eu.kanade.tachiyomi.data.cover.CoverExpress.isEnabled(context)) {
+                    kotlinx.coroutines.coroutineScope {
+                        async {
+                            val ce = eu.kanade.tachiyomi.data.cover.CoverExpress(
+                                context, coverFinder, coverCache, sourceManager, updateManga,
+                                eu.kanade.tachiyomi.data.cover.CoverTitleStateStore(context),
+                            )
+                            ce.run(blankTitles, this)
+                        }
+                    }
+                } else null
                 launchTarget(target, mangaList)
+                coverExpressResult = expressDeferred?.await()
                 Result.success()
             } catch (e: Exception) {
                 if (e is CancellationException) {
