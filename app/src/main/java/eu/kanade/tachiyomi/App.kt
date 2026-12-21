@@ -109,6 +109,21 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
     override fun onCreate() {
         super<Application>.onCreate()
 
+        // The :error_handler process must never run Koin/WorkManager/parser loading: those
+        // can crash during start and hide the crash screen. Do the minimum and return.
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getProcessName()
+        } else {
+            null
+        }
+        val isErrorProcess = processName != null && processName.endsWith(":error_handler")
+        if (isErrorProcess) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching { WebView.setDataDirectorySuffix(processName) }
+            }
+            return
+        }
+
         // TLS 1.3 support for Android 10 and below
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             Security.insertProviderAt(Conscrypt.newProvider(), 1)
@@ -174,7 +189,7 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         MangaCoverMetadata.load()
 
         // One-time migration: remove broken stored covers, then rebuild.
-        eu.kanade.tachiyomi.data.cover.BrokenCoverMigrationJob.start(this)
+        runCatching { eu.kanade.tachiyomi.data.cover.BrokenCoverMigrationJob.start(this) }
         // No launch-time hydrate/fill: covers are handled by restore fill and library refresh.
         preferences.nightMode().changes()
             .onEach { AppCompatDelegate.setDefaultNightMode(it) }

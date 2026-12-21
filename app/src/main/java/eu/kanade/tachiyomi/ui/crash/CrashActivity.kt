@@ -106,6 +106,14 @@ class CrashActivity : AppCompatActivity() {
                             onClick = {
                                 copyReport(context, reportText)
                                 context.toast(context.getString(MR.strings.crash_report_copied))
+                            },
+                        ) {
+                            Text(text = "Copy")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                copyReport(context, reportText)
+                                context.toast(context.getString(MR.strings.crash_report_copied))
                                 context.openInBrowser(issueUrl(reportText))
                             },
                         ) {
