@@ -154,6 +154,12 @@ class BackupNotifier(private val context: Context) {
             // Clear old actions if they exist
             clearActions()
 
+            addAction(
+                R.drawable.ic_refresh_24dp,
+                "Fill covers now",
+                NotificationReceiver.fillCoversNowPendingBroadcast(context, Notifications.ID_RESTORE_COMPLETE),
+            )
+
             if (hasLog && !path.isNullOrEmpty() && !file.isNullOrEmpty()) {
                 val destFile = File(path, file)
                 val uri = destFile.getUriCompat(context)
