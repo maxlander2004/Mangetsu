@@ -9,7 +9,6 @@ import androidx.work.WorkerParameters
 import eu.kanade.tachiyomi.data.cover.CoverRecoveryCoordinator
 import eu.kanade.tachiyomi.data.library.LibraryCoverSyncJob
 import eu.kanade.tachiyomi.data.library.LibraryHydrateJob
-import eu.kanade.tachiyomi.network.NoSolve
 import eu.kanade.tachiyomi.util.RestoreTrace
 import eu.kanade.tachiyomi.util.system.workManager
 import java.util.concurrent.TimeUnit
@@ -24,9 +23,7 @@ class PostRestoreJob(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         RestoreTrace.log(ctx, "post-restore start")
-        NoSolve.enterGlobal()
-        try {
-            runCatching { LibraryCoverSyncJob.start(ctx) }
+        runCatching { LibraryCoverSyncJob.start(ctx) }
             await { LibraryCoverSyncJob.isRunning(ctx) }
             RestoreTrace.log(ctx, "post-restore cover sync done")
 
@@ -40,9 +37,6 @@ class PostRestoreJob(context: Context, params: WorkerParameters) : CoroutineWork
             }
             await { CoverRecoveryCoordinator.isRunning(ctx) }
             RestoreTrace.log(ctx, "post-restore cover recovery done")
-        } finally {
-            NoSolve.exitGlobal()
-        }
         return Result.success()
     }
 
