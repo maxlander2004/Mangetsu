@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.crash
 import android.content.Context
 import android.content.Intent
 import co.touchlab.kermit.Logger
+import eu.kanade.tachiyomi.util.RestoreTrace
 import eu.kanade.tachiyomi.util.system.e
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -33,6 +34,12 @@ class GlobalExceptionHandler private constructor(
     override fun uncaughtException(thread: Thread, exception: Throwable) {
         try {
             Logger.e(exception)
+            runCatching {
+                RestoreTrace.log(
+                    applicationContext,
+                    "uncaught exception on thread ${thread.name}:\n${exception.stackTraceToString()}",
+                )
+            }
             launchActivity(applicationContext, activityToBeLaunched, exception)
             exitProcess(0)
         } catch (_: Exception) {

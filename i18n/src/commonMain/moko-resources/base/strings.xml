@@ -809,6 +809,8 @@
     <string name="backup_created">Backup created</string>
     <string name="restore_completed">Restore completed</string>
     <string name="restore_error">Failed to restore backup</string>
+    <string name="restore_backup_file_missing">The backup file is no longer available. Select it again.</string>
+    <string name="restore_resuming">Resuming restore (%1$d of %2$d)</string>
     <string name="restore_missing_sources">Missing sources:</string>
     <string name="restore_missing_trackers">Trackers not logged into:</string>
     <string name="restore_content_full">Data from the backup file will be restored.\n\nYou will need to install any missing extensions and log in to tracking services afterwards to use them.</string>

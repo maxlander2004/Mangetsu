@@ -5,6 +5,7 @@ import android.net.Uri
 import eu.kanade.tachiyomi.data.backup.create.BackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuBackupConverter
+import java.io.File
 import java.io.InputStream
 import okio.buffer
 import okio.gzip
@@ -20,6 +21,11 @@ object BackupUtil {
      */
     fun decodeBackup(context: Context, uri: Uri): Backup {
         return context.contentResolver.openInputStream(uri)!!.use { decodeBackup(context, it) }
+    }
+
+    /** Decode a backup from a local copy in app storage. */
+    fun decodeBackup(context: Context, file: File): Backup {
+        return file.inputStream().buffered().use { decodeBackup(context, it) }
     }
 
     fun decodeBackup(context: Context, stream: InputStream): Backup {

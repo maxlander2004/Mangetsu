@@ -49,6 +49,10 @@ class CrashLogUtil(private val context: Context) {
                     append(eu.kanade.tachiyomi.network.CoverLoadLog.summary())
                     append("\n")
                     append(eu.kanade.tachiyomi.network.CoverLoadLog.text())
+                    append("\n\n----- Process exit reasons -----\n")
+                    append(ProcessExitLog.read(context))
+                    append("\n----- Restore trace -----\n")
+                    append(RestoreTrace.read(context))
                     append("\n\n----- logcat -----\n")
                     append(logcat)
                 },

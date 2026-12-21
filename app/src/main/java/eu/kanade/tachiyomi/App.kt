@@ -132,6 +132,8 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
         // first screen does not wait for a file read, a signature check or a DexClassLoader.
         runCatching { ParserBundleUpdateWorker.schedule(this) }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Record how the last process ended, for "Dump crash logs".
+            runCatching { eu.kanade.tachiyomi.util.ProcessExitLog.record(this@App) }
             // Load a downloaded parser bundle, if one is verified and newer.
             runCatching { ParserBundleLoader.loadOnStartup(this@App) }
             runCatching {
