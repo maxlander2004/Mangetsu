@@ -262,7 +262,9 @@ class MangaCoverFetcher(
             val plain = plainBuilder.build()
             val second = runCatching { execute(callFactoryLazy.value, plain) }
             if (second.isSuccess) return second.getOrThrow()
-            Logger.e(second.exceptionOrNull() ?: first.exceptionOrNull()!!) {
+            val err = second.exceptionOrNull() ?: first.exceptionOrNull()!!
+            if (err is kotlinx.coroutines.CancellationException) throw err
+            Logger.e(err) {
                 "Cover request failed for ${request.url} and plain retry"
             }
         }
