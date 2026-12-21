@@ -359,10 +359,19 @@ class MangaCoverFetcher(
                 Logger.w { "Rejected cover response for ${cacheFile.name}: invalid image" }
                 return null
             }
+            // Resize large covers to a max width of 600 px and re-encode as JPEG so that
+            // covers fetched while browsing stay small (kilobytes) instead of full-res.
+            val toWrite = resizeCoverBytes(bytes, bounds.outWidth, bounds.outHeight) ?: bytes
+            val rb = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching { android.graphics.BitmapFactory.decodeByteArray(toWrite, 0, toWrite.size, rb) }
+            if (!eu.kanade.tachiyomi.data.cover.CoverImageValidator.isValidStoredCover(toWrite, rb.outWidth, rb.outHeight)) {
+                Logger.w { "Rejected resized cover response for ${cacheFile.name}: invalid image" }
+                return null
+            }
             cacheFile.parentFile?.mkdirs()
             val tempFile = File(cacheFile.parentFile, cacheFile.name + ".tmp")
             tempFile.delete()
-            tempFile.writeBytes(bytes)
+            tempFile.writeBytes(toWrite)
             try {
                 java.nio.file.Files.move(
                     tempFile.toPath(),
@@ -378,6 +387,32 @@ class MangaCoverFetcher(
             cacheFile.takeIf { it.exists() }
         } catch (e: Exception) {
             Logger.e(e) { "Failed to write response data to cover cache ${cacheFile.name}" }
+            null
+        }
+    }
+
+    private fun resizeCoverBytes(bytes: ByteArray, width: Int, height: Int): ByteArray? {
+        if (width <= 0 || height <= 0) return null
+        val maxDim = 600
+        return try {
+            val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val scale = if (maxOf(bitmap.width, bitmap.height) > maxDim) {
+                maxDim.toFloat() / maxOf(bitmap.width, bitmap.height)
+            } else 1f
+            val scaled = if (scale < 1f) {
+                android.graphics.Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                )
+            } else bitmap
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+            if (scaled !== bitmap) scaled.recycle()
+            bitmap.recycle()
+            out.toByteArray()
+        } catch (e: Exception) {
             null
         }
     }
