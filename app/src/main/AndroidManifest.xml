@@ -48,7 +48,7 @@
         <activity
             android:process=":error_handler"
             android:name=".ui.crash.CrashActivity"
-            android:exported="true" />
+            android:exported="false" />
 
         <activity
             android:name=".ui.coverfinder.CoverFinderActivity"
