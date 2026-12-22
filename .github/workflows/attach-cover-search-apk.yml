@@ -1,0 +1,45 @@
+name: Attach cover-search APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: URL of the APK file
+        required: true
+        default: https://github.com/maxlander2004/Mangetsu/raw/freebuff/71f5f1bb1ad48a5f4f3bb071/release-artifacts/Mangetsu-cover-search-debug1-arm64-v8a.apk
+      sha256:
+        description: Expected SHA-256 of the APK
+        required: true
+        default: 39f42e75aa39d1ddb9313d40d87e29304f14c06695e356d744a3a88f67103289
+
+permissions:
+  contents: write
+
+env:
+  GH_REPO: maxlander2004/Mangetsu
+  APK_NAME: Mangetsu-cover-search-debug1-arm64-v8a.apk
+  RELEASE_TAG: cover-search-debug-1
+
+jobs:
+  attach:
+    name: Attach APK to release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK
+        env:
+          SOURCE_URL: ${{ inputs.source_url }}
+        run: curl -fL --retry 3 -o "$APK_NAME" "$SOURCE_URL"
+
+      - name: Check the APK
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          ls -l "$APK_NAME"
+          actual="$(sha256sum "$APK_NAME" | cut -d' ' -f1)"
+          echo "sha256: $actual"
+          test "$actual" = "$EXPECTED"
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" "$APK_NAME" --clobber
