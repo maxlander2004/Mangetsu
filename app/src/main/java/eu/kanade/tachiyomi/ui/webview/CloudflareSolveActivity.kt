@@ -3,19 +3,25 @@ package eu.kanade.tachiyomi.ui.webview
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
-import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.WindowCompat
 import eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs
 import eu.kanade.tachiyomi.databinding.ActivityCloudflareSolveBinding
 import eu.kanade.tachiyomi.network.AppVisibility
@@ -28,47 +34,61 @@ import eu.kanade.tachiyomi.network.UserAgentPool
 import eu.kanade.tachiyomi.network.browserLikeUserAgent
 import eu.kanade.tachiyomi.util.system.WebViewClientCompat
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
+import org.json.JSONObject
+import org.json.JSONTokener
 import yokai.i18n.MR
 import yokai.util.lang.getString
 
 /**
  * Manual step of the Cloudflare solver.
  *
- * The automatic attempt now runs hidden in the network layer and the user never sees it.
- * This dialog opens only when that attempt failed, so the page is shown straight away and
- * the user completes the check by hand.
+ * The automatic attempt runs hidden in the network layer. This screen opens only when that
+ * attempt failed. By default it is a Tachiyomi-style overlay: a translucent, dimmed window
+ * with only the Turnstile box floating in the middle, so the app behind stays visible.
+ *
+ * A kill switch (`cloudflare_overlay_style`, default ON) restores the old full-screen look.
  */
 class CloudflareSolveActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityCloudflareSolveBinding
     private val handler = Handler(Looper.getMainLooper())
 
+    private var overlayStyle = true
     private var completed = false
     private var checking = false
     private var blockedDetected = false
+    private var bannerShown = false
+    private var limitReached = false
+    private var fullScreenMode = false
+    private var measuring = false
 
     private var targetUrl: String = ""
     private var host: String = ""
     private var webViewUserAgent: String = ""
     private var okProbeCount: Int = 0
-    private var actionsShown: Boolean = false
     private val challengeCounter = CloudflareChallengeCounter()
-    private var limitReached: Boolean = false
 
     private val manualTimeoutRunnable = Runnable {
         if (!completed) timeoutVerification()
     }
 
-    private val showActionsRunnable = Runnable {
-        if (completed) return@Runnable
-        actionsShown = true
-        binding.manualActions.visibility = View.VISIBLE
+    /** Shows the small action banner after 60 s without success (overlay) or 20 s (legacy). */
+    private val bannerRunnable = Runnable {
+        if (!completed) showBanner()
+    }
+
+    /** Subtle "Tap the box to continue" hint after 10 s without a tap. Only in overlay mode. */
+    private val hintRunnable = Runnable {
+        if (completed || !overlayStyle) return@Runnable
+        if (challengeCounter.touched || bannerShown) return@Runnable
+        binding.hint.visibility = View.VISIBLE
     }
 
     private val pollRunnable = object : Runnable {
         override fun run() {
             if (completed) return
             checkState()
+            if (overlayStyle) measureWidget()
             handler.postDelayed(this, POLL_INTERVAL_MS)
         }
     }
@@ -76,7 +96,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        overlayStyle = CloudflareSolvePrefs.overlayStyle(this)
 
         targetUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         host = intent.getStringExtra(EXTRA_HOST).orEmpty()
@@ -91,25 +111,16 @@ class CloudflareSolveActivity : AppCompatActivity() {
             finish()
             return
         }
-        co.touchlab.kermit.Logger.i { "Cloudflare manual solve start host=$host" }
+        co.touchlab.kermit.Logger.i { "Cloudflare manual solve start host=$host overlay=$overlayStyle" }
 
         binding = ActivityCloudflareSolveBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Show as a smaller dialog instead of taking over the whole screen.
-        window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.92).toInt(),
-            (resources.displayMetrics.heightPixels * 0.78).toInt(),
-        )
-
-        binding.manualText.text = getString(MR.strings.captcha_automatic_check_failed)
-        binding.manualCloseButton.text = getString(MR.strings.close)
-        binding.reloadButton.text = getString(MR.strings.reload)
-        binding.desktopButton.text = getString(MR.strings.try_desktop_mode)
-
-        binding.manualCloseButton.setOnClickListener { cancelVerification() }
-        binding.reloadButton.setOnClickListener { restartPage(desktop = false) }
-        binding.desktopButton.setOnClickListener { restartPage(desktop = true) }
+        if (overlayStyle) {
+            applyOverlayChrome()
+        } else {
+            applyLegacyChrome()
+        }
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -130,9 +141,68 @@ class CloudflareSolveActivity : AppCompatActivity() {
         setupWebView()
 
         handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
-        handler.postDelayed(showActionsRunnable, ACTIONS_DELAY_MS)
+        handler.postDelayed(bannerRunnable, if (overlayStyle) ACTIONS_DELAY_MS else LEGACY_ACTIONS_DELAY_MS)
         handler.postDelayed(pollRunnable, POLL_INTERVAL_MS)
+        if (overlayStyle) handler.postDelayed(hintRunnable, HINT_DELAY_MS)
         binding.webView.loadUrl(targetUrl)
+
+        runCatching { overridePendingTransition(android.R.anim.fade_in, 0) }
+    }
+
+    /** Translucent, edge-to-edge, centered card. The app behind stays visible. */
+    private fun applyOverlayChrome() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        runCatching {
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.TRANSPARENT
+        }
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        binding.root.setBackgroundColor(Color.TRANSPARENT)
+        binding.manualBar.visibility = View.GONE
+        binding.hint.visibility = View.GONE
+
+        val cardParams = binding.card.layoutParams as LinearLayout.LayoutParams
+        cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT
+        cardParams.height = dp(96)
+        cardParams.setMargins(dp(16), 0, dp(16), 0)
+        binding.card.layoutParams = cardParams
+        binding.centerBox.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { gravity = android.view.Gravity.CENTER }
+        binding.centerBox.gravity = android.view.Gravity.CENTER_HORIZONTAL
+    }
+
+    /** Kill switch OFF: the old opaque full-screen page with the top bar. */
+    private fun applyLegacyChrome() {
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        val bg = resolveThemeBackground()
+        window.setBackgroundDrawable(ColorDrawable(bg))
+        binding.root.setBackgroundColor(bg)
+        binding.manualBar.visibility = View.VISIBLE
+        binding.manualText.text = getString(MR.strings.captcha_automatic_check_failed)
+        binding.manualCloseButton.text = getString(MR.strings.close)
+        binding.manualCloseButton.setOnClickListener { cancelVerification() }
+        binding.hint.visibility = View.GONE
+
+        val cardParams = binding.card.layoutParams as LinearLayout.LayoutParams
+        cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT
+        cardParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+        cardParams.setMargins(0, 0, 0, 0)
+        binding.card.layoutParams = cardParams
+        binding.centerBox.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+    }
+
+    private fun resolveThemeBackground(): Int {
+        val value = TypedValue()
+        return if (theme.resolveAttribute(android.R.attr.colorBackground, value, true)) {
+            if (value.resourceId != 0) ContextCompat.getColor(this, value.resourceId) else value.data
+        } else {
+            Color.BLACK
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -140,8 +210,10 @@ class CloudflareSolveActivity : AppCompatActivity() {
         binding.webView.apply {
             setDefaultSettings()
             settings.javaScriptCanOpenWindowsAutomatically = true
+            setBackgroundColor(Color.TRANSPARENT)
             setOnTouchListener { _, _ ->
                 challengeCounter.markTouched()
+                binding.hint.visibility = View.GONE
                 false
             }
             webViewClient = object : WebViewClientCompat() {
@@ -150,17 +222,28 @@ class CloudflareSolveActivity : AppCompatActivity() {
                     co.touchlab.kermit.Logger.i { "Cloudflare manual page started host=$host url=$url" }
                     val rayId = runCatching { url.substringAfter("ray=", "").substringBefore("&") }.getOrNull()
                     challengeCounter.onNavigation(rayId, url, System.currentTimeMillis())
-                    co.touchlab.kermit.Logger.i { "Cloudflare manual cycle=${challengeCounter.cycles} reason=navigation seconds=${challengeCounter.secondsOnPage()} touched=${challengeCounter.touched}" }
+                    co.touchlab.kermit.Logger.i {
+                        "Cloudflare manual cycle=${challengeCounter.cycles} reason=navigation " +
+                            "seconds=${challengeCounter.secondsOnPage()} touched=${challengeCounter.touched}"
+                    }
                 }
+
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
-                    co.touchlab.kermit.Logger.i { "Cloudflare manual page finished host=$host url=$url title=${view.title}" }
+                    co.touchlab.kermit.Logger.i {
+                        "Cloudflare manual page finished host=$host url=$url title=${view.title}"
+                    }
                     view.evaluateJavascript(
                         "(function(){try{return JSON.stringify({ua:navigator.userAgent,brands:(navigator.userAgentData&&navigator.userAgentData.brands)||null,webdriver:navigator.webdriver});}catch(e){return '{}';}})();",
                     ) { raw -> co.touchlab.kermit.Logger.i { "Cloudflare manual navigator host=$host raw=$raw" } }
-                    val cookies = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
+                    val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
                     val clearance = cookies?.split(";")?.map { it.trim() }?.firstOrNull { it.startsWith("cf_clearance=") }
                     co.touchlab.kermit.Logger.i { "Cloudflare manual cf_clearance host=$host value=${clearance?.take(24) ?: "none"}" }
+                    if (overlayStyle) {
+                        view.evaluateJavascript(OVERLAY_STYLE_JS, null)
+                        handler.postDelayed({ measureWidget() }, 200)
+                        handler.postDelayed({ measureWidget() }, 800)
+                    }
                     checkState()
                 }
             }
@@ -179,18 +262,78 @@ class CloudflareSolveActivity : AppCompatActivity() {
         return ua?.takeIf { it.isNotBlank() } ?: engineUa
     }
 
+    /**
+     * Resizes the card from the real widget height. Reports `full=true` for a full challenge
+     * page (title "Just a moment...", logo, text); in that case nothing is hidden and the
+     * WebView grows to the whole screen instead.
+     */
+    private fun measureWidget() {
+        if (completed || measuring || fullScreenMode) return
+        val view = binding.webView
+        measuring = true
+        view.evaluateJavascript(WIDGET_METRICS_JS) { raw ->
+            measuring = false
+            if (completed) return@evaluateJavascript
+            val json = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull() ?: return@evaluateJavascript
+            val obj = runCatching { JSONObject(json) }.getOrNull() ?: return@evaluateJavascript
+            val full = obj.optBoolean("full", false)
+            if (full) {
+                setFullScreen(true)
+            } else {
+                val height = obj.optDouble("height", 0.0)
+                if (height > 0.0) resizeCard(height)
+            }
+        }
+    }
+
+    private fun resizeCard(heightCssPx: Double) {
+        val density = resources.displayMetrics.density
+        val minPx = dp(80)
+        val maxPx = (resources.displayMetrics.heightPixels * 0.9f).toInt()
+        val target = (heightCssPx * density).toInt().coerceIn(minPx, maxPx)
+        val params = binding.card.layoutParams
+        if (params.height != target) {
+            params.height = target
+            binding.card.layoutParams = params
+        }
+    }
+
+    /** Full challenge page: show the whole page, hide nothing. */
+    private fun setFullScreen(full: Boolean) {
+        if (fullScreenMode == full) return
+        fullScreenMode = full
+        binding.hint.visibility = View.GONE
+        val cardParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            if (full) ViewGroup.LayoutParams.MATCH_PARENT else dp(96),
+        )
+        if (!full) cardParams.setMargins(dp(16), 0, dp(16), 0)
+        binding.card.layoutParams = cardParams
+        binding.centerBox.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            if (full) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { gravity = android.view.Gravity.CENTER }
+        binding.centerBox.gravity = android.view.Gravity.CENTER_HORIZONTAL
+    }
+
     private fun restartPage(desktop: Boolean) {
         if (completed) return
         okProbeCount = 0
-        actionsShown = false
+        bannerShown = false
+        limitReached = false
+        fullScreenMode = false
+        challengeCounter.reset()
         binding.manualActions.visibility = View.GONE
+        binding.hint.visibility = View.GONE
         webViewUserAgent = resolveUserAgent(desktop)
         binding.webView.settings.userAgentString = webViewUserAgent
         applyWebViewMetadata(desktop)
         handler.removeCallbacks(manualTimeoutRunnable)
-        handler.removeCallbacks(showActionsRunnable)
+        handler.removeCallbacks(bannerRunnable)
+        handler.removeCallbacks(hintRunnable)
         handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
-        handler.postDelayed(showActionsRunnable, ACTIONS_DELAY_MS)
+        handler.postDelayed(bannerRunnable, if (overlayStyle) ACTIONS_DELAY_MS else LEGACY_ACTIONS_DELAY_MS)
+        if (overlayStyle) handler.postDelayed(hintRunnable, HINT_DELAY_MS)
         clearClearance()
         binding.webView.loadUrl(targetUrl)
     }
@@ -206,13 +349,12 @@ class CloudflareSolveActivity : AppCompatActivity() {
                 state == "blocked" -> {
                     okProbeCount = 0
                     blockedDetected = true
-                    binding.manualActions.visibility = View.VISIBLE
+                    showBanner()
                 }
                 state == "ok" -> {
-                    val clearance = runCatching { android.webkit.CookieManager.getInstance().getCookie(binding.webView.url) }
+                    val clearance = runCatching { CookieManager.getInstance().getCookie(binding.webView.url) }
                         .getOrNull()?.contains("cf_clearance=") == true
                     if (clearance) {
-                        // Cookie present and page no longer a challenge: succeed right away.
                         succeed()
                     } else {
                         okProbeCount++
@@ -221,22 +363,16 @@ class CloudflareSolveActivity : AppCompatActivity() {
                 }
                 state == "challenge" || state == "loading" || state == "interactive" -> {
                     okProbeCount = 0
-                    val clearance = runCatching { android.webkit.CookieManager.getInstance().getCookie(binding.webView.url) }
+                    val clearance = runCatching { CookieManager.getInstance().getCookie(binding.webView.url) }
                         .getOrNull()?.contains("cf_clearance=") == true
                     if (clearance) {
-                        // Cookie present: accept immediately.
                         succeed()
                         return@evaluateJavascript
                     }
-                    if (state == "challenge" && !limitReached) {
-                        co.touchlab.kermit.Logger.i {
-                            "Cloudflare manual challenge cycle=${challengeCounter.cycles} host=$host " +
-                                "seconds=${challengeCounter.secondsOnPage()} touched=${challengeCounter.touched}"
-                        }
-                        if (challengeCounter.cycles >= 5) {
-                            limitReached = true
-                            showNonBlockingBanner()
-                        }
+                    // Cycles are counted only on real navigations (see onPageStarted),
+                    // never on a poll. A box that just waits for a tap stays at its count.
+                    if (state == "challenge") {
+                        handleRepeatedChallenge()
                     }
                 }
                 else -> {
@@ -246,22 +382,38 @@ class CloudflareSolveActivity : AppCompatActivity() {
         }
     }
 
-    private fun showNonBlockingBanner() {
-        if (completed) return
-        co.touchlab.kermit.Logger.w { "Cloudflare manual repeated challenge host=$host cycles=${challengeCounter.cycles}" }
-        // Only pause/flip once the real cycle limit is reached.
-        CloudflareSolvePrefs.flipBrowserLikeUserAgent(this, host)
-        runCatching { eu.kanade.tachiyomi.network.CloudflareHostBreaker.pause(host) }
-        actionsShown = true
-        binding.manualActions.visibility = View.VISIBLE
-        binding.manualText.text = "Cloudflare keeps rejecting this device or network"
-        // Wire "Open in browser" and "Cancel" into the existing action buttons.
-        binding.reloadButton.text = "Open in browser"
-        binding.reloadButton.setOnClickListener {
-            runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl))) }
+    private fun handleRepeatedChallenge() {
+        if (challengeCounter.cycles < MAX_CYCLES) return
+        if (!limitReached) {
+            limitReached = true
+            co.touchlab.kermit.Logger.w {
+                "Cloudflare manual repeated challenge host=$host cycles=${challengeCounter.cycles}"
+            }
+            // Allowed only after 5 real cycles, never before.
+            CloudflareSolvePrefs.flipBrowserLikeUserAgent(this, host)
+            runCatching { eu.kanade.tachiyomi.network.CloudflareHostBreaker.pause(host) }
         }
-        binding.manualCloseButton.setOnClickListener { cancelVerification() }
-        // Keep the WebView visible and tappable; do NOT complete or stop polling.
+        showBanner()
+    }
+
+    /** Small non-blocking banner. Never a dialog over the page; the box stays visible. */
+    private fun showBanner() {
+        if (completed || bannerShown) return
+        bannerShown = true
+        binding.hint.visibility = View.GONE
+        binding.manualActions.visibility = View.VISIBLE
+        binding.reloadButton.text = "Reload"
+        binding.reloadButton.setOnClickListener { restartPage(desktop = false) }
+        binding.desktopButton.text = "Desktop mode"
+        binding.desktopButton.setOnClickListener { restartPage(desktop = true) }
+        binding.browserButton.text = "Open in browser"
+        binding.browserButton.setOnClickListener {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl)))
+            }
+        }
+        binding.cancelButton.text = "Cancel"
+        binding.cancelButton.setOnClickListener { cancelVerification() }
     }
 
     private fun finishCanceled() {
@@ -282,9 +434,19 @@ class CloudflareSolveActivity : AppCompatActivity() {
         runCatching { CookieManager.getInstance().flush() }
         CloudflareVerification.recordSolved(host, binding.webView.settings.userAgentString ?: webViewUserAgent)
         eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordSuccess(host)
+        // Resume the waiting network request right away. The box stays visible for a short
+        // moment so the user sees it turn green, then the overlay fades out.
         CloudflareVerification.complete(host, CloudflareSolveResult.SOLVED_MANUAL)
         setResult(RESULT_OK)
+        binding.hint.visibility = View.GONE
+        binding.manualActions.visibility = View.GONE
+        handler.postDelayed({ finishWithFade() }, GREEN_HOLD_MS)
+    }
+
+    private fun finishWithFade() {
+        if (isFinishing) return
         finish()
+        runCatching { overridePendingTransition(0, android.R.anim.fade_out) }
     }
 
     private fun cancelVerification() {
@@ -330,6 +492,9 @@ class CloudflareSolveActivity : AppCompatActivity() {
         }
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_COMPLETED, completed)
@@ -357,9 +522,63 @@ class CloudflareSolveActivity : AppCompatActivity() {
         private const val EXTRA_HOST = "cloudflare_host"
         private const val EXTRA_MANUAL_ONLY = "manual_only"
         private const val MANUAL_TIMEOUT_MS = 120_000L
-        private const val ACTIONS_DELAY_MS = 20_000L
+        private const val ACTIONS_DELAY_MS = 60_000L
+        private const val LEGACY_ACTIONS_DELAY_MS = 20_000L
+        private const val HINT_DELAY_MS = 10_000L
         private const val POLL_INTERVAL_MS = 900L
+        private const val GREEN_HOLD_MS = 600L
+        private const val MAX_CYCLES = 5
         private const val STATE_COMPLETED = "state_completed"
+
+        /**
+         * Makes the page background transparent and, for the usual Turnstile widget, hides
+         * every other element so only the "Verify you are human" box is drawn.
+         * Returns "full" (and hides nothing) for a full challenge page.
+         */
+        private const val OVERLAY_STYLE_JS = """(function(){
+  try {
+    var id = 'mangetsu-cf-style';
+    var s = document.getElementById(id);
+    if (!s) { s = document.createElement('style'); s.id = id; (document.head || document.documentElement).appendChild(s); }
+    s.textContent = 'html,body{background:transparent!important;margin:0!important;padding:0!important;}';
+    var low = (((document.title || '') + ' ' + (document.body ? document.body.innerText : '')).toLowerCase());
+    var full = low.indexOf('just a moment') >= 0 || low.indexOf('checking your browser') >= 0 ||
+               low.indexOf('performing security verification') >= 0 || low.indexOf('enable javascript and cookies') >= 0;
+    if (full) return 'full';
+    var w = document.querySelector('#challenge-stage, .cf-turnstile, #turnstile-wrapper, .cf-browser-verification');
+    if (!w) return 'none';
+    var node = w;
+    while (node && node !== document.body) {
+      var p = node.parentElement;
+      if (!p) break;
+      for (var i = 0; i < p.children.length; i++) {
+        var c = p.children[i];
+        if (c !== node && c.id !== id) {
+          try { c.style.setProperty('display', 'none', 'important'); } catch (e) {}
+        }
+      }
+      node = p;
+    }
+    return 'widget';
+  } catch (e) { return 'err'; }
+})()"""
+
+        /** Reports the real widget height and whether this is a full challenge page. */
+        private const val WIDGET_METRICS_JS = """(function(){
+  try {
+    var sel = ['#challenge-stage', '.cf-turnstile', '#turnstile-wrapper', '.cf-browser-verification'];
+    var el = null;
+    for (var i = 0; i < sel.length; i++) {
+      var e = document.querySelector(sel[i]);
+      if (e) { var r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) { el = e; break; } }
+    }
+    var low = (((document.title || '') + ' ' + (document.body ? document.body.innerText : '')).toLowerCase());
+    var full = low.indexOf('just a moment') >= 0 || low.indexOf('checking your browser') >= 0 ||
+               low.indexOf('performing security verification') >= 0 || low.indexOf('enable javascript and cookies') >= 0;
+    var h = el ? el.getBoundingClientRect().height : 0;
+    return JSON.stringify({turnstile: !!el, full: full, height: Math.round(h)});
+  } catch (e) { return JSON.stringify({turnstile: false, full: false, height: 0}); }
+})()"""
 
         fun newIntent(context: Context, url: String, host: String, manualOnly: Boolean = true): Intent =
             Intent(context, CloudflareSolveActivity::class.java).apply {
@@ -389,10 +608,25 @@ class AndroidCloudflareUiSolver(private val app: Context) : CloudflareUiSolver {
         }
         val waiter = CloudflareVerification.begin(host)
         return try {
-            // The dialog is always the manual step now.
-            val intent = CloudflareSolveActivity.newIntent(app, url, host, manualOnly = true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            app.startActivity(intent)
+            // When the app is in the foreground, start from the current Activity so the screen
+            // behind the dim is really the app (as in Tachiyomi). Only use NEW_TASK in the
+            // background, where an Activity context is not available.
+            val foregroundContext = if (AppVisibility.isForeground) {
+                AppVisibility.currentRoot?.context?.takeIf { it !is android.app.Application }
+            } else {
+                null
+            }
+            val intent = CloudflareSolveActivity.newIntent(
+                foregroundContext ?: app,
+                url,
+                host,
+                manualOnly = true,
+            )
+            if (foregroundContext == null) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            (foregroundContext ?: app).startActivity(intent)
             val result = CloudflareVerification.await(host, waiter, timeoutMs, isCanceled)
             if (result == CloudflareSolveResult.USER_CANCELLED) {
                 val lastCancel = prefs.getLong("last_cancel_$host", 0L)

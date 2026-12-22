@@ -84,10 +84,25 @@
 
     <style name="Theme.Tachiyomi" parent="Theme.Base"/>
 
+    <!--
+      Translucent, dimmed window for the Cloudflare overlay. The window background is fully
+      transparent so the screen behind (library, browse, reader) stays visible. The dim comes
+      from backgroundDimEnabled; there is no status-bar scrim.
+    -->
     <style name="Theme.Tachiyomi.CloudflareDialog" parent="Theme.Base">
-        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowNoTitle">true</item>
         <item name="android:windowCloseOnTouchOutside">false</item>
-        <item name="android:windowBackground">@color/background</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.6</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">shortEdges</item>
     </style>
 
     <style name="ThemeOverlay.Tachiyomi.Amoled" parent="">

@@ -71,6 +71,19 @@ class SourceSettingsController(bundle: Bundle? = null) : SettingsLegacyControlle
             }
         }
         screen.addPreference(browserUa)
+
+        // Global switch. It is shown here because this is where the user looks for captcha
+        // settings, but the value is shared by every source.
+        val overlayStyle = SwitchPreferenceCompat(context).apply {
+            title = "Show the verification box as an overlay"
+            summary = "The app stays visible behind a dimmed screen. Turn off for the old full-screen page."
+            isChecked = CloudflareSolvePrefs.overlayStyle(context)
+            setOnPreferenceChangeListener { _, newValue ->
+                CloudflareSolvePrefs.setOverlayStyle(context, newValue as? Boolean ?: true)
+                true
+            }
+        }
+        screen.addPreference(overlayStyle)
     }
 
     companion object {

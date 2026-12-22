@@ -13,6 +13,7 @@ object CloudflareSolvePrefs {
     private const val DISABLE_AUTO_PREFIX = "disable_auto_"
     private const val DISABLE_NOTIF_PREFIX = "disable_notif_"
     private const val BROWSER_UA_PREFIX = "browser_ua_"
+    private const val OVERLAY_STYLE_KEY = "overlay_style"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -43,5 +44,13 @@ object CloudflareSolvePrefs {
 
     fun setNotificationsDisabled(context: Context, host: String, disabled: Boolean) {
         runCatching { prefs(context).edit().putBoolean(DISABLE_NOTIF_PREFIX + host, disabled).apply() }
+    }
+
+    /** True when the Tachiyomi-style translucent overlay is used. Default ON. */
+    fun overlayStyle(context: Context): Boolean =
+        runCatching { prefs(context).getBoolean(OVERLAY_STYLE_KEY, true) }.getOrDefault(true)
+
+    fun setOverlayStyle(context: Context, enabled: Boolean) {
+        runCatching { prefs(context).edit().putBoolean(OVERLAY_STYLE_KEY, enabled).apply() }
     }
 }
