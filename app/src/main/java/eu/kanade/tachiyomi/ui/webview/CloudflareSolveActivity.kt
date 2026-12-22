@@ -170,10 +170,12 @@ class CloudflareSolveActivity : AppCompatActivity() {
         cardParams.height = dp(96)
         cardParams.setMargins(dp(16), 0, dp(16), 0)
         binding.card.layoutParams = cardParams
-        binding.centerBox.layoutParams = LinearLayout.LayoutParams(
+        // centerBox is a direct child of the root FrameLayout, so it needs FrameLayout params.
+        binding.centerBox.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { gravity = android.view.Gravity.CENTER }
+            android.view.Gravity.CENTER,
+        )
         binding.centerBox.gravity = android.view.Gravity.CENTER_HORIZONTAL
     }
 
@@ -194,7 +196,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
         cardParams.height = ViewGroup.LayoutParams.MATCH_PARENT
         cardParams.setMargins(0, 0, 0, 0)
         binding.card.layoutParams = cardParams
-        binding.centerBox.layoutParams = LinearLayout.LayoutParams(
+        binding.centerBox.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
@@ -344,10 +346,11 @@ class CloudflareSolveActivity : AppCompatActivity() {
         )
         if (!full) cardParams.setMargins(dp(16), 0, dp(16), 0)
         binding.card.layoutParams = cardParams
-        binding.centerBox.layoutParams = LinearLayout.LayoutParams(
+        binding.centerBox.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             if (full) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { gravity = android.view.Gravity.CENTER }
+            android.view.Gravity.CENTER,
+        )
         binding.centerBox.gravity = android.view.Gravity.CENTER_HORIZONTAL
     }
 
