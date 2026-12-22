@@ -198,6 +198,18 @@ open class BrowseSourceController(bundle: Bundle) :
     override fun onViewCreated(view: View) {
         super.onViewCreated(view)
 
+        // The source may not be installed (or restored). Bail out before touching
+        // presenter.source, which is a lateinit property and would crash otherwise.
+        if (!presenter.sourceIsInitialized) {
+            activity?.toast(MR.strings.source_not_installed)
+            if (activity is SearchActivity) {
+                activity?.finish()
+            } else {
+                router.popCurrentController()
+            }
+            return
+        }
+
         // Initialize adapter, scroll listener and recycler views
         adapter = FlexibleAdapter(null, this, false)
         setupRecycler(view)
@@ -239,15 +251,6 @@ open class BrowseSourceController(bundle: Bundle) :
         activityBinding?.appBar?.y = 0f
         activityBinding?.appBar?.updateAppBarAfterY(recycler)
         activityBinding?.appBar?.lockYPos = true
-        if (!presenter.sourceIsInitialized) {
-            activity?.toast(MR.strings.source_not_installed)
-            if (activity is SearchActivity) {
-                activity?.finish()
-            } else {
-                router.popCurrentController()
-            }
-            return
-        }
 
         binding.progress.isVisible = true
 
@@ -377,6 +380,8 @@ open class BrowseSourceController(bundle: Bundle) :
 
     override fun onPrepareOptionsMenu(menu: Menu) {
         super.onPrepareOptionsMenu(menu)
+
+        if (!presenter.sourceIsInitialized) return
 
         val isHttpSource = presenter.source is HttpSource
         menu.findItem(R.id.action_open_in_web_view).isVisible = isHttpSource
