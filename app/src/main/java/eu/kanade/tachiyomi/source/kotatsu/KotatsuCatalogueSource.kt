@@ -963,6 +963,7 @@ class KotatsuCatalogueSource(
         return try {
             val kotatsuChapter = toMangaChapter(chapter)
             val pages = parser.getPages(kotatsuChapter)
+            if (pages.isEmpty()) throw Exception("source returned no pages")
             pages.forEach { pageMangaMap[it.url] = it }
             // Resolve image URLs lazily via getImageUrl instead of calling getPageUrl for
             // every page up front, which previously meant N network calls before reading.
@@ -976,7 +977,12 @@ class KotatsuCatalogueSource(
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             recordError("getPages", chapter.url, e)
-            throw Exception(e.toReadableMessage(), e)
+            val message = if (e.message.orEmpty().contains("source returned no pages", ignoreCase = true)) {
+                "source returned no pages"
+            } else {
+                e.toReadableMessage()
+            }
+            throw Exception(message, e)
         }
     }
 
