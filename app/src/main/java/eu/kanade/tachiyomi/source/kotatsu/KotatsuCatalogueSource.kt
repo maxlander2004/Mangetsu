@@ -562,6 +562,11 @@ class KotatsuCatalogueSource(
                     try {
                         val rawList = parser.getList(offset, order, activeFilter)
                         val rawCount = rawList.size
+                        if (rawCount == 0) {
+                            co.touchlab.kermit.Logger.w {
+                                "Kotatsu source=$name: empty list page=$page offset=$offset order=$order query=${activeFilter.query}"
+                            }
+                        }
                         val mangasAll = rawList.map(::toSManga)
                         val mangas = mangasAll.filter { manga ->
                             if (manga.title.cleanSourceText().isNullOrBlank()) {
@@ -640,6 +645,11 @@ class KotatsuCatalogueSource(
             try {
                 val rawList = parser.getList(offset, SortOrder.NEWEST, activeFilter)
                 val rawCount = rawList.size
+                if (rawCount == 0) {
+                    co.touchlab.kermit.Logger.w {
+                        "Kotatsu source=$name: empty list page=$page offset=$offset order=NEWEST"
+                    }
+                }
                 val mangas = rawList.map(::toSManga).filter { manga ->
                     if (manga.title.cleanSourceText().isNullOrBlank()) {
                         if (skippedNullTitleLogged.compareAndSet(false, true)) {
@@ -700,6 +710,11 @@ class KotatsuCatalogueSource(
             try {
                 val rawList = parser.getList(offset, order, finalFilter)
                 val rawCount = rawList.size
+                if (rawCount == 0) {
+                    co.touchlab.kermit.Logger.w {
+                        "Kotatsu source=$name: empty list page=$page offset=$offset order=$order query=${finalFilter.query}"
+                    }
+                }
                 val mangas = rawList.map(::toSManga).filter { manga ->
                     if (manga.title.cleanSourceText().isNullOrBlank()) {
                         if (skippedNullTitleLogged.compareAndSet(false, true)) {
