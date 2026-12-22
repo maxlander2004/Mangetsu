@@ -139,6 +139,9 @@ class MangaDetailsPresenter(
 //    val currentManga get() = currentMangaInternal.asStateFlow()
 
     lateinit var manga: Manga
+
+    /** Holds the background loading started in [onCreate]; other entry points wait for it. */
+    private var onCreateJob: Job? = null
     var excludedScanlators: Set<String> = setOf()
     fun isMangaLateInitInitialized() = ::manga.isInitialized
 
@@ -196,43 +199,46 @@ class MangaDetailsPresenter(
      * before any code reads chapters. Reading the excluded scanlators reloads the
      * chapters, so it must run after [syncData] created the sorter. A manga opened from
      * a shortcut, widget, notification or deep link enters here without a loaded manga.
+     *
+     * The database reads run in a coroutine. Blocking the main thread here froze the
+     * screen after a cold start and ended in an ANR.
      */
     override fun onCreate() {
         val controller = view ?: return
 
         isLockedFromSearch = controller.shouldLockIfNeeded && SecureActivityDelegate.shouldBeLocked()
-        runBlocking {
+        onCreateJob = presenterScope.launch {
             val mangaWasLoaded = ::manga.isInitialized
             if (!mangaWasLoaded) refreshMangaFromDb()
-            syncData()
+            withUIContext { syncData() }
             if (!mangaWasLoaded) setCurrentExcludedScanlators(getExcludedScanlators.await(mangaId))
-        }
-
-        presenterScope.launchUI {
-            downloadManager.statusFlow()
-                .filter { it.manga.id == mangaId }
-                .catch { error -> Logger.e(error) }
-                .collect(::onStatusChange)
-        }
-        presenterScope.launchUI {
-            downloadManager.progressFlow()
-                .filter { it.manga.id == mangaId }
-                .catch { error -> Logger.e(error) }
-                .collect(::onQueueUpdate)
-        }
-        presenterScope.launchIO {
-            downloadManager.queueState.collectLatest(::onQueueUpdate)
-        }
-        presenterScope.launchIO {
-            getExcludedScanlators.subscribe(mangaId)
-                .distinctUntilChanged()
-                .collect(::setCurrentExcludedScanlators)
-        }
-
-        runBlocking {
             tracks = getTrack.awaitAllByMangaId(mangaId)
         }
-        presenterScope.launchIO {
+
+        presenterScope.launch {
+            onCreateJob?.join()
+
+            presenterScope.launchUI {
+                downloadManager.statusFlow()
+                    .filter { it.manga.id == mangaId }
+                    .catch { error -> Logger.e(error) }
+                    .collect(::onStatusChange)
+            }
+            presenterScope.launchUI {
+                downloadManager.progressFlow()
+                    .filter { it.manga.id == mangaId }
+                    .catch { error -> Logger.e(error) }
+                    .collect(::onQueueUpdate)
+            }
+            presenterScope.launchIO {
+                downloadManager.queueState.collectLatest(::onQueueUpdate)
+            }
+            presenterScope.launchIO {
+                getExcludedScanlators.subscribe(mangaId)
+                    .distinctUntilChanged()
+                    .collect(::setCurrentExcludedScanlators)
+            }
+
             if (!manga.isLocal() && !coverFinder.hasCustomCover(manga) && !coverFinder.hasValidCover(manga)) {
                 CoverFinderJob.startSingle(downloadManager.context, mangaId)
             }
@@ -250,12 +256,17 @@ class MangaDetailsPresenter(
             .onEach { onUpdateManga() }
             .launchIn(presenterScope)
 
-        val fetchMangaNeeded = !manga.initialized
-        val fetchChaptersNeeded = runBlocking { getChaptersNow() }.size <= 1
-
         presenterScope.launch {
+            // Wait for [onCreate] to load the manga off the main thread.
+            onCreateJob?.join()
+
+            val fetchMangaNeeded = !manga.initialized
+            val fetchChaptersNeeded = getChaptersNow().size <= 1
+
             isLoading = true
             withUIContext {
+                // The palette needs the loaded manga, so it is applied here as well.
+                controller.setPaletteColor()
                 controller.updateHeader()
             }
             if (fetchMangaNeeded || fetchChaptersNeeded) {
@@ -268,12 +279,14 @@ class MangaDetailsPresenter(
             isLoading = false
             withUIContext {
                 controller.updateChapters()
+                // The options menu is inflated before the manga is loaded on a cold start.
+                controller.activity?.invalidateOptionsMenu()
             }
 
             setTrackItems()
-        }
 
-        refreshTracking(false)
+            refreshTracking(false)
+        }
     }
 
     fun fetchChapters(andTracking: Boolean = true) {

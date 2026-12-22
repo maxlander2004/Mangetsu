@@ -147,7 +147,6 @@ import java.io.IOException
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import yokai.domain.manga.models.cover
 import yokai.i18n.MR
@@ -646,9 +645,11 @@ class MangaDetailsController :
     /** Get the color of the manga cover*/
     fun setPaletteColor() {
         val view = view ?: return
+        // The manga loads in the background on a cold start.
+        val manga = manga ?: return
 
         val request = ImageRequest.Builder(view.context)
-            .data(presenter.manga.cover())
+            .data(manga.cover())
             .size(SizeResolver.ORIGINAL)
             .allowHardware(false)
             .target(
@@ -720,16 +721,19 @@ class MangaDetailsController :
             presenter.isLockedFromSearch =
                 shouldLockIfNeeded && SecureActivityDelegate.shouldBeLocked()
             presenter.headerItem.isLocked = presenter.isLockedFromSearch
-            runBlocking { presenter.refreshMangaFromDb() }
-            presenter.syncData()
-            presenter.fetchChapters(refreshTracker == null)
-            if (refreshTracker != null) {
-                trackingBottomSheet?.refreshItem(refreshTracker ?: 0)
-                presenter.refreshTracking(trackIndex = refreshTracker)
-                refreshTracker = null
+            val trackIndex = refreshTracker
+            refreshTracker = null
+            launchUI {
+                presenter.refreshMangaFromDb()
+                presenter.syncData()
+                presenter.fetchChapters(trackIndex == null)
+                if (trackIndex != null) {
+                    trackingBottomSheet?.refreshItem(trackIndex)
+                    presenter.refreshTracking(trackIndex = trackIndex)
+                }
+                // fetch cover again in case the user set a new cover while reading
+                setPaletteColor()
             }
-            // fetch cover again in case the user set a new cover while reading
-            setPaletteColor()
         }
         if (isControllerVisible) {
             setStatusBarAndToolbar()
@@ -745,9 +749,9 @@ class MangaDetailsController :
         super.onAttach(view)
         if (!returningFromReader) return
         returningFromReader = false
-        runBlocking {
+        launchUI {
             val itemAnimator = binding.recycler.itemAnimator
-            val chapters = withTimeoutOrNull(1000) { presenter.getChaptersNow() } ?: return@runBlocking
+            val chapters = withTimeoutOrNull(1000) { presenter.getChaptersNow() } ?: return@launchUI
             binding.recycler.itemAnimator = null
             tabletAdapter?.notifyItemChanged(0)
             adapter?.setChapters(chapters)
@@ -1172,10 +1176,13 @@ class MangaDetailsController :
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.manga_details, menu)
         colorToolbar(binding.recycler.canScrollVertically(-1))
+        // The manga loads in the background on a cold start. The menu is filled in
+        // again from [updateChapters] when the manga is ready.
+        val manga = manga ?: return
         updateMenuVisibility(menu)
         menu.findItem(R.id.action_migrate).title = view?.context?.getString(
             MR.strings.migrate_,
-            presenter.manga.seriesType(view!!.context),
+            manga.seriesType(view!!.context),
         )
         menu.findItem(R.id.download_next).title =
             view?.context?.getString(MR.plurals.next_unread_chapters, 1, 1)
@@ -1216,21 +1223,22 @@ class MangaDetailsController :
 
     private fun updateMenuVisibility(menu: Menu?) {
         menu ?: return
+        val manga = manga ?: return
         val editItem = menu.findItem(R.id.action_edit)
-        editItem?.isVisible = (presenter.manga.favorite || presenter.manga.isLocal()) && !presenter.isLockedFromSearch
+        editItem?.isVisible = (manga.favorite || manga.isLocal()) && !presenter.isLockedFromSearch
         menu.findItem(R.id.action_download)?.isVisible = !presenter.isLockedFromSearch &&
-            !presenter.manga.isLocal()
+            !manga.isLocal()
         menu.findItem(R.id.action_mark_all_as_read)?.isVisible =
             presenter.getNextUnreadChapter() != null && !presenter.isLockedFromSearch
         menu.findItem(R.id.action_mark_all_as_unread)?.isVisible =
             presenter.anyRead() && !presenter.isLockedFromSearch
         menu.findItem(R.id.action_remove_downloads)?.isVisible =
             presenter.hasDownloads() && !presenter.isLockedFromSearch &&
-            !presenter.manga.isLocal()
+            !manga.isLocal()
         menu.findItem(R.id.remove_non_bookmarked)?.isVisible =
             presenter.hasBookmark() && !presenter.isLockedFromSearch
         menu.findItem(R.id.action_migrate)?.isVisible = !presenter.isLockedFromSearch &&
-            !presenter.manga.isLocal() && presenter.manga.favorite
+            !manga.isLocal() && manga.favorite
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
