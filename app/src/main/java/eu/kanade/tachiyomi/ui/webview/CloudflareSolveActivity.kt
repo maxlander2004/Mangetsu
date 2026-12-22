@@ -164,6 +164,9 @@ class CloudflareSolveActivity : AppCompatActivity() {
         binding.root.setBackgroundColor(Color.TRANSPARENT)
         binding.manualBar.visibility = View.GONE
         binding.hint.visibility = View.GONE
+        // A translucent window (transparent windowBackground) stops the WebView from
+        // rendering on many devices (blank/black area). Software rendering fixes it.
+        binding.webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
 
         val cardParams = binding.card.layoutParams as LinearLayout.LayoutParams
         cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT
