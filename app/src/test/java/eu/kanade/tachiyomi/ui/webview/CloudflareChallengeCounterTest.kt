@@ -6,22 +6,41 @@ import org.junit.jupiter.api.Test
 class CloudflareChallengeCounterTest {
 
     @Test
-    fun fiftyPollsSameChallengeZeroCycles() {
+    fun fiftyPollsOnOneChallengeZeroCycles() {
         val c = CloudflareChallengeCounter()
-        // First navigation starts cycle 1.
-        c.onNewChallenge("ray1", "https://x/__cf_chl", 1000L)
-        // 50 polls do NOT call onNewChallenge; cycles stays 1? Actually spec: 50 polls = 0 additional cycles.
-        // Re-calling with same key counts 0 more.
-        repeat(50) { c.onNewChallenge("ray1", "https://x/__cf_chl", 1000L + it) }
-        assertEquals(1, c.cycles) // only the initial navigation counted
+        // One real navigation starts the challenge.
+        c.onNavigation("ray1", "https://x/__cf_chl", 1000L)
+        assertEquals(1, c.cycles)
+        // Fifty polls of the same page must not add a cycle.
+        repeat(50) {
+            c.poll()
+            c.tick()
+            c.checkState()
+        }
+        assertEquals(1, c.cycles)
+    }
+
+    @Test
+    fun pollsWithNoNavigationAreZeroCycles() {
+        val c = CloudflareChallengeCounter()
+        repeat(50) { c.poll() }
+        assertEquals(0, c.cycles)
     }
 
     @Test
     fun threeNavigationsThreeCycles() {
         val c = CloudflareChallengeCounter()
-        c.onNewChallenge("ray1", "https://x/1", 1000L)
-        c.onNewChallenge("ray2", "https://x/2", 2000L)
-        c.onNewChallenge("ray3", "https://x/3", 3000L)
+        c.onNavigation("ray1", "https://x/1", 1000L)
+        c.onNavigation("ray2", "https://x/2", 2000L)
+        c.onNavigation("ray3", "https://x/3", 3000L)
         assertEquals(3, c.cycles)
+    }
+
+    @Test
+    fun samePageNavigationDoesNotDoubleCount() {
+        val c = CloudflareChallengeCounter()
+        c.onNavigation("ray1", "https://x/1", 1000L)
+        c.onNavigation("ray1", "https://x/1", 1500L)
+        assertEquals(1, c.cycles)
     }
 }
