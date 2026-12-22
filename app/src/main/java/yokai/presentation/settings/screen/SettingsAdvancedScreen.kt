@@ -9,6 +9,8 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
@@ -39,6 +41,7 @@ import eu.kanade.tachiyomi.network.PREF_DOH_QUAD9
 import eu.kanade.tachiyomi.network.PREF_DOH_SHECAN
 import eu.kanade.tachiyomi.ui.setting.controllers.database.ClearDatabaseController
 import eu.kanade.tachiyomi.ui.setting.controllers.debug.DebugController
+import eu.kanade.tachiyomi.source.bundle.ParserBundleLoader
 import eu.kanade.tachiyomi.source.kotatsu.SourceErrorLog
 import eu.kanade.tachiyomi.util.CrashLogUtil
 import eu.kanade.tachiyomi.util.storage.getUriCompat
@@ -97,6 +100,7 @@ object SettingsAdvancedScreen : ComposableSettings() {
             }
             add(getShareSourceErrorLog())
             add(getLastLibraryUpdateReport())
+            add(getSourceUpdatesGroup())
             add(Preference.PreferenceItem.SwitchPreference(
                 pref = networkPreferences.verboseLogging(),
                 title = stringResource(MR.strings.pref_verbose_logging),
@@ -156,6 +160,58 @@ object SettingsAdvancedScreen : ComposableSettings() {
                     }
                 }
             },
+        )
+    }
+
+    @Composable
+    private fun getSourceUpdatesGroup(): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val alertDialog = LocalDialogHostState.currentOrThrow
+        val statusState = remember { mutableStateOf(ParserBundleLoader.status(context)) }
+        val resultState = remember { mutableStateOf<String?>(null) }
+
+        val status = statusState.value
+        val activeVersion = if (status.activeVersion > 0L) status.activeVersion else status.embeddedVersion
+        val downloaded = status.activeVersion > 0L
+        val lastCheck = if (status.lastCheckTime > 0L) {
+            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(status.lastCheckTime))
+        } else {
+            "never"
+        }
+        val info = "Source version: $activeVersion" + if (downloaded) " (downloaded)" else " (built in)" + "  Last check: $lastCheck"
+
+        val children = buildList {
+            add(Preference.PreferenceItem.TextPreference(
+                title = "Sources",
+                subtitle = resultState.value ?: info,
+                onClick = {
+                    scope.launchIO {
+                        val result = ParserBundleLoader.checkForUpdate(context)
+                        ParserBundleLoader.markChecked(context)
+                        statusState.value = ParserBundleLoader.status(context)
+                        val message = when {
+                            result.error == "Up to date" -> "Sources are up to date."
+                            result.error == "App too old" -> "A new app version is needed to receive source updates."
+                            result.error != null -> "Check failed. Try again later."
+                            result.changed -> "Sources updated."
+                            else -> "Sources are up to date."
+                        }
+                        resultState.value = message
+                        scope.launch {
+                            alertDialog.simple {
+                                title = "Source updates"
+                                text = message
+                            }
+                        }
+                    }
+                },
+            ))
+        }.toPersistentList()
+
+        return Preference.PreferenceGroup(
+            title = "Sources",
+            preferenceItems = children,
         )
     }
 

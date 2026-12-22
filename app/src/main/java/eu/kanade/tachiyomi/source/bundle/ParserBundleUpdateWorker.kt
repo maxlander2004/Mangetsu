@@ -82,10 +82,11 @@ class ParserBundleUpdateWorker(
         private const val WORK_NAME = "parser_bundle_update"
 
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<ParserBundleUpdateWorker>(6, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<ParserBundleUpdateWorker>(24, TimeUnit.HOURS)
                 .setConstraints(
                     androidx.work.Constraints.Builder()
                         .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                        .setRequiresBatteryNotLow(true)
                         .build(),
                 )
                 .build()

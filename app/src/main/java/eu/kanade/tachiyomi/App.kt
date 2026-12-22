@@ -179,6 +179,14 @@ open class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.F
             }
             // Load a downloaded parser bundle, if one is verified and newer.
             runCatching { ParserBundleLoader.loadOnStartup(this@App) }
+            // Check for a newer source bundle at most once a day, in the background.
+            runCatching {
+                val stale = System.currentTimeMillis() - ParserBundleLoader.lastCheckTime(this@App) > 24L * 60 * 60 * 1000
+                if (stale) {
+                    ParserBundleLoader.checkForUpdate(this@App)
+                    ParserBundleLoader.markChecked(this@App)
+                }
+            }
             runCatching {
                 val extensionManager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
                 extensionManager.refreshInstalledExtensions()
