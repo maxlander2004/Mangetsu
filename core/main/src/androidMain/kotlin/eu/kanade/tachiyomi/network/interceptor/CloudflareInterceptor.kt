@@ -16,12 +16,14 @@ import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
 import eu.kanade.tachiyomi.network.CloudflareHostBreaker
 import eu.kanade.tachiyomi.network.NoSolve
 import eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker
+import eu.kanade.tachiyomi.network.CloudflareBatchMode
 import eu.kanade.tachiyomi.network.CloudflareSolvePlan
 import eu.kanade.tachiyomi.network.CloudflareSolveResult
 import eu.kanade.tachiyomi.network.CloudflareSolveStep
 import eu.kanade.tachiyomi.network.CloudflareSolverLog
 import eu.kanade.tachiyomi.network.CloudflareUiSolver
 import eu.kanade.tachiyomi.network.CloudflareVerification
+import eu.kanade.tachiyomi.network.CloudflareVerificationQueue
 import eu.kanade.tachiyomi.network.applyBrowserLikeWebViewSettings
 import eu.kanade.tachiyomi.network.browserLikeUserAgent
 import eu.kanade.tachiyomi.network.clientHintsForUserAgent
@@ -248,8 +250,19 @@ class CloudflareInterceptor(
                             }
                         }
 
+                        // A batch job (for example a migration) must not stack blocking windows.
+                        // Queue the host, fail this call and let the job skip the source.
+                        if (step == CloudflareSolveStep.MANUAL_DIALOG && CloudflareBatchMode.isActive) {
+                            CloudflareVerificationQueue.markRequired(host, request.url.toString())
+                            solveResult = CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE
+                            Logger.w {
+                                "Cloudflare verification queued host=$host url=${request.url} " +
+                                    "status=$httpCode error=${lastError.describe()}"
+                            }
+                        }
+
                         // Fix 2: the window is only for the manual step, after the hidden attempt failed.
-                        if (step == CloudflareSolveStep.MANUAL_DIALOG) {
+                        if (step == CloudflareSolveStep.MANUAL_DIALOG && !CloudflareBatchMode.isActive) {
                             val solver = uiSolver
                             if (solver != null) {
                                 val manualStarted = System.currentTimeMillis()
@@ -288,6 +301,13 @@ class CloudflareInterceptor(
                             }
                         }
 
+                        // Keep the exact URL, the HTTP status and the error for a blocked source.
+                        Logger.w {
+                            "Cloudflare automatic check failed host=$host url=${request.url} " +
+                                "status=$httpCode cfMitigated=$cfMitigated mode=$uaMode " +
+                                "result=$solveResult webView=$webViewVersion " +
+                                "error=${lastError.describe()}"
+                        }
                         val paused = if (solveResult.countsAsFailure) {
                             CloudflareHostBreaker.recordFailure(host)
                         } else {
@@ -490,6 +510,10 @@ class CloudflareInterceptor(
                     failingUrl: String,
                     isMainFrame: Boolean,
                 ) {
+                    co.touchlab.kermit.Logger.w {
+                        "Cloudflare hidden web error url=$failingUrl code=$errorCode " +
+                            "description=$description mainFrame=$isMainFrame"
+                    }
                     if (!isMainFrame) return
                     if (errorCode in ERROR_CODES) {
                         challengeFound = true
@@ -508,7 +532,13 @@ class CloudflareInterceptor(
                 wv.onResume()
                 wv.resumeTimers()
             }
-            wv.loadUrl(origRequestUrl, headers)
+            // A User-Agent header would override the WebView setting and would not match
+            // the User-Agent that OkHttp sends on the retry.
+            val loadHeaders = headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
+            co.touchlab.kermit.Logger.i {
+                "Cloudflare hidden load url=$origRequestUrl headers=${loadHeaders.keys}"
+            }
+            wv.loadUrl(origRequestUrl, loadHeaders)
             } catch (e: Throwable) {
                 co.touchlab.kermit.Logger.e(e) { "Cloudflare hidden solve crashed" }
                 runCatching { eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordFailure(originalRequest.url.host) }
@@ -622,4 +652,8 @@ private val COOKIE_NAMES = listOf("cf_clearance")
 private const val HIDDEN_TIMEOUT_MS = 20_000L
 private const val MANUAL_TIMEOUT_MS = 105_000L
 private const val LOCK_WAIT_TIMEOUT_MS = 150_000L
+
+/** One line for the log: the error type and its message, or "none". */
+private fun Throwable?.describe(): String =
+    this?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "none"
 private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif")

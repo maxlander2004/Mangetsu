@@ -34,6 +34,10 @@ import eu.kanade.tachiyomi.ui.main.BottomNavBarInterface
 import eu.kanade.tachiyomi.ui.manga.MangaDetailsController
 import eu.kanade.tachiyomi.ui.migration.SearchController
 import eu.kanade.tachiyomi.ui.migration.manga.design.PreMigrationController
+import com.google.android.material.snackbar.Snackbar
+import eu.kanade.tachiyomi.network.CloudflareBatchMode
+import eu.kanade.tachiyomi.network.CloudflareVerificationQueue
+import eu.kanade.tachiyomi.ui.webview.CloudflareSolveActivity
 import eu.kanade.tachiyomi.util.chapter.syncChaptersWithSource
 import eu.kanade.tachiyomi.util.lang.toNormalized
 import eu.kanade.tachiyomi.util.system.getParcelableCompat
@@ -50,6 +54,7 @@ import eu.kanade.tachiyomi.util.view.popCurrentControllerSafely
 import eu.kanade.tachiyomi.util.view.setPositiveButton
 import eu.kanade.tachiyomi.util.view.setTextColorAlpha
 import eu.kanade.tachiyomi.util.view.setTitle
+import eu.kanade.tachiyomi.util.view.snack
 import eu.kanade.tachiyomi.util.view.withFadeTransaction
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
@@ -100,6 +105,7 @@ class MigrationListController(bundle: Bundle? = null) :
     private var migratingManga: MutableList<MigratingManga>? = null
     private var selectedPosition: Int? = null
     private var manaulMigrations = 0
+    private var batchModeEntered = false
 
     override fun createBinding(inflater: LayoutInflater) = MigrationListControllerBinding.inflate(inflater)
     override fun getTitle(): String {
@@ -131,11 +137,43 @@ class MigrationListController(bundle: Bundle? = null) :
 
         adapter?.updateDataSet(newMigratingManga.map { it.toModal() })
 
+        // A migration must never stack manual verification windows across sources.
+        // Blocked sources are queued and reported in one banner instead.
+        if (!batchModeEntered) {
+            CloudflareBatchMode.begin()
+            batchModeEntered = true
+        }
+
         if (migrationsJob == null) {
             migrationsJob = launch {
                 runMigrations(newMigratingManga)
+                launchUI { showVerificationQueue() }
             }
         }
+    }
+
+    /** One non-blocking banner for the sources that need a manual check. */
+    private fun showVerificationQueue() {
+        val view = view ?: return
+        val entries = CloudflareVerificationQueue.entries()
+        if (entries.isEmpty()) return
+        val text = if (entries.size == 1) {
+            "Verification required for ${entries.first().first}. That source was skipped."
+        } else {
+            "Verification required for ${entries.size} sources. They were skipped."
+        }
+        view.snack(text, Snackbar.LENGTH_INDEFINITE) {
+            setAction("Verify") {
+                val (host, url) = entries.first()
+                openVerification(url, host)
+            }
+        }
+    }
+
+    private fun openVerification(url: String, host: String) {
+        CloudflareVerificationQueue.clear(host)
+        val context = activity ?: return
+        runCatching { startActivity(CloudflareSolveActivity.newIntent(context, url, host)) }
     }
 
     private suspend fun runMigrations(mangas: List<MigratingManga>) {
@@ -313,6 +351,10 @@ class MigrationListController(bundle: Bundle? = null) :
     override fun onDestroy() {
         super.onDestroy()
 
+        if (batchModeEntered) {
+            CloudflareBatchMode.end()
+            batchModeEntered = false
+        }
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
@@ -342,6 +384,7 @@ class MigrationListController(bundle: Bundle? = null) :
                     ),
                 )
             }
+            showVerificationQueue()
             leaveScreen()
         }
     }
@@ -429,6 +472,7 @@ class MigrationListController(bundle: Bundle? = null) :
                 migratingManga.manga.migrationStatus = MigrationStatus.MANGA_NOT_FOUND
                 activity?.toast(MR.strings.no_chapters_found_for_migration, Toast.LENGTH_LONG)
                 adapter?.notifyItemChanged(firstIndex)
+                showVerificationQueue()
             }
         }
     }

@@ -23,7 +23,9 @@ import androidx.core.view.WindowCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import eu.kanade.tachiyomi.databinding.ActivityCloudflareSolveBinding
+import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.network.AppVisibility
 import eu.kanade.tachiyomi.network.CLOUDFLARE_DESKTOP_USER_AGENT
 import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
@@ -61,6 +63,8 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private var limitReached = false
     private var fullScreenMode = false
     private var measuring = false
+    private var widgetSeen = false
+    private var pageFinishedAt = 0L
 
     private var targetUrl: String = ""
     private var host: String = ""
@@ -209,7 +213,11 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private fun setupWebView() {
         binding.webView.apply {
             setDefaultSettings()
+            // The Turnstile widget needs JavaScript and DOM storage.
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
             settings.javaScriptCanOpenWindowsAutomatically = true
+            // Keep the page background; a transparent WebView never paints a black box.
             setBackgroundColor(Color.TRANSPARENT)
             setOnTouchListener { _, _ ->
                 challengeCounter.markTouched()
@@ -244,7 +252,23 @@ class CloudflareSolveActivity : AppCompatActivity() {
                         handler.postDelayed({ measureWidget() }, 200)
                         handler.postDelayed({ measureWidget() }, 800)
                     }
+                    pageFinishedAt = System.currentTimeMillis()
                     checkState()
+                }
+
+                override fun onReceivedErrorCompat(
+                    view: WebView,
+                    errorCode: Int,
+                    description: String?,
+                    failingUrl: String,
+                    isMainFrame: Boolean,
+                ) {
+                    if (!isMainFrame) return
+                    // Keep the exact URL, the HTTP status and the WebResourceError.
+                    co.touchlab.kermit.Logger.w {
+                        "Cloudflare manual web error host=$host url=$failingUrl " +
+                            "code=$errorCode description=$description"
+                    }
                 }
             }
         }
@@ -277,11 +301,22 @@ class CloudflareSolveActivity : AppCompatActivity() {
             val json = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull() ?: return@evaluateJavascript
             val obj = runCatching { JSONObject(json) }.getOrNull() ?: return@evaluateJavascript
             val full = obj.optBoolean("full", false)
+            val turnstile = obj.optBoolean("turnstile", false)
             if (full) {
                 setFullScreen(true)
-            } else {
+            } else if (turnstile) {
+                widgetSeen = true
                 val height = obj.optDouble("height", 0.0)
                 if (height > 0.0) resizeCard(height)
+            } else if (!widgetSeen && pageFinishedAt > 0L &&
+                System.currentTimeMillis() - pageFinishedAt > NO_WIDGET_GRACE_MS
+            ) {
+                // A page without a Turnstile box must not stay in the small card, where it
+                // shows as a black box. Grow the card and show the whole page.
+                co.touchlab.kermit.Logger.w {
+                    "Cloudflare manual no widget found host=$host url=${view.url}"
+                }
+                setFullScreen(true)
             }
         }
     }
@@ -432,6 +467,9 @@ class CloudflareSolveActivity : AppCompatActivity() {
         co.touchlab.kermit.Logger.i { "Cloudflare manual solve success host=$host" }
         handler.removeCallbacksAndMessages(null)
         runCatching { CookieManager.getInstance().flush() }
+        // Both sides read the shared CookieManager, but a domain cookie can be missed for a
+        // bare host, so copy the cookies for the host and its parent domain explicitly.
+        syncCookiesWithJar()
         CloudflareVerification.recordSolved(host, binding.webView.settings.userAgentString ?: webViewUserAgent)
         eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordSuccess(host)
         // Resume the waiting network request right away. The box stays visible for a short
@@ -471,6 +509,24 @@ class CloudflareSolveActivity : AppCompatActivity() {
         )
         setResult(RESULT_CANCELED)
         finish()
+    }
+
+    /** Copies the WebView cookies for the host and its parent domain into the OkHttp jar. */
+    private fun syncCookiesWithJar() {
+        val url = binding.webView.url ?: targetUrl
+        val parsed = runCatching { url.toHttpUrl() }.getOrNull() ?: return
+        val manager = CookieManager.getInstance()
+        val jar = AndroidCookieJar()
+        val domains = linkedSetOf(parsed.host, parsed.host.substringAfter('.', parsed.host))
+        domains.forEach { domain ->
+            val domainUrl = parsed.newBuilder().host(domain).encodedPath("/").build()
+            val raw = runCatching { manager.getCookie(domainUrl.toString()) }.getOrNull() ?: return@forEach
+            val cookies = raw.split(";").mapNotNull { okhttp3.Cookie.parse(domainUrl, it) }
+            if (cookies.isNotEmpty()) {
+                jar.saveFromResponse(domainUrl, cookies)
+            }
+        }
+        runCatching { manager.flush() }
     }
 
     private fun clearClearance() {
@@ -529,6 +585,9 @@ class CloudflareSolveActivity : AppCompatActivity() {
         private const val GREEN_HOLD_MS = 600L
         private const val MAX_CYCLES = 5
         private const val STATE_COMPLETED = "state_completed"
+
+        /** How long a page may run without a Turnstile box before the card grows. */
+        private const val NO_WIDGET_GRACE_MS = 4_000L
 
         /**
          * Makes the page background transparent and, for the usual Turnstile widget, hides
