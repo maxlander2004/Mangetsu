@@ -850,6 +850,21 @@ val Controller.isControllerVisible: Boolean
 val Controller.previousController: Controller?
     get() = router.backstack.getOrNull(router.backstackSize - 2)?.controller
 
+/**
+ * Pops the current controller, but only when the backstack has a current entry.
+ * Conductor throws when a long job finishes and the backstack is already empty,
+ * for example while the app rebuilds after a crash.
+ *
+ * @return true when a controller was popped.
+ */
+@MainThread
+fun Router.popCurrentControllerSafely(): Boolean {
+    if (backstack.lastOrNull()?.controller == null) return false
+    if (backstackSize <= 1) return false
+    popCurrentController()
+    return true
+}
+
 @MainThread
 fun Router.canStillGoBack(): Boolean {
     if (backstack.size > 1) return true

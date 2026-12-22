@@ -46,6 +46,7 @@ import eu.kanade.tachiyomi.util.view.RecyclerWindowInsetsListener
 import eu.kanade.tachiyomi.util.view.activityBinding
 import eu.kanade.tachiyomi.util.view.isControllerVisible
 import eu.kanade.tachiyomi.util.view.liftAppbarWith
+import eu.kanade.tachiyomi.util.view.popCurrentControllerSafely
 import eu.kanade.tachiyomi.util.view.setPositiveButton
 import eu.kanade.tachiyomi.util.view.setTextColorAlpha
 import eu.kanade.tachiyomi.util.view.setTitle
@@ -341,7 +342,17 @@ class MigrationListController(bundle: Bundle? = null) :
                     ),
                 )
             }
-            router.popCurrentController()
+            leaveScreen()
+        }
+    }
+
+    /**
+     * Leaves this screen. A long migration can end while the app rebuilds its
+     * backstack, so never pop an empty backstack.
+     */
+    private fun leaveScreen() {
+        if (!router.popCurrentControllerSafely() && isControllerVisible) {
+            activity?.finish()
         }
     }
 
@@ -452,10 +463,10 @@ class MigrationListController(bundle: Bundle? = null) :
                         return@launchUI
                     }
                 }
-                router.popCurrentController()
+                leaveScreen()
             }
         } else {
-            router.popCurrentController()
+            leaveScreen()
         }
     }
 
@@ -482,7 +493,7 @@ class MigrationListController(bundle: Bundle? = null) :
         activity?.materialAlertDialog()
             ?.setTitle(MR.strings.stop_migrating)
             ?.setPositiveButton(MR.strings.stop) { _, _ ->
-                router.popCurrentController()
+                leaveScreen()
                 migrationsJob?.cancel()
             }
             ?.setNegativeButton(AR.string.cancel, null)?.show()
