@@ -236,6 +236,22 @@ class MangaCoverFetcher(
         val first = runCatching { execute(client, request) }
         if (first.isSuccess) return first.getOrThrow()
 
+        // Retry transient network failures once with a short backoff so a single slow
+        // or dropped connection does not leave the row loading forever.
+        val firstError = first.exceptionOrNull()
+        val retryable = firstError?.message?.let { msg ->
+            msg.contains("timeout", ignoreCase = true) ||
+                msg.contains("connection closed", ignoreCase = true) ||
+                msg.contains("reset", ignoreCase = true) ||
+                msg.contains("522") ||
+                msg.contains("resolve host", ignoreCase = true)
+        } ?: false
+        if (retryable && firstError !is kotlinx.coroutines.CancellationException) {
+            kotlinx.coroutines.delay(500)
+            val retry = runCatching { execute(client, request) }
+            if (retry.isSuccess) return retry.getOrThrow()
+        }
+
         // Kotatsu cover requests carry the parser's Referer/Origin. Some CDNs reject
         // another site's Origin, so retry once with a plain image request.
         if (source is KotatsuCatalogueSource) {

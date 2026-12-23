@@ -74,6 +74,7 @@ import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.preference.changesIn
+import eu.kanade.tachiyomi.data.updater.AppDownloadInstallJob
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.data.updater.AppUpdateNotifier
 import eu.kanade.tachiyomi.data.updater.AppUpdateResult
@@ -139,6 +140,8 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -178,6 +181,8 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
         get() = router.isCompose
 
     private val updateChecker by lazy { AppUpdateChecker() }
+    private var appUpdateJob: kotlinx.coroutines.Job? = null
+    private var updateSnackbar: Snackbar? = null
     private val isUpdaterEnabled = BuildConfig.INCLUDE_UPDATER
     private var tabAnimation: ValueAnimator? = null
     private var searchBarAnimation: ValueAnimator? = null
@@ -949,7 +954,7 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
 
     override fun onResume() {
         super.onResume()
-        checkForAppUpdates()
+        startAppUpdateChecks()
         val liveUpdateCount = runCatching {
             extensionManager.installedExtensionsFlow.value.count { it.hasUpdate }
         }.getOrDefault(0)
@@ -993,6 +998,9 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
 
     override fun onPause() {
         super.onPause()
+        appUpdateJob?.cancel()
+        appUpdateJob = null
+        updateSnackbar?.dismiss()
         snackBar?.dismiss()
         setStartingTab()
         saveExtras()
@@ -1003,28 +1011,87 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
         MangaCoverMetadata.savePrefs()
     }
 
-    private fun checkForAppUpdates() {
-        if (isUpdaterEnabled && router.backstack.lastOrNull()?.controller !is AboutController) {
-            lifecycleScope.launchIO {
-                try {
-                    val result = updateChecker.checkForUpdate(this@MainActivity)
-                    if (result is AppUpdateResult.NewUpdate) {
-                        val body = result.release.info
-                        val url = result.release.downloadLink
-                        val isBeta = result.release.preRelease == true
-
-                        // Create confirmation window
-                        withUIContext {
-                            showNotificationPermissionPrompt()
-                            AppUpdateNotifier.releasePageUrl = result.release.releaseLink
-                            AboutController.NewUpdateDialogController(body, url, isBeta).showDialog(router)
+    private fun startAppUpdateChecks() {
+        if (!isUpdaterEnabled) return
+        appUpdateJob?.cancel()
+        appUpdateJob = lifecycleScope.launch {
+            while (isActive) {
+                if (preferences.autoCheckAppUpdates().get()) {
+                    try {
+                        val online = (getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork != null)
+                        val batteryManager = getSystemService(android.os.BatteryManager::class.java)
+                        val battery = batteryManager?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+                        val charging = batteryManager?.isCharging == true
+                        if (online && (charging || battery > 15)) {
+                            val result = updateChecker.checkForUpdate(
+                                this@MainActivity,
+                                isUserPrompt = false,
+                                doExtrasAfterNewUpdate = false,
+                                quiet = true,
+                            )
+                            if (result is AppUpdateResult.NewUpdate) {
+                                val release = result.release
+                                showUpdateBanner(release)
+                                val lastPrompted = preferences.lastAppUpdatePromptVersion().get()
+                                if (eu.kanade.tachiyomi.data.updater.AppUpdatePromptTracker.shouldPrompt(lastPrompted, release.version)) {
+                                    preferences.lastAppUpdatePromptVersion().set(release.version)
+                                    withUIContext {
+                                        showNotificationPermissionPrompt()
+                                        AppUpdateNotifier.releasePageUrl = release.releaseLink
+                                        AboutController.NewUpdateDialogController(
+                                            release.info,
+                                            release.downloadLink,
+                                            release.preRelease == true,
+                                        ).showDialog(router)
+                                    }
+                                }
+                            } else {
+                                hideUpdateBanner()
+                            }
                         }
+                    } catch (error: Exception) {
+                        Logger.e(error)
                     }
-                } catch (error: Exception) {
-                    Logger.e(error)
                 }
+                kotlinx.coroutines.delay(3 * 60 * 1000L)
             }
         }
+    }
+
+    private fun showUpdateBanner(release: eu.kanade.tachiyomi.data.updater.GithubRelease) {
+        if (updateSnackbar?.isShown == true) return
+        val snack = Snackbar.make(
+            binding.root,
+            "Update ${release.version} available",
+            Snackbar.LENGTH_INDEFINITE,
+        )
+        snack.setAction("Update") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !packageManager.canRequestPackageInstalls()
+            ) {
+                materialAlertDialog()
+                    .setTitle("Install permission needed")
+                    .setMessage("Allow this app to install unknown apps, then try again.")
+                    .setPositiveButton("Open settings") { _, _ ->
+                        startActivity(
+                            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                                data = android.net.Uri.parse("package:$packageName")
+                            },
+                        )
+                    }
+                    .setNegativeButton(AR.string.cancel, null)
+                    .show()
+            } else {
+                AppDownloadInstallJob.start(this@MainActivity, release.downloadLink, false)
+            }
+        }
+        snack.show()
+        updateSnackbar = snack
+    }
+
+    private fun hideUpdateBanner() {
+        updateSnackbar?.dismiss()
+        updateSnackbar = null
     }
 
     fun showNotificationPermissionPrompt(showAnyway: Boolean = false) =

@@ -226,6 +226,12 @@ open class BrowseSourcePresenter(
                         return@collectLatest
                     }
                     withUIContext { view?.onAddPage(page, mangas) }
+                    if (page == 1) {
+                        eu.kanade.tachiyomi.data.cache.SourceBrowseCacheHolder.cache.put(
+                            "${source.id}:$query",
+                            Pair(page, mangas),
+                        )
+                    }
                 }
         }
 

@@ -128,7 +128,10 @@ class RecentsPresenter(
             }
             lastRecents = null
         }
-        getRecents()
+        // Do not refetch updates that are already loaded (keeps the list stable on re-entry).
+        if (recentItems.isEmpty()) {
+            getRecents()
+        }
         listOf(
             preferences.groupChaptersHistory(),
             recentsPreferences.showReadInAllRecents(),
@@ -145,6 +148,10 @@ class RecentsPresenter(
     }
 
     fun getRecents(updatePageCount: Boolean = false) {
+        // A fresh (non-paginated) load starts from the first page again.
+        if (!updatePageCount) {
+            resetOffsets()
+        }
         val oldQuery = query
         recentsJob?.cancel()
         recentsJob = presenterScope.launch {
@@ -537,12 +544,14 @@ class RecentsPresenter(
         when (mangaId) {
             null -> {
                 presenterScope.launchUI { view?.setRefreshing(false) }
+                // Refresh once when an update run finishes, not for every title.
+                getRecents()
             }
             LibraryUpdateJob.STARTING_UPDATE_SOURCE -> {
                 presenterScope.launchUI { view?.setRefreshing(true) }
             }
             else -> {
-                getRecents()
+                // Keep the loaded list stable; per-title updates arrive through the finish refresh.
             }
         }
     }

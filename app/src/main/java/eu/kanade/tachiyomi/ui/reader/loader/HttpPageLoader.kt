@@ -42,9 +42,9 @@ class HttpPageLoader(
      */
     private val queue = PriorityBlockingQueue<PriorityPage>()
 
-    // Data saver keeps a single page of look-ahead at most, which is what the page transition needs.
-    private val preloadSize = preferences.preloadSize().get()
-        .let { if (preferences.dataSaver().get()) it.coerceAtMost(1) else it }
+    // Preload every remaining page of the current chapter so reading is uninterrupted.
+    // Data saver keeps a single page of look-ahead at most.
+    private val dataSaver = preferences.dataSaver().get()
 
     init {
         scope.launchIO {
@@ -123,7 +123,8 @@ class HttpPageLoader(
         if (page.status is Page.State.Queue) {
             queuedPages += PriorityPage(page, 1).also { queue.offer(it) }
         }
-        queuedPages += preloadNextPages(page, preloadSize)
+        val pages = page.chapter.pages ?: emptyList()
+        queuedPages += preloadNextPages(page, ReaderPreloadPlanner.pagesToPreload(pages.size, page.index, dataSaver))
 
         suspendCancellableCoroutine<Nothing> { continuation ->
             continuation.invokeOnCancellation {

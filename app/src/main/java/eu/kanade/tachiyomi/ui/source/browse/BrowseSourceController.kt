@@ -254,7 +254,14 @@ open class BrowseSourceController(bundle: Bundle) :
 
         binding.progress.isVisible = true
 
-        presenter.restartPager()
+        val cacheKey = "${presenter.source.id}:${presenter.query}"
+        val cached = eu.kanade.tachiyomi.data.cache.SourceBrowseCacheHolder.cache.get(cacheKey) as? Pair<Int, List<BrowseSourceItem>>
+        if (cached != null) {
+            binding.progress.isVisible = false
+            onAddPage(cached.first, cached.second)
+        } else {
+            presenter.restartPager()
+        }
     }
 
     override fun onDestroyView(view: View) {

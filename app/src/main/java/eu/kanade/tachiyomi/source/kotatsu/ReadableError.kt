@@ -62,7 +62,7 @@ fun Throwable.toReadableMessage(
         410 -> return if (host != null) "$host has removed this page (410). The source may be closed." else "This page has been removed (410). The source may be closed."
         403 -> return "Blocked by Cloudflare (open in WebView)"
         429 -> return "Too many requests; slowing down"
-        404 -> return if (host != null) "HTTP 404 on $host. The site may have moved or the parser is out of date." else "HTTP 404. The site may have moved or the parser is out of date."
+        404 -> return "This source has moved. Update sources."
     }
     if (message.contains("410")) return if (host != null) "$host has removed this page (410). The source may be closed." else "This page has been removed (410). The source may be closed."
     if (message.contains("403") || message.contains("Cloudflare", ignoreCase = true) || message.contains("cf-mitigated", ignoreCase = true)) {
