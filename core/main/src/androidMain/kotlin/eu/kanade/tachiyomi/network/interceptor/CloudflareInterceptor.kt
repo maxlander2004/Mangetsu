@@ -428,6 +428,11 @@ class CloudflareInterceptor(
                 if (cloudflareBypassed) return
                 interactiveDetected = true
                 handler.removeCallbacksAndMessages(null)
+                // Drop the hidden WebView before the manual dialog opens, so the two do not overlap.
+                runCatching { webview?.stopLoading() }
+                runCatching { detachHiddenView(webview!!) }
+                runCatching { webview?.destroy() }
+                webview = null
                 latch.countDown()
             }
 

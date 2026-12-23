@@ -218,12 +218,16 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private fun setupWebView() {
         binding.webView.apply {
             setDefaultSettings()
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isClickable = true
             // The Turnstile widget needs JavaScript and DOM storage.
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.javaScriptCanOpenWindowsAutomatically = true
-            // Keep the page background; a transparent WebView never paints a black box.
-            setBackgroundColor(Color.TRANSPARENT)
+            // Keep the page readable: an opaque WebView paints Cloudflare's own page background
+            // even when the overlay window behind it is transparent.
+            setBackgroundColor(Color.WHITE)
             setOnTouchListener { _, _ ->
                 challengeCounter.markTouched()
                 binding.hint.visibility = View.GONE
