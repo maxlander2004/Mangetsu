@@ -621,14 +621,14 @@ class KotatsuCatalogueSource(
                     }
                 }
                 lastError?.let { e ->
-                    throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
+                    throw Exception(if (isHttp404(e)) "This source has moved. Update sources." else e.toReadableMessage(), e)
                 }
                 recordSuccess()
                 MangasPage(emptyList(), false)
             } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
                 recordError("getList", baseUrl, e)
-                throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
+                throw Exception(if (isHttp404(e)) "This source has moved. Update sources." else e.toReadableMessage(), e)
             }
         }
     }
@@ -682,7 +682,7 @@ class KotatsuCatalogueSource(
             } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
                 recordError("getList", baseUrl, e)
-                throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
+                throw Exception(if (isHttp404(e)) "This source has moved. Update sources." else e.toReadableMessage(), e)
             }
         }
     }
@@ -747,7 +747,7 @@ class KotatsuCatalogueSource(
             } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
                 recordError("getList", baseUrl, e)
-                throw Exception(if (isHttp404(e)) "HTTP 404 on $baseUrl. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
+                throw Exception(if (isHttp404(e)) "This source has moved. Update sources." else e.toReadableMessage(), e)
             }
         }
     }
@@ -877,7 +877,7 @@ class KotatsuCatalogueSource(
                 ) {
                     "MangaDex could not be reached from your network"
                 } else if (isHttp404(e)) {
-                    "HTTP 404 on ${manga.url}. The site may have moved or the parser is out of date"
+                    "This source has moved. Update sources."
                 } else {
                     e.toReadableMessage()
                 }
@@ -909,7 +909,7 @@ class KotatsuCatalogueSource(
             } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
                 recordError("getChapterList", manga.url, e)
-                throw Exception(if (isHttp404(e)) "HTTP 404 on ${manga.url}. The site may have moved or the parser is out of date" else e.toReadableMessage(), e)
+                throw Exception(if (isHttp404(e)) "This source has moved. Update sources." else e.toReadableMessage(), e)
             }
         }
     }
@@ -1122,7 +1122,9 @@ class KotatsuCatalogueSource(
             return found.publicUrl
         }
         if (url.all { it.isDigit() }) {
-            throw IllegalStateException("Missing public URL for ${manga.title}")
+            // Webtoons titles are identified by title_no. Let the parser build a
+            // placeholder URL and fetch the episode list without a details page.
+            return ""
         }
         val absolute = "https://${parser.domain.trimEnd('/')}/$url"
         runCatching { publicUrlStore.put(this@KotatsuCatalogueSource.id, url, absolute) }
@@ -1252,7 +1254,7 @@ class KotatsuCatalogueSource(
             }
         }
         setDomainPref(original)
-        throw Exception("HTTP 404 on $url. The site may have moved or the parser is out of date")
+        throw Exception("This source has moved. Update sources.")
     }
 
     companion object {
