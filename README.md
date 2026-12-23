@@ -145,3 +145,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 </pre>
+
+## Firebase / Crashlytics (optional)
+
+Mangetsu runs without valid Firebase keys. Crash reports are skipped at runtime if Firebase is not configured. To enable crash reports later, create three Android apps in your Firebase project with package names `com.maxlander.mangetsu`, `com.maxlander.mangetsu.debug`, and `com.maxlander.mangetsu.nightly`, download the new `google-services.json`, and replace `app/src/standard/google-services.json`.
