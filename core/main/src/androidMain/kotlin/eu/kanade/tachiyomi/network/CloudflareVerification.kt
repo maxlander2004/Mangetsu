@@ -172,6 +172,9 @@ object CloudflareVerification {
         complete(host, if (success) CloudflareSolveResult.SOLVED_MANUAL else CloudflareSolveResult.USER_CANCELLED)
     }
 
+    /** True while a manual solve dialog is open for this host. */
+    fun isPending(host: String): Boolean = pending.containsKey(host)
+
     fun lastSolvedAt(host: String): Long? = solvedAt[host]
 
     fun userAgentFor(host: String): String? {

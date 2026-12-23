@@ -115,7 +115,7 @@ class CloudflareInterceptor(
         val isImage = isImageRequest(request)
         // Images never start a Cloudflare solve; they wait briefly for an in-flight solve
         // on the same host and otherwise fail fast.
-        if (isImage) {
+                    if (isImage) {
             val existing = solveLatches[host]
             if (existing != null) {
                 runCatching { existing.await(8, TimeUnit.SECONDS) }
@@ -123,6 +123,11 @@ class CloudflareInterceptor(
             if (CloudflareVerification.userAgentFor(host) != null) {
                 response.close()
                 return finishSolve(chain, request, System.currentTimeMillis())
+            }
+            // While a manual solve dialog is open for this host, do not start another solver;
+            // let the page retry after the user finishes.
+            if (CloudflareVerification.isPending(host)) {
+                return response
             }
             // Only give up when this response is not a Cloudflare challenge. When an image
             // request itself receives the challenge HTML, solve it instead of keeping a blank page.
@@ -140,6 +145,20 @@ class CloudflareInterceptor(
                 withTimeout(LOCK_WAIT_TIMEOUT_MS) {
                     lock.withLock {
                         if (call.isCanceled()) throw IOException("Canceled")
+                        // A manual solve dialog is already open for this host. Do not start a
+                        // second solver (hidden or manual); wait for the user to finish.
+                        if (CloudflareVerification.isPending(host)) {
+                            val deadline = System.currentTimeMillis() + 30_000L
+                            while (System.currentTimeMillis() < deadline && !call.isCanceled()) {
+                                if (CloudflareVerification.userAgentFor(host) != null) {
+                                    response.close()
+                                    return@withLock finishSolve(chain, request, requestStartedAt)
+                                }
+                                runCatching { Thread.sleep(250L) }
+                            }
+                            response.close()
+                            throw IOException("Waiting for captcha check")
+                        }
                         // Another request for this host may have just solved the challenge while this
                         // request was waiting for the host lock. Retry instead of solving again.
                         val solvedAt = CloudflareVerification.lastSolvedAt(host)

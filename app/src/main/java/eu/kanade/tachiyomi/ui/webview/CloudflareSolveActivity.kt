@@ -150,6 +150,8 @@ class CloudflareSolveActivity : AppCompatActivity() {
         handler.postDelayed(bannerRunnable, if (overlayStyle) ACTIONS_DELAY_MS else LEGACY_ACTIONS_DELAY_MS)
         handler.postDelayed(pollRunnable, POLL_INTERVAL_MS)
         if (overlayStyle) handler.postDelayed(hintRunnable, HINT_DELAY_MS)
+        // Start from a clean challenge state, as Yokai does.
+        clearClearance()
         binding.webView.loadUrl(targetUrl)
 
         runCatching { overridePendingTransition(android.R.anim.fade_in, 0) }
@@ -227,9 +229,9 @@ class CloudflareSolveActivity : AppCompatActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.javaScriptCanOpenWindowsAutomatically = true
-            // Keep the page readable: an opaque WebView paints Cloudflare's own page background
-            // even when the overlay window behind it is transparent.
-            setBackgroundColor(Color.WHITE)
+            // Transparent in overlay mode so only the challenge widget is visible and the app
+            // behind stays see-through; opaque in legacy mode.
+            setBackgroundColor(if (overlayStyle) Color.TRANSPARENT else Color.WHITE)
             setOnTouchListener { _, _ ->
                 challengeCounter.markTouched()
                 binding.hint.visibility = View.GONE
@@ -545,9 +547,14 @@ class CloudflareSolveActivity : AppCompatActivity() {
 
     private fun clearClearance() {
         runCatching {
-            CookieManager.getInstance().setCookie(targetUrl, "cf_clearance=; Max-Age=0; Path=/")
-            CookieManager.getInstance().setCookie(targetUrl, "cf_clearance=; Max-Age=0; Path=/; Domain=.$host")
-            CookieManager.getInstance().flush()
+            val manager = CookieManager.getInstance()
+            // Clear challenge cookies so Cloudflare serves a fresh challenge page (with the
+            // interactive widget) instead of a cached "Verifying..." interstitial.
+            listOf("cf_clearance", "__cf_bm", "cf_chl_2", "cf_chl_prog", "cf_chl_rc_ni", "cf_chl_rc_m").forEach { name ->
+                manager.setCookie(targetUrl, "$name=; Max-Age=0; Path=/")
+                manager.setCookie(targetUrl, "$name=; Max-Age=0; Path=/; Domain=.$host")
+            }
+            manager.flush()
         }
     }
 
