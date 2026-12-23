@@ -154,7 +154,7 @@ class KotatsuBackupCreator(
             id = mangaId,
             title = manga.title.ifBlank { relativeUrl },
             altTitle = manga.altTitle.orEmpty(),
-            url = relativeUrl.ifBlank { manga.url.trim() },
+            url = publicUrl(manga).ifBlank { manga.url.trim() },
             publicUrl = publicUrl(manga),
             rating = -1f,
             nsfw = false,
