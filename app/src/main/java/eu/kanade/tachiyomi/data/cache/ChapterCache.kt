@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.database.models.Chapter
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.util.storage.DiskUtil
+import eu.kanade.tachiyomi.util.system.ImageUtil
 import eu.kanade.tachiyomi.util.storage.saveTo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -181,10 +182,32 @@ class ChapterCache(private val context: Context) {
      * @param imageUrl url of image.
      * @return true if in cache otherwise false.
      */
+    /**
+     * Returns true only when a cached entry exists and its bytes decode as a real image.
+     * A cached Cloudflare challenge page (HTML) is removed so the page is re-downloaded.
+     */
     fun isImageInCache(imageUrl: String): Boolean {
+        val key = DiskUtil.hashKeyForDisk(imageUrl)
         return try {
-            diskCache.get(DiskUtil.hashKeyForDisk(imageUrl)).use { it != null }
+            val snapshot = diskCache.get(key) ?: return false
+            snapshot.use {
+                val file = getImageFile(imageUrl)
+                val valid = ImageUtil.findImageType { file.inputStream() } != null
+                if (!valid) {
+                    diskCache.remove(key)
+                }
+                valid
+            }
         } catch (e: IOException) {
+            false
+        }
+    }
+
+    /** Removes a cached image, if any, so a failed/broken entry can be retried. */
+    fun removeImageFromCache(imageUrl: String): Boolean {
+        return try {
+            diskCache.remove(DiskUtil.hashKeyForDisk(imageUrl))
+        } catch (e: Exception) {
             false
         }
     }

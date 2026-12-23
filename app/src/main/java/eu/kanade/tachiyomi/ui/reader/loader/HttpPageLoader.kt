@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.util.system.ImageUtil
 import eu.kanade.tachiyomi.util.system.launchIO
 import eu.kanade.tachiyomi.util.system.withIOContext
 import java.util.concurrent.PriorityBlockingQueue
@@ -203,6 +204,14 @@ class HttpPageLoader(
             if (!chapterCache.isImageInCache(imageUrl)) {
                 page.status = Page.State.DownloadImage
                 val imageResponse = source.getImage(page)
+                // Never cache a Cloudflare challenge page or any other non-image response.
+                val peek = runCatching { imageResponse.peekBody(64) }.getOrNull()
+                val isImage = peek?.let { runCatching { ImageUtil.findImageType { it.byteStream() } }.getOrNull() } != null
+                if (!isImage) {
+                    imageResponse.close()
+                    chapterCache.removeImageFromCache(imageUrl)
+                    throw java.io.IOException("Source returned a non-image response instead of a page image")
+                }
                 chapterCache.putImageToCache(imageUrl, imageResponse)
             }
 

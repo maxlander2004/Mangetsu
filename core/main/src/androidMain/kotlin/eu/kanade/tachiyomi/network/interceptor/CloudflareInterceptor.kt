@@ -124,7 +124,11 @@ class CloudflareInterceptor(
                 response.close()
                 return finishSolve(chain, request, System.currentTimeMillis())
             }
-            return response
+            // Only give up when this response is not a Cloudflare challenge. When an image
+            // request itself receives the challenge HTML, solve it instead of keeping a blank page.
+            if (!CloudflareChallengeDetector.isChallenge(response)) {
+                return response
+            }
         }
         val lock = hostLocks.getOrPut(host) { Mutex() }
         val requestStartedAt = System.currentTimeMillis()
