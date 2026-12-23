@@ -548,8 +548,10 @@ class RecentsController(bundle: Bundle? = null) :
     override fun onActivityResumed(activity: Activity) {
         super.onActivityResumed(activity)
         if (!isBindingInitialized) return
-        if (!presenter.isLoading) {
-            refresh()
+        // Keep the already loaded updates list stable when returning to the screen; only
+        // load if there is nothing to show yet.
+        if (presenter.recentItems.isEmpty() && !presenter.isLoading) {
+            presenter.getRecents()
         }
         setBottomPadding()
         binding.downloadBottomSheet.dlBottomSheet.update(!presenter.downloadManager.isPaused())

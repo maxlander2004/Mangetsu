@@ -1,1 +1,67 @@
-full json
+{
+  "project_info": {
+    "project_number": "345387152370",
+    "project_id": "studio-6484715915-1eb1f",
+    "storage_bucket": "studio-6484715915-1eb1f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:345387152370:android:13d5404bcd374d60d0316b",
+        "android_client_info": {
+          "package_name": "com.maxlander.mangetsu"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAT5R8AvlolctWmgRHenCp_xGpc--_lM04"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:345387152370:android:244dad701ba45d55d0316b",
+        "android_client_info": {
+          "package_name": "com.maxlander.mangetsu.debug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAT5R8AvlolctWmgRHenCp_xGpc--_lM04"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:345387152370:android:e8a9e80d259197d5d0316b",
+        "android_client_info": {
+          "package_name": "com.maxlander.mangetsu.nightly"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAT5R8AvlolctWmgRHenCp_xGpc--_lM04"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

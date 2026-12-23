@@ -333,6 +333,12 @@ class PreferencesHelper(val context: Context, val preferenceStore: PreferenceSto
 
     fun lastAppCheck() = preferenceStore.getLong("last_app_check", 0)
 
+    fun autoCheckAppUpdates() = preferenceStore.getBoolean("auto_check_app_updates", true)
+
+    fun lastAppUpdatePromptVersion() = preferenceStore.getString("last_app_update_prompt_version", "")
+
+    fun lastAppUpdateEtag() = preferenceStore.getString("last_app_update_etag", "")
+
     fun checkForBetas() = preferenceStore.getBoolean("check_for_betas", BuildConfig.BETA)
 
     fun unreadBadgeType() = preferenceStore.getInt("unread_badge_type", 2)

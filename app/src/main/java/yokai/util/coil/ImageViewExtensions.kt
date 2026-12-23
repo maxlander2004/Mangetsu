@@ -28,7 +28,7 @@ fun ImageView.loadManga(
         .data(manga.cover())
         .target(LibraryMangaImageTarget(this, manga))
         .precision(Precision.INEXACT)
-        .size(SizeResolver.ORIGINAL)
+        // Let Coil size the decode to the ImageView instead of decoding the full original.
         .maxBitmapSize(Size(MAX_BITMAP_SIZE, MAX_BITMAP_SIZE))
         .apply(builder)
         .build()
@@ -49,7 +49,7 @@ fun ImageView.loadManga(
         .data(cover)
         .target(target ?: CoverViewTarget(this, progress, title = title))
         .precision(Precision.INEXACT)
-        .size(SizeResolver.ORIGINAL)
+        // Let Coil size the decode to the ImageView instead of decoding the full original.
         .maxBitmapSize(Size(MAX_BITMAP_SIZE, MAX_BITMAP_SIZE))
         .apply(builder)
         .build()

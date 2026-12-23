@@ -168,6 +168,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val removedMangaPrefs by lazy { context.getSharedPreferences("mangetsu_removed_manga", Context.MODE_PRIVATE) }
 
     private val sourceFailureCounts = mutableMapOf<Long, Int>()
+    private val sourceLastFailureAt = mutableMapOf<Long, Long>()
+    private val failedSourceBackoff = eu.kanade.tachiyomi.data.cache.FailedSourceBackoff()
     private val sourceVisitedCounts = mutableMapOf<Long, Int>()
     private val sourceFailureLogCounts = mutableMapOf<Long, Int>()
     private val cloudflareSources = mutableSetOf<Long>()
@@ -315,7 +317,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         mangaToUpdateMap.putAll(mangaToAdd.groupBy { it.manga.source })
         checkIfMassiveUpdate()
         coroutineScope {
-            val list = mangaToUpdateMap.keys.map { source ->
+            val sources = mangaToUpdateMap.keys.filter { source ->
+                val count = sourceFailureCounts[source] ?: 0
+                val last = sourceLastFailureAt[source] ?: 0L
+                !failedSourceBackoff.shouldSkip(last, count)
+            }
+            val list = sources.map { source ->
                 async {
                     try {
                         requestSemaphore.withPermit { updateMangaInSource(source) }
@@ -698,6 +705,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 if (paused) circuitBreaker.markStopped(source)
             } else {
                 circuitBreaker.recordSuccess(source)
+                sourceFailureCounts[source] = 0
+                sourceLastFailureAt.remove(source)
             }
             // Recompute unread counts and update the grid for this title.
             sendUpdate(manga.manga.id)
@@ -845,6 +854,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 failedUpdates[manga.manga] = e.message
                 LibraryUpdateReport.record(manga.manga.title, "error: ${e.message}")
                 sourceFailureCounts[manga.manga.source] = (sourceFailureCounts[manga.manga.source] ?: 0) + 1
+                sourceLastFailureAt[manga.manga.source] = System.currentTimeMillis()
                 val msg = e.message.orEmpty()
                 if (msg.contains("403") || msg.contains("Cloudflare", ignoreCase = true) ||
                     msg.contains("cf-mitigated", ignoreCase = true) || msg.contains("Just a moment", ignoreCase = true)

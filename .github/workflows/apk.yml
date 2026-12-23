@@ -86,7 +86,7 @@ jobs:
               echo "* [${name}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${name})"
             done
             echo
-            echo "Package: eu.kanade.tachiyomi.yokai (Mangetsu)."
+            echo "Package: com.maxlander.mangetsu (Mangetsu)."
           } > "$body"
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" dist/*.apk --clobber

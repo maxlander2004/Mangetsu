@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
+import okhttp3.Headers
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.system.localeContext
@@ -24,9 +25,14 @@ class AppUpdateChecker(
     private val preferences: PreferencesHelper = Injekt.get(),
 ) {
 
-    suspend fun checkForUpdate(context: Context, isUserPrompt: Boolean = false, doExtrasAfterNewUpdate: Boolean = true): AppUpdateResult {
-        // Limit checks to once a day at most
-        if (!isUserPrompt && Date().time < preferences.lastAppCheck().get() + TimeUnit.DAYS.toMillis(1)) {
+    suspend fun checkForUpdate(
+        context: Context,
+        isUserPrompt: Boolean = false,
+        doExtrasAfterNewUpdate: Boolean = true,
+        quiet: Boolean = false,
+    ): AppUpdateResult {
+        // Limit automatic checks to once a day at most, unless forced or quiet foreground checks.
+        if (!isUserPrompt && !quiet && Date().time < preferences.lastAppCheck().get() + TimeUnit.DAYS.toMillis(1)) {
             return AppUpdateResult.NoNewUpdate
         }
 
@@ -57,20 +63,31 @@ class AppUpdateChecker(
                         }
                     }
             } else {
-                networkService.client
-                    .newCall(GET("https://api.github.com/repos/$GITHUB_REPO/releases/latest"))
-                    .await()
-                    .parseAs<GithubRelease>()
-                    .let {
-                        preferences.lastAppCheck().set(Date().time)
+                val etag = preferences.lastAppUpdateEtag().get()
+                val request = GET(
+                    "https://api.github.com/repos/$GITHUB_REPO/releases/latest",
+                    headers = if (etag.isNotBlank()) {
+                        Headers.Builder().add("If-None-Match", etag).build()
+                    } else {
+                        Headers.Builder().build()
+                    },
+                )
+                val response = networkService.client.newCall(request).await()
+                if (response.code == 304) {
+                    preferences.lastAppCheck().set(Date().time)
+                    AppUpdateResult.NoNewUpdate
+                } else {
+                    val release = response.parseAs<GithubRelease>()
+                    response.header("ETag")?.let { preferences.lastAppUpdateEtag().set(it) }
+                    preferences.lastAppCheck().set(Date().time)
 
-                        // Check if latest version is newer than the current version
-                        if (isNewVersion(it.version)) {
-                            AppUpdateResult.NewUpdate(it)
-                        } else {
-                            AppUpdateResult.NoNewUpdate
-                        }
+                    // Check if latest version is newer than the current version
+                    if (isNewVersion(release.version)) {
+                        AppUpdateResult.NewUpdate(release)
+                    } else {
+                        AppUpdateResult.NoNewUpdate
                     }
+                }
             }
             if (doExtrasAfterNewUpdate && result is AppUpdateResult.NewUpdate) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&

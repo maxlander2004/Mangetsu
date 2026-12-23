@@ -34,12 +34,16 @@ import eu.kanade.tachiyomi.ui.setting.titleMRes as titleRes
 import eu.kanade.tachiyomi.util.lang.addBetaTag
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import eu.kanade.tachiyomi.util.system.launchIO
+import eu.kanade.tachiyomi.util.system.launchUI
 import eu.kanade.tachiyomi.util.system.systemLangContext
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
 import yokai.domain.manga.interactor.GetLibraryManga
 import eu.kanade.tachiyomi.source.LocalSource
 import java.util.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import eu.kanade.tachiyomi.data.preference.PreferenceKeys as Keys
 
@@ -230,23 +234,53 @@ class SettingsGeneralController : SettingsLegacyController() {
             }
         }
 
-        val missingCoverCount = runBlocking {
-            getLibraryManga.await().count { item ->
-                val m = item.manga
-                m.source != LocalSource.ID && !coverFinder.hasCustomCover(m) && !coverFinder.hasValidCover(m)
+        preferenceCategory {
+            title = "Updates"
+            switchPreference {
+                bindTo(preferences.autoCheckAppUpdates())
+                title = "Check for app updates automatically"
+                summary = "Checks GitHub for a new release while the app is open"
+                defaultValue = true
             }
         }
+
+        preferenceCategory {
+            title = "Data"
+            preference {
+                key = "data_used"
+                isPersistent = false
+                title = "Data used by Mangetsu"
+                summary = dataUsedSummary()
+                onClick {
+                    summary = dataUsedSummary()
+                }
+            }
+        }
+
+        // Compute the missing-cover count in the background so opening General is instant.
+        var missingCoverCount = 0
         preferenceCategory {
             title = "Covers"
-            preference {
+            val recoverPref = preference {
                 key = "recover_missing_covers"
                 isPersistent = false
                 title = "Recover missing covers"
-                summary = if (missingCoverCount == 0) "All titles have a cover" else "$missingCoverCount titles have no cover"
-                isEnabled = missingCoverCount > 0
+                summary = "Checking covers…"
+                isEnabled = false
                 onClick {
                     // Open the screen; it shows the live count and the run controls.
                     startActivity(android.content.Intent(context, CoverFinderActivity::class.java))
+                }
+            }
+            viewScope.launch(Dispatchers.IO) {
+                val count = getLibraryManga.await().count { item ->
+                    val m = item.manga
+                    m.source != LocalSource.ID && !coverFinder.hasCustomCover(m) && !coverFinder.hasValidCover(m)
+                }
+                missingCoverCount = count
+                viewScope.launch(Dispatchers.Main) {
+                    recoverPref.summary = if (count == 0) "All titles have a cover" else "$count titles have no cover"
+                    recoverPref.isEnabled = count > 0
                 }
             }
             switchPreference {
@@ -267,12 +301,16 @@ class SettingsGeneralController : SettingsLegacyController() {
                 title = "Cover report"
                 summary = "Show the last cover-fill report"
                 onClick {
-                    val report = runBlocking { eu.kanade.tachiyomi.util.CrashLogUtil(context).readCoverReport() }
-                    android.app.AlertDialog.Builder(context)
-                        .setTitle("Cover report")
-                        .setMessage(report)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
+                    viewScope.launch(Dispatchers.IO) {
+                        val report = eu.kanade.tachiyomi.util.CrashLogUtil(context).readCoverReport()
+                        viewScope.launch(Dispatchers.Main) {
+                            android.app.AlertDialog.Builder(context)
+                                .setTitle("Cover report")
+                                .setMessage(report)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show()
+                        }
+                    }
                 }
             }
         }
@@ -298,6 +336,14 @@ class SettingsGeneralController : SettingsLegacyController() {
                 entryValues = values.map { it.name }.toTypedArray().toList()
             }
         }
+    }
+
+    private fun dataUsedSummary(): String {
+        val uid = android.os.Process.myUid()
+        val rx = android.net.TrafficStats.getUidRxBytes(uid)
+        val tx = android.net.TrafficStats.getUidTxBytes(uid)
+        val total = if (rx < 0 || tx < 0) 0L else rx + tx
+        return android.text.format.Formatter.formatFileSize(activity!!, total)
     }
 
     override fun onDestroyView(view: View) {
