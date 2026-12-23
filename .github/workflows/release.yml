@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          submodules: recursive
+          submodules: false
           ref: ${{ github.event.inputs.tag || github.ref_name }}
 
       - name: Set up JDK
@@ -86,12 +86,13 @@ jobs:
               echo "* [${name}](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})"
             done
             echo
-            echo "Package: eu.kanade.tachiyomi.yokai (Mangetsu)."
+            echo "Package: com.maxlander.mangetsu (Mangetsu)."
           } > "$body"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
             gh release create "$TAG" dist/*.apk \
+              --title "Mangetsu ${version}" \
               --title "Mangetsu ${version}" \
               --notes-file "$body"
           fi
