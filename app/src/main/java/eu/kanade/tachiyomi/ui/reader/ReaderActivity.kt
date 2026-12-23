@@ -168,6 +168,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.injectLazy
 import yokai.domain.base.BasePreferences
@@ -1304,7 +1305,9 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
     }
 
     override fun onPause() {
-        viewModel.flushReadTimer()
+        // Persist the current chapter's read history before the activity goes away,
+        // so the History screen sees the new read time immediately on return.
+        runBlocking { viewModel.flushReadTimerAwait() }
         super.onPause()
     }
 

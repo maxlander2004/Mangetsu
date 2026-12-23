@@ -757,11 +757,19 @@ class ReaderViewModel(
     }
 
     fun flushReadTimer() {
-        getCurrentChapter()?.let {
+        getCurrentChapter()?.let { chapter ->
             viewModelScope.launchNonCancellableIO {
-                saveChapterHistory(it)
+                saveChapterHistory(chapter)
             }
         }
+    }
+
+    /**
+     * Persists the current chapter's read history synchronously.
+     * Used when leaving the reader so callers can wait for the write to finish.
+     */
+    suspend fun flushReadTimerAwait() {
+        getCurrentChapter()?.let { saveChapterHistory(it) }
     }
 
     /**

@@ -548,9 +548,13 @@ class RecentsController(bundle: Bundle? = null) :
     override fun onActivityResumed(activity: Activity) {
         super.onActivityResumed(activity)
         if (!isBindingInitialized) return
-        // Keep the already loaded updates list stable when returning to the screen; only
-        // load if there is nothing to show yet.
-        if (presenter.recentItems.isEmpty() && !presenter.isLoading) {
+        // Refresh on return so a chapter just read moves to the top of History right away.
+        // Updates/All keep the cached list stable unless nothing is loaded yet.
+        if (presenter.viewType == RecentsViewType.History) {
+            if (!presenter.isLoading) {
+                presenter.getRecents(moveToTop = RecentsPresenter.moveToTopOnRefresh(presenter.recentItems.isEmpty()))
+            }
+        } else if (presenter.recentItems.isEmpty() && !presenter.isLoading) {
             presenter.getRecents()
         }
         setBottomPadding()
