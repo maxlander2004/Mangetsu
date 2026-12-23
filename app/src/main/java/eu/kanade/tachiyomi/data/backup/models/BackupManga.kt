@@ -48,8 +48,7 @@ data class BackupManga(
     @ProtoNumber(104) var history: List<BackupHistory> = emptyList(),
     @ProtoNumber(105) var updateStrategy: UpdateStrategy = UpdateStrategy.ALWAYS_UPDATE,
     @ProtoNumber(108) var excludedScanlators: List<String> = emptyList(),
-    @ProtoNumber(109) var altTitle: String? = null,
-    // Matches Mihon for extension-lib 1.6 memo
+    @ProtoNumber(109) var version: Long = 0,
     @ProtoNumber(112) var memo: ByteArray = ByteArray(0),
 
     // SY specific values
@@ -63,6 +62,10 @@ data class BackupManga(
     // skipping 803 due to using duplicate value in previous builds
     @ProtoNumber(804) var customDescription: String? = null,
     @ProtoNumber(805) var customGenre: List<String>? = null,
+
+    // Mangetsu-specific: alternate title. Stored outside Mihon's field range so a
+    // Tachiyomi/Yokai backup from Mangetsu does not collide with Mihon's version field.
+    @ProtoNumber(806) var altTitle: String? = null,
 
     // Kotatsu restore anchor (transient; not serialized). Carries the last-read
     // position so read state can be re-applied after the live chapter list is fetched.

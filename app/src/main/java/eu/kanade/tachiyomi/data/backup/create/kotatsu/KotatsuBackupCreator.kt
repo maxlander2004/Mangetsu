@@ -84,8 +84,10 @@ class KotatsuBackupCreator(
 
             readChapters += manga.chapters.count { it.read }
             usedSources += parserName
-            val mangaId = KotatsuUid.generate(parserName, manga.url)
-            val model = toKotatsuManga(manga, mangaId, parserName)
+            val sourceBaseUrl = sources.baseUrl(manga.source)
+            val relativeUrl = relativeKotatsuUrl(manga.url, sourceBaseUrl)
+            val mangaId = KotatsuUid.generate(parserName, relativeUrl)
+            val model = toKotatsuManga(manga, mangaId, parserName, relativeUrl)
             val targets = manga.categories.mapNotNull(categoryIds::get).ifEmpty { listOf(0L) }
             targets.forEachIndexed { index, categoryId ->
                 favourites += KotatsuFavourite(
@@ -147,12 +149,12 @@ class KotatsuBackupCreator(
         )
     }
 
-    private fun toKotatsuManga(manga: BackupManga, mangaId: Long, parserName: String): KotatsuManga {
+    private fun toKotatsuManga(manga: BackupManga, mangaId: Long, parserName: String, relativeUrl: String): KotatsuManga {
         return KotatsuManga(
             id = mangaId,
-            title = manga.title.ifBlank { manga.url },
+            title = manga.title.ifBlank { relativeUrl },
             altTitle = manga.altTitle.orEmpty(),
-            url = manga.url,
+            url = relativeUrl.ifBlank { manga.url.trim() },
             publicUrl = publicUrl(manga),
             rating = -1f,
             nsfw = false,
@@ -229,13 +231,25 @@ class KotatsuBackupCreator(
             mangaId = mangaId,
             createdAt = createdAt,
             updatedAt = updatedAt,
-            chapterId = KotatsuUid.generate(model.source, anchor.url),
+            chapterId = KotatsuUid.generate(model.source, relativeKotatsuUrl(anchor.url, sources.baseUrl(manga.source))),
             page = anchor.lastPageRead,
             scroll = 0f,
             percent = percent,
             chapters = total,
             manga = model,
         )
+    }
+
+    private fun relativeKotatsuUrl(url: String, baseUrl: String?): String {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) return trimmed
+        if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+            val base = baseUrl?.trim()?.trimEnd('/')
+            if (!base.isNullOrBlank() && trimmed.startsWith(base, ignoreCase = true)) {
+                return trimmed.removePrefix(base).trimStart('/').trim()
+            }
+        }
+        return trimmed
     }
 
     private fun kotatsuState(status: Int): String? = when (status) {
@@ -267,7 +281,16 @@ class AndroidSourceInfo(
         .getOrNull(),
 ) : KotatsuBackupCreator.SourceInfo {
 
-    override fun parserName(sourceId: Long): String? = kotatsuSource(sourceId)?.kotatsuSource?.name
+    override fun parserName(sourceId: Long): String? {
+        val source = runCatching { sourceManager.get(sourceId) }.getOrNull()
+        val kotatsu = source as? KotatsuCatalogueSource
+        if (kotatsu != null) return kotatsu.kotatsuSource.name
+        val name = source?.name
+        if (!name.isNullOrBlank()) {
+            return sourceManager.findKotatsuSource(name)?.kotatsuSource?.name
+        }
+        return null
+    }
 
     override fun publicUrl(sourceId: Long, url: String): String? = publicUrlStore?.get(sourceId, url)
 
