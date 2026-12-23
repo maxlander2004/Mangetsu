@@ -93,5 +93,6 @@ jobs:
           else
             gh release create "$TAG" dist/*.apk \
               --title "Mangetsu ${version}" \
+              --title "Mangetsu ${version}" \
               --notes-file "$body"
           fi
