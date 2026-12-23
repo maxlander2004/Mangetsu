@@ -70,6 +70,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private var host: String = ""
     private var webViewUserAgent: String = ""
     private var okProbeCount: Int = 0
+    private var oldClearanceCookie: String? = null
     private val challengeCounter = CloudflareChallengeCounter()
 
     private val manualTimeoutRunnable = Runnable {
@@ -108,6 +109,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
             finish()
             return
         }
+        oldClearanceCookie = clearanceCookie(CookieManager.getInstance().getCookie(targetUrl))
         // The result was already saved before the dialog was recreated, so there is nothing
         // left to resume. This also covers a process restart after a solved challenge.
         if (savedInstanceState?.getBoolean(STATE_COMPLETED, false) == true) {
@@ -397,20 +399,18 @@ class CloudflareSolveActivity : AppCompatActivity() {
                     showBanner()
                 }
                 state == "ok" -> {
-                    val clearance = runCatching { CookieManager.getInstance().getCookie(binding.webView.url) }
-                        .getOrNull()?.contains("cf_clearance=") == true
-                    if (clearance) {
+                    val clearance = clearanceCookie(runCatching { CookieManager.getInstance().getCookie(binding.webView.url) }.getOrNull())
+                    if (clearance != null && clearance != oldClearanceCookie) {
                         succeed()
                     } else {
                         okProbeCount++
-                        if (okProbeCount >= 3) succeed()
+                        if (okProbeCount >= 3 && clearance != null) succeed()
                     }
                 }
                 state == "challenge" || state == "loading" || state == "interactive" -> {
                     okProbeCount = 0
-                    val clearance = runCatching { CookieManager.getInstance().getCookie(binding.webView.url) }
-                        .getOrNull()?.contains("cf_clearance=") == true
-                    if (clearance) {
+                    val clearance = clearanceCookie(runCatching { CookieManager.getInstance().getCookie(binding.webView.url) }.getOrNull())
+                    if (clearance != null && clearance != oldClearanceCookie) {
                         succeed()
                         return@evaluateJavascript
                     }
@@ -477,9 +477,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
         co.touchlab.kermit.Logger.i { "Cloudflare manual solve success host=$host" }
         handler.removeCallbacksAndMessages(null)
         runCatching { CookieManager.getInstance().flush() }
-        // Both sides read the shared CookieManager, but a domain cookie can be missed for a
-        // bare host, so copy the cookies for the host and its parent domain explicitly.
-        syncCookiesWithJar()
         CloudflareVerification.recordSolved(host, binding.webView.settings.userAgentString ?: webViewUserAgent)
         eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordSuccess(host)
         // Resume the waiting network request right away. The box stays visible for a short
@@ -537,6 +534,13 @@ class CloudflareSolveActivity : AppCompatActivity() {
             }
         }
         runCatching { manager.flush() }
+    }
+
+    private fun clearanceCookie(raw: String?): String? {
+        return raw?.split(";")?.map { it.trim() }
+            ?.firstOrNull { it.startsWith("cf_clearance=") }
+            ?.substringAfter("=", "")
+            ?.takeIf { it.isNotBlank() }
     }
 
     private fun clearClearance() {
