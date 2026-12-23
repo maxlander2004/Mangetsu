@@ -58,14 +58,11 @@ jobs:
       - name: Assemble signed release splits
         run: ./gradlew :app:assembleStandardRelease --no-daemon
 
-      - name: Name the APKs for the release
+      - name: Name the APK for the release
         run: |
           version="$(sed -n 's/^val _versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
           mkdir -p dist
-          for apk in app/build/outputs/apk/standard/release/*.apk; do
-            arch="$(basename "$apk" | sed -E 's/^app-standard-(.*)-release\.apk$/\1/')"
-            cp "$apk" "dist/Mangetsu-${arch}-v${version}.apk"
-          done
+          cp app/build/outputs/apk/standard/release/app-standard-universal-release.apk "dist/Mangetsu-universal-v${version}.apk"
           ls -l dist
 
       - name: Publish release

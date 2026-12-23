@@ -86,11 +86,14 @@ class RecentsPresenter(
     val expandedSectionsMap = mutableMapOf<String, Boolean>()
     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
 
-    private fun resetOffsets() {
+    private fun resetOffsets(moveToTop: Boolean = true) {
         finished = false
-        shouldMoveToTop = true
+        shouldMoveToTop = moveToTop
         pageOffset = 0
-        expandedSectionsMap.clear()
+        // Keep expanded sections on a background refresh to avoid flicker.
+        if (moveToTop) {
+            expandedSectionsMap.clear()
+        }
     }
 
     private var pageOffset = 0
@@ -128,10 +131,8 @@ class RecentsPresenter(
             }
             lastRecents = null
         }
-        // Do not refetch updates that are already loaded (keeps the list stable on re-entry).
-        if (recentItems.isEmpty()) {
-            getRecents()
-        }
+        // Refresh on re-entry even when items are cached, but keep the scroll position.
+        getRecents(moveToTop = RecentsPresenter.moveToTopOnRefresh(recentItems.isEmpty()))
         listOf(
             preferences.groupChaptersHistory(),
             recentsPreferences.showReadInAllRecents(),
@@ -147,10 +148,10 @@ class RecentsPresenter(
         }
     }
 
-    fun getRecents(updatePageCount: Boolean = false) {
+    fun getRecents(updatePageCount: Boolean = false, moveToTop: Boolean = true) {
         // A fresh (non-paginated) load starts from the first page again.
         if (!updatePageCount) {
-            resetOffsets()
+            resetOffsets(moveToTop)
         }
         val oldQuery = query
         recentsJob?.cancel()
@@ -639,7 +640,7 @@ class RecentsPresenter(
                 }
             }
             updateChapter.await(chapter.toProgressUpdate())
-            getRecents()
+            getRecents(moveToTop = false)
         }
     }
 
@@ -653,7 +654,7 @@ class RecentsPresenter(
             history.last_read = 0L
             history.time_read = 0L
             upsertHistory.await(history)
-            getRecents()
+            getRecents(moveToTop = false)
         }
     }
 
@@ -670,7 +671,7 @@ class RecentsPresenter(
                 }
             }
             upsertHistory.awaitBulk(histories)
-            getRecents()
+            getRecents(moveToTop = false)
         }
     }
 
@@ -767,5 +768,8 @@ class RecentsPresenter(
         const val UPDATES_CHAPTER_LIMIT = 4
         const val UPDATES_READING_LIMIT_UPPER = 9
         const val UPDATES_READING_LIMIT_LOWER = 5
+
+        // Initial loads can move to the top; background refreshes keep the scroll position.
+        fun moveToTopOnRefresh(isInitialLoad: Boolean): Boolean = isInitialLoad
     }
 }
