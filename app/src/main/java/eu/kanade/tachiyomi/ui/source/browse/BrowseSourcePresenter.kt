@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapMerge
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -301,7 +303,7 @@ open class BrowseSourcePresenter(
         presenterScope.launchIO {
             mangas.asFlow()
                 .filter { it.thumbnail_url == null && !it.initialized }
-                .map { getMangaDetails(it) }
+                .flatMapMerge(concurrency = 4) { flow { emit(getMangaDetails(it)) } }
                 .onEach {
                     withUIContext { view?.onMangaInitialized(it) }
                 }

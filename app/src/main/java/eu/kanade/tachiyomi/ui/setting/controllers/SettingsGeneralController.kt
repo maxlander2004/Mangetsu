@@ -54,6 +54,11 @@ class SettingsGeneralController : SettingsLegacyController() {
     private val coverFinder: CoverFinder by injectLazy()
 
     var lastThemeXLight: Int? = null
+
+    companion object {
+        @Volatile
+        private var cachedLanguages: List<Language>? = null
+    }
     var lastThemeXDark: Int? = null
     var themePreference: ThemePreference? = null
 
@@ -183,26 +188,29 @@ class SettingsGeneralController : SettingsLegacyController() {
                     }
                     dialogTitleRes = MR.strings.language
 
-                    val langs = mutableListOf<Language>()
-                    val parser = context.resources.getXml(R.xml.locales_config)
-                    var eventType = parser.eventType
-                    while (eventType != XmlResourceParser.END_DOCUMENT) {
-                        if (eventType == XmlResourceParser.START_TAG && parser.name == "locale") {
-                            for (i in 0..<parser.attributeCount) {
-                                if (parser.getAttributeName(i) == "name") {
-                                    val langTag = parser.getAttributeValue(i)
-                                    val displayName = LocaleHelper.getLocalizedDisplayName(langTag)
-                                    if (displayName.isNotEmpty()) {
-                                        langs.add(Language(langTag, displayName, LocaleHelper.getDisplayName(langTag)))
+                    val langs = cachedLanguages ?: run {
+                        val parsed = mutableListOf<Language>()
+                        val parser = context.resources.getXml(R.xml.locales_config)
+                        var eventType = parser.eventType
+                        while (eventType != XmlResourceParser.END_DOCUMENT) {
+                            if (eventType == XmlResourceParser.START_TAG && parser.name == "locale") {
+                                for (i in 0..<parser.attributeCount) {
+                                    if (parser.getAttributeName(i) == "name") {
+                                        val langTag = parser.getAttributeValue(i)
+                                        val displayName = LocaleHelper.getLocalizedDisplayName(langTag)
+                                        if (displayName.isNotEmpty()) {
+                                            parsed.add(Language(langTag, displayName, LocaleHelper.getDisplayName(langTag)))
+                                        }
                                     }
                                 }
                             }
+                            eventType = parser.next()
                         }
-                        eventType = parser.next()
+                        parsed.sortBy { it.localizedDisplayName }
+                        parsed.add(0, Language("", context.systemLangContext.getString(MR.strings.system_default), null))
+                        cachedLanguages = parsed
+                        parsed
                     }
-
-                    langs.sortBy { it.localizedDisplayName }
-                    langs.add(0, Language("", context.systemLangContext.getString(MR.strings.system_default), null))
 
                     entries = langs.map { it.localizedDisplayName }
                     entryValues = langs.map { it.tag }
