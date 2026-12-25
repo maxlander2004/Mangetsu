@@ -61,7 +61,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
     private var blockedDetected = false
     private var bannerShown = false
     private var limitReached = false
-    private var fullScreenMode = false
     private var measuring = false
     private var widgetSeen = false
     private var pageFinishedAt = 0L
@@ -90,8 +89,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
     }
 
     private var webViewRevealed = false
-
-    private val revealRunnable = Runnable { revealWebView() }
 
     private val pollRunnable = object : Runnable {
         override fun run() {
@@ -157,7 +154,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
         // Start from a clean challenge state, as Yokai does.
         clearClearance()
         binding.webView.loadUrl(targetUrl)
-        if (overlayStyle) handler.postDelayed(revealRunnable, REVEAL_DELAY_MS)
 
         runCatching { overridePendingTransition(android.R.anim.fade_in, 0) }
     }
@@ -173,22 +169,28 @@ class CloudflareSolveActivity : AppCompatActivity() {
         binding.root.setBackgroundColor(Color.TRANSPARENT)
         binding.manualBar.visibility = View.GONE
         binding.hint.visibility = View.GONE
-        // A translucent window (transparent windowBackground) stops the WebView from
-        // rendering on many devices (blank/black area). Software rendering fixes it.
-        binding.webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        // Hidden until the page has loaded, so a blank WebView never shows as a black box.
+        // Hardware layer keeps the WebView rendering with a transparent background.
+        // Software layer plus an alpha fade produced a solid black sheet on some phones.
         binding.webView.alpha = 0f
 
-        // Full-size transparent WebView. The injected script hides every element except the
-        // Turnstile widget and centers that widget, so only the tick box is drawn.
+        // Small centered card: only the Turnstile box lives inside it. The WebView never
+        // covers the whole screen, so the reader behind cannot be scrolled and taps reach
+        // the tick box directly.
+        val cardWidth = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 320f, resources.displayMetrics).toInt()
+        val cardHeight = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 120f, resources.displayMetrics).toInt()
         val cardParams = binding.card.layoutParams as LinearLayout.LayoutParams
-        cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT
-        cardParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+        cardParams.width = cardWidth
+        cardParams.height = cardHeight
         cardParams.setMargins(0, 0, 0, 0)
         binding.card.layoutParams = cardParams
+        binding.card.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12f, resources.displayMetrics)
+            setColor(Color.parseColor("#CC000000"))
+        }
         binding.centerBox.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.CENTER,
         )
     }
 
@@ -248,6 +250,9 @@ class CloudflareSolveActivity : AppCompatActivity() {
             setOnTouchListener { _, _ ->
                 challengeCounter.markTouched()
                 binding.hint.visibility = View.GONE
+                // Keep the manual box alive while the user is tapping.
+                handler.removeCallbacks(manualTimeoutRunnable)
+                handler.postDelayed(manualTimeoutRunnable, MANUAL_TIMEOUT_MS)
                 false
             }
             webViewClient = object : WebViewClientCompat() {
@@ -277,7 +282,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
                         view.evaluateJavascript(ISOLATE_WIDGET_JS, null)
                         handler.postDelayed({ isolateWidget() }, 200)
                         handler.postDelayed({ isolateWidget() }, 800)
-                        revealWebView()
                     }
                     pageFinishedAt = System.currentTimeMillis()
                     checkState()
@@ -287,7 +291,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
                     super.onPageCommitVisible(view, url)
                     if (overlayStyle) {
                         view.evaluateJavascript(ISOLATE_WIDGET_JS, null)
-                        revealWebView()
                     }
                 }
 
@@ -328,7 +331,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
      * stay visible as a fallback.
      */
     private fun isolateWidget() {
-        if (completed || measuring || fullScreenMode) return
+        if (completed || measuring) return
         val view = binding.webView
         measuring = true
         view.evaluateJavascript(ISOLATE_WIDGET_JS) { raw ->
@@ -338,24 +341,11 @@ class CloudflareSolveActivity : AppCompatActivity() {
             val obj = runCatching { JSONObject(json) }.getOrNull() ?: return@evaluateJavascript
             if (obj.optBoolean("turnstile", false)) {
                 widgetSeen = true
-            } else if (!widgetSeen && pageFinishedAt > 0L &&
-                System.currentTimeMillis() - pageFinishedAt > NO_WIDGET_GRACE_MS
-            ) {
-                co.touchlab.kermit.Logger.w {
-                    "Cloudflare manual no widget found host=$host url=${view.url}"
-                }
-                setFullScreen(true)
+                revealWebView()
             }
+            // Never fall back to the full page. If no widget is found yet, keep the WebView
+            // hidden and let the next poll try again.
         }
-    }
-
-    /** Fallback for a challenge that has no Turnstile box: show the whole page again. */
-    private fun setFullScreen(full: Boolean) {
-        if (fullScreenMode == full) return
-        fullScreenMode = full
-        binding.hint.visibility = View.GONE
-        binding.webView.setBackgroundColor(Color.WHITE)
-        binding.webView.evaluateJavascript(RESET_OVERLAY_JS, null)
     }
 
     private fun restartPage(desktop: Boolean) {
@@ -363,7 +353,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
         okProbeCount = 0
         bannerShown = false
         limitReached = false
-        fullScreenMode = false
         challengeCounter.reset()
         binding.manualActions.visibility = View.GONE
         binding.hint.visibility = View.GONE
@@ -381,10 +370,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
         if (overlayStyle) binding.webView.setBackgroundColor(Color.TRANSPARENT)
         binding.webView.alpha = if (overlayStyle) 0f else 1f
         binding.webView.loadUrl(targetUrl)
-        if (overlayStyle) {
-            handler.removeCallbacks(revealRunnable)
-            handler.postDelayed(revealRunnable, REVEAL_DELAY_MS)
-        }
     }
 
     private fun checkState() {
@@ -604,12 +589,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
         private const val MAX_CYCLES = 5
         private const val STATE_COMPLETED = "state_completed"
 
-        /** Delay before the WebView fades in, so the dim scrim shows first, never a black box. */
-        private const val REVEAL_DELAY_MS = 250L
-
-        /** How long a page may run without a Turnstile box before the whole page is shown. */
-        private const val NO_WIDGET_GRACE_MS = 8_000L
-
         /**
          * Keeps only the Turnstile widget visible and centers it on a transparent page.
          * Works on the "Performing security verification" page and on the classic
@@ -622,17 +601,18 @@ class CloudflareSolveActivity : AppCompatActivity() {
     var st = document.getElementById(id);
     if (!st) { st = document.createElement('style'); st.id = id; (document.head || document.documentElement).appendChild(st); }
     st.textContent =
-      'html,body{background:transparent!important;margin:0!important;padding:0!important;}' +
-      'body{display:block!important;min-height:0!important;}' +
+      'html,body,#challenge-body,.main-content{background:transparent!important;margin:0!important;padding:0!important;}' +
+      'body{display:block!important;min-height:0!important;overflow:hidden!important;}' +
       '.mangetsu-cf-hide{display:none!important;}' +
       '.mangetsu-cf-anchor{position:fixed!important;left:50%!important;top:50%!important;' +
       'transform:translate(-50%,-50%)!important;margin:0!important;padding:0!important;' +
       'background:transparent!important;box-shadow:none!important;border:0!important;' +
       'width:auto!important;height:auto!important;max-width:none!important;' +
       'z-index:2147483647!important;}';
-    function visible(e){ var r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; }
+    function visible(e){ if(!e) return false; var r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; }
     function pick(){
-      var sel = ['#challenge-stage .cf-turnstile', '.cf-turnstile', '#challenge-stage',
+      var sel = ['iframe[src*="challenges.cloudflare.com"]', 'div.cf-turnstile', '.cf-turnstile',
+                 '#challenge-body', '#challenge-running', '.main-content', '#challenge-stage',
                  '#turnstile-wrapper', '.cf-browser-verification'];
       for (var i = 0; i < sel.length; i++) {
         var list = document.querySelectorAll(sel[i]);
@@ -641,18 +621,29 @@ class CloudflareSolveActivity : AppCompatActivity() {
       var frames = document.querySelectorAll('iframe');
       for (var k = 0; k < frames.length; k++) {
         var src = frames[k].src || '';
-        if (src.indexOf('challenges.cloudflare.com') >= 0 && visible(frames[k])) {
-          return frames[k].parentElement || frames[k];
+        if (src.indexOf('challenges.cloudflare.com') >= 0) {
+          // Wait for the cross-origin iframe to get a real size; do not settle for 0x0.
+          if (visible(frames[k])) { return frames[k].parentElement || frames[k]; }
         }
       }
       return null;
     }
     var el = pick();
     if (!el) return JSON.stringify({turnstile:false});
+    // Force every ancestor chain to transparent so no dark rectangle is painted.
+    var node = el;
+    while (node && node.parentElement && node !== document.body && node !== document.documentElement) {
+      node.parentElement.style.background = 'transparent';
+      node.parentElement.style.backgroundColor = 'transparent';
+      node = node.parentElement;
+    }
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
+    document.body.style.backgroundColor = 'transparent';
     // The page may redraw after a tap, so clear the old marks and hide again.
     var marked = document.querySelectorAll('.mangetsu-cf-hide,.mangetsu-cf-anchor');
     for (var m = 0; m < marked.length; m++) { marked[m].classList.remove('mangetsu-cf-hide','mangetsu-cf-anchor'); }
-    var node = el;
+    node = el;
     while (node && node.parentElement && node !== document.body && node !== document.documentElement) {
       var p = node.parentElement;
       for (var i = 0; i < p.children.length; i++) {
@@ -671,15 +662,6 @@ class CloudflareSolveActivity : AppCompatActivity() {
   } catch (e) { return JSON.stringify({turnstile:false}); }
 })()"""
 
-        /** Undoes the isolation, for the full-page fallback when no widget exists. */
-        private const val RESET_OVERLAY_JS = """(function(){
-  try {
-    var st = document.getElementById('mangetsu-cf-style');
-    if (st && st.parentNode) { st.parentNode.removeChild(st); }
-    var marked = document.querySelectorAll('.mangetsu-cf-hide,.mangetsu-cf-anchor');
-    for (var m = 0; m < marked.length; m++) { marked[m].classList.remove('mangetsu-cf-hide','mangetsu-cf-anchor'); }
-  } catch (e) {}
-})()"""
 
         fun newIntent(context: Context, url: String, host: String, manualOnly: Boolean = true): Intent =
             Intent(context, CloudflareSolveActivity::class.java).apply {
