@@ -155,6 +155,10 @@ class BackupRestorer(
                     } else if (name.isNotBlank()) {
                         // Keep the name in the library instead of showing a bare number.
                         sourceManager.registerStubSourceName(manga.source, name)
+                    } else {
+                        // Source unknown and could not be resolved: keep the entry but
+                        // record it so the user is told how many were skipped.
+                        backup.unmatchedEntries += manga.title
                     }
                 }
             }
