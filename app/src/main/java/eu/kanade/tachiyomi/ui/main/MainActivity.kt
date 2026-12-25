@@ -1032,8 +1032,15 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
                             if (result is AppUpdateResult.NewUpdate) {
                                 val release = result.release
                                 showUpdateBanner(release)
-                                val lastPrompted = preferences.lastAppUpdatePromptVersion().get()
-                                if (eu.kanade.tachiyomi.data.updater.AppUpdatePromptTracker.shouldPrompt(lastPrompted, release.version)) {
+                                val lastNotified = preferences.lastAppUpdatePromptVersion().get()
+                                val lastDismissed = preferences.lastAppUpdateDismissedVersion().get()
+                                if (eu.kanade.tachiyomi.data.updater.AppUpdateCheckPolicy.shouldNotify(
+                                        release.version,
+                                        lastNotified,
+                                        lastDismissed,
+                                        false,
+                                    )
+                                ) {
                                     preferences.lastAppUpdatePromptVersion().set(release.version)
                                     withUIContext {
                                         showNotificationPermissionPrompt()
@@ -1042,6 +1049,7 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
                                             release.info,
                                             release.downloadLink,
                                             release.preRelease == true,
+                                            release.version,
                                         ).showDialog(router)
                                     }
                                 }

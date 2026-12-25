@@ -64,13 +64,17 @@ class AppUpdateChecker(
                     }
             } else {
                 val etag = preferences.lastAppUpdateEtag().get()
+                val lastModified = preferences.lastAppUpdateLastModified().get()
+                val headersBuilder = Headers.Builder()
+                if (etag.isNotBlank()) {
+                    headersBuilder.add("If-None-Match", etag)
+                }
+                if (lastModified.isNotBlank()) {
+                    headersBuilder.add("If-Modified-Since", lastModified)
+                }
                 val request = GET(
                     "https://api.github.com/repos/$GITHUB_REPO/releases/latest",
-                    headers = if (etag.isNotBlank()) {
-                        Headers.Builder().add("If-None-Match", etag).build()
-                    } else {
-                        Headers.Builder().build()
-                    },
+                    headers = headersBuilder.build(),
                 )
                 val response = networkService.client.newCall(request).await()
                 if (response.code == 304) {
@@ -79,6 +83,7 @@ class AppUpdateChecker(
                 } else {
                     val release = response.parseAs<GithubRelease>()
                     response.header("ETag")?.let { preferences.lastAppUpdateEtag().set(it) }
+                    response.header("Last-Modified")?.let { preferences.lastAppUpdateLastModified().set(it) }
                     preferences.lastAppCheck().set(Date().time)
 
                     // Check if latest version is newer than the current version

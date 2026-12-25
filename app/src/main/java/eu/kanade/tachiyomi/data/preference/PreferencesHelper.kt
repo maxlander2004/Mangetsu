@@ -336,8 +336,10 @@ class PreferencesHelper(val context: Context, val preferenceStore: PreferenceSto
     fun autoCheckAppUpdates() = preferenceStore.getBoolean("auto_check_app_updates", true)
 
     fun lastAppUpdatePromptVersion() = preferenceStore.getString("last_app_update_prompt_version", "")
+    fun lastAppUpdateDismissedVersion() = preferenceStore.getString("last_app_update_dismissed_version", "")
 
     fun lastAppUpdateEtag() = preferenceStore.getString("last_app_update_etag", "")
+    fun lastAppUpdateLastModified() = preferenceStore.getString("last_app_update_last_modified", "")
 
     fun checkForBetas() = preferenceStore.getBoolean("check_for_betas", BuildConfig.BETA)
 

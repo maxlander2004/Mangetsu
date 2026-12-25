@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.compose.runtime.Composable
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.transitions.CrossfadeTransition
+import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.data.updater.AppDownloadInstallJob
 import eu.kanade.tachiyomi.ui.base.controller.BaseComposeController
 import eu.kanade.tachiyomi.ui.base.controller.DialogController
@@ -19,6 +20,8 @@ import eu.kanade.tachiyomi.util.view.setNegativeButton
 import eu.kanade.tachiyomi.util.view.setPositiveButton
 import eu.kanade.tachiyomi.util.view.setTitle
 import io.noties.markwon.Markwon
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import yokai.i18n.MR
 import yokai.presentation.settings.screen.about.AboutScreen
 import android.R as AR
@@ -38,11 +41,12 @@ class AboutController : BaseComposeController() {
     @Deprecated("Use [DialogHostState.showNewUpdateDialog] instead", ReplaceWith("DialogHostState.showNewUpdateDialog()"))
     class NewUpdateDialogController(bundle: Bundle? = null) : DialogController(bundle) {
 
-        constructor(body: String, url: String, isBeta: Boolean?) : this(
+        constructor(body: String, url: String, isBeta: Boolean?, version: String? = null) : this(
             Bundle().apply {
                 putString(BODY_KEY, body)
                 putString(URL_KEY, url)
                 putBoolean(IS_BETA, isBeta == true)
+                putString(VERSION_KEY, version)
             },
         )
 
@@ -68,7 +72,11 @@ class AboutController : BaseComposeController() {
                         AppDownloadInstallJob.start(appContext, url, true)
                     }
                 }
-                .setNegativeButton(MR.strings.ignore, null)
+                .setNegativeButton(MR.strings.ignore) { _, _ ->
+                    args.getString(VERSION_KEY)?.let { v ->
+                        runCatching { Injekt.get<PreferencesHelper>().lastAppUpdateDismissedVersion().set(v) }
+                    }
+                }
                 .create()
         }
 
@@ -82,6 +90,7 @@ class AboutController : BaseComposeController() {
             const val BODY_KEY = "NewUpdateDialogController.body"
             const val URL_KEY = "NewUpdateDialogController.key"
             const val IS_BETA = "NewUpdateDialogController.is_beta"
+            const val VERSION_KEY = "NewUpdateDialogController.version"
         }
     }
 }
