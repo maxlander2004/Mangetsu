@@ -1,10 +1,13 @@
 name: Parser update
 
 on:
+  schedule:
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   update-parsers:
@@ -48,33 +51,61 @@ jobs:
 
       - name: Run parser smoke test
         if: steps.compare.outputs.changed == 'true'
-        run: ./gradlew :app:testStandardDebugUnitTest --tests "eu.kanade.tachiyomi.source.kotatsu.ParserSmokeTest"
-
-      - name: Build release
-        if: steps.compare.outputs.changed == 'true'
-        run: ./gradlew assembleRelease
-
-      - name: Bump patch version
-        if: steps.compare.outputs.changed == 'true'
+        id: smoke
         run: |
-          python3 - <<'PY'
-          import re
-          p='app/build.gradle.kts'
-          s=open(p).read()
-          m=re.search(r'val _versionName = "(\d+)\.(\d+)\.(\d+)"', s)
-          major, minor, patch = m.groups()
-          s=s.replace(m.group(0), f'val _versionName = "{major}.{minor}.{int(patch)+1}"')
-          s=re.sub(r'versionCode = \d+', lambda m: f"versionCode = {int(m.group(0).split('=')[1].strip())+1}", s)
-          open(p,'w').write(s)
-          PY
+          set +e
+          ./gradlew :app:testStandardDebugUnitTest --tests "eu.kanade.tachiyomi.source.kotatsu.ParserSmokeTest" 2>&1 | tee /tmp/smoke.log
+          status=${PIPESTATUS[0]}
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit $status
 
-      - name: Commit and tag
-        if: steps.compare.outputs.changed == 'true'
+      - name: Open or update issue on failure
+        if: failure() && steps.compare.outputs.changed == 'true'
+        run: |
+          TITLE="Parser update failed: ${{ steps.parser.outputs.short }}"
+          BODY="Upstream commit: ${{ steps.parser.outputs.sha }}
+
+          Smoke test exit code: ${{ steps.smoke.outputs.status }}
+
+          Last lines of the test log:
+          \`\`\`
+          $(tail -n 40 /tmp/smoke.log)
+          \`\`\`"
+          NUM=$(gh issue list --repo "${{ github.repository }}" --search "$TITLE" --state open --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -n "$NUM" ] && [ "$NUM" != "null" ]; then
+            gh issue comment "$NUM" --repo "${{ github.repository }}" --body "$BODY"
+          else
+            gh issue create --repo "${{ github.repository }}" --title "$TITLE" --body "$BODY"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit pin change
+        if: success() && steps.compare.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add gradle/libs.versions.toml app/build.gradle.kts
+          git add gradle/libs.versions.toml
           git commit -m "Update Kotatsu parsers to ${{ steps.parser.outputs.short }}"
-          git tag "v$(grep '_versionName = ' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')"
           git push origin HEAD
-          git push origin --tags
+
+      - name: Run summary
+        if: always()
+        run: |
+          {
+            echo "## Parser update"
+            echo ""
+            echo "- Upstream commit: \`${{ steps.parser.outputs.sha }}\`"
+            if [ "${{ steps.compare.outputs.changed }}" = "true" ]; then
+              echo "- Pin changed: yes (was \`${{ steps.compare.outputs.pin }}\`)"
+            else
+              echo "- Pin changed: no (already \`${{ steps.compare.outputs.pin }}\`)"
+            fi
+            if [ "${{ steps.compare.outputs.changed }}" = "false" ]; then
+              echo "- Smoke test: not run (no change)"
+            elif [ "${{ steps.smoke.outcome }}" = "success" ]; then
+              echo "- Smoke test: passed"
+            else
+              echo "- Smoke test: failed (exit ${{ steps.smoke.outputs.status }})"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
