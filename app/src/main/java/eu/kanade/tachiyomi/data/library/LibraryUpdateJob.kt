@@ -283,11 +283,11 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 //     runCatching { fillMissingCovers.await(limit = 500) }
                 // }
                 // Cover sync is now manual (see LibraryController "Find missing covers").
-                // Titles that a refresh found without a cover wait in the recovery queue:
-                // drain it when work is pending, so refresh doubles as a cover refresh.
-                runCatching {
-                    eu.kanade.tachiyomi.data.cover.CoverRecoveryCoordinator.startIfPending(context)
-                }
+                // Do not auto-drain the cover recovery queue during a refresh: that would
+                // download many covers and use a lot of mobile data. Users can trigger it.
+                // runCatching {
+                //     eu.kanade.tachiyomi.data.cover.CoverRecoveryCoordinator.startIfPending(context)
+                // }
             }
         }
     }
@@ -781,7 +781,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 coverFixedCount.incrementAndGet()
             }
             // Cheap cover re-check during refresh (cap 30, healthy source only).
-            runCatching { tryRefreshCoverOnUpdate(manga, source) }
+            // Disabled by default to keep library refresh light on data; covers are
+            // still loaded and cached on demand by the library UI.
+            // runCatching { tryRefreshCoverOnUpdate(manga, source) }
 
             if (fetchedChapters.isNotEmpty()) {
                 val syncResult = syncChaptersWithSource(fetchedChapters, manga.manga, source)

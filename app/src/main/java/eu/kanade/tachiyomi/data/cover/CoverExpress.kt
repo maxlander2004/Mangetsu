@@ -220,6 +220,6 @@ class CoverExpress(
     companion object {
         fun isEnabled(context: Context): Boolean =
             context.getSharedPreferences("cover_express", android.content.Context.MODE_PRIVATE)
-                .getBoolean("enabled", true)
+                .getBoolean("enabled", false)
     }
 }
