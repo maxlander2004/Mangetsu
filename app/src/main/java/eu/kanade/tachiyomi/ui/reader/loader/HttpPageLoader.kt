@@ -9,23 +9,24 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.util.system.ImageUtil
 import eu.kanade.tachiyomi.util.system.launchIO
 import eu.kanade.tachiyomi.util.system.withIOContext
-import java.util.concurrent.PriorityBlockingQueue
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 /**
  * Loader used to load chapters from an online source.
+ *
+ * When a chapter opens, every page of that chapter joins the queue in page order and loads
+ * behind the reader. The page on screen always goes first, and a page shows as soon as its image
+ * is ready. The reader loads one chapter at a time: leaving the chapter cancels what is left.
  */
 class HttpPageLoader(
     private val chapter: ReaderChapter,
@@ -39,35 +40,59 @@ class HttpPageLoader(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * A queue used to manage requests one by one while allowing priorities.
+     * The page loads of this chapter: page order, no page twice, and the cancel switch.
      */
-    private val queue = PriorityBlockingQueue<PriorityPage>()
+    private val pageQueue = ChapterPageQueue()
 
-    // Preload every remaining page of the current chapter so reading is uninterrupted.
-    // Data saver keeps a single page of look-ahead at most.
+    /**
+     * Wakes a free worker when a page joins the queue.
+     */
+    private val wakeUp = Channel<Unit>(Channel.CONFLATED)
+
+    /** True once every page of the chapter has joined the queue. */
+    private var preloadStarted = false
+
+    // The whole chapter preloads by default. Data saver keeps a single page of look-ahead.
     private val dataSaver = preferences.dataSaver().get()
 
     init {
-        scope.launchIO {
-            flow {
-                while (true) {
-                    emit(runInterruptible { queue.take() }.page)
-                }
-            }
-                .filter { it.status is Page.State.Queue }
-                .collect {
-                    _loadPage(it)
-                }
+        repeat(MAX_PARALLEL_LOADS) {
+            scope.launchIO { loadQueuedPages() }
         }
     }
 
     /**
-     * Recycles this loader and the active subscriptions and queue.
+     * Takes pages from the queue and loads them, one at a time per worker.
+     */
+    private suspend fun loadQueuedPages() {
+        while (currentCoroutineContext().isActive) {
+            val index = pageQueue.takeNext()
+            if (index == null) {
+                if (pageQueue.isCancelled()) return
+                // Nothing to load now. Wait for the next page that joins the queue.
+                wakeUp.receive()
+                continue
+            }
+
+            // A free worker can take the next page too.
+            wakeUp.trySend(Unit)
+
+            try {
+                chapter.pages?.getOrNull(index)?.let { loadPageImage(it) }
+            } finally {
+                pageQueue.markDone(index)
+            }
+        }
+    }
+
+    /**
+     * Recycles this loader, stops every page load that did not end yet and clears the queue.
      */
     override fun recycle() {
         super.recycle()
+        pageQueue.cancel()
         scope.cancel()
-        queue.clear()
+        wakeUp.close()
 
         // Cache current page list progress for online chapters to allow a faster reopen
         chapter.pages?.let { pages ->
@@ -105,7 +130,8 @@ class HttpPageLoader(
     }
 
     /**
-     * Loads a page through the queue. Handles re-enqueueing pages if they were evicted from the cache.
+     * Puts the page that the reader shows first, and queues the rest of the chapter behind it.
+     * This call does not return until the viewer stops it, so it should be launched.
      */
     override suspend fun loadPage(page: ReaderPage) = withIOContext {
         val imageUrl = page.imageUrl
@@ -120,43 +146,39 @@ class HttpPageLoader(
             page.status = Page.State.Queue
         }
 
-        val queuedPages = mutableListOf<PriorityPage>()
+        queueChapterPagesOnce(page)
         if (page.status is Page.State.Queue) {
-            queuedPages += PriorityPage(page, 1).also { queue.offer(it) }
+            pageQueue.requestNow(page.index)
+            wakeUp.trySend(Unit)
         }
-        val pages = page.chapter.pages ?: emptyList()
-        queuedPages += preloadNextPages(page, ReaderPreloadPlanner.pagesToPreload(pages.size, page.index, dataSaver))
 
-        suspendCancellableCoroutine<Nothing> { continuation ->
-            continuation.invokeOnCancellation {
-                queuedPages.forEach {
-                    if (it.page.status is Page.State.Queue) {
-                        queue.remove(it)
-                    }
-                }
-            }
-        }
+        suspendCancellableCoroutine<Nothing> { }
     }
 
     /**
-     * Preloads the given [amount] of pages after the [currentPage] with a lower priority.
-     * @return a list of [PriorityPage] that were added to the [queue]
+     * Queues every page of this chapter once, so the whole chapter loads behind the reader. Pages
+     * that are already in the cache or already loaded are skipped.
      */
-    private fun preloadNextPages(currentPage: ReaderPage, amount: Int): List<PriorityPage> {
-        val pageIndex = currentPage.index
-        val pages = currentPage.chapter.pages ?: return emptyList()
-        if (pageIndex == pages.lastIndex) return emptyList()
+    private fun queueChapterPagesOnce(page: ReaderPage) {
+        if (preloadStarted) return
+        val pages = page.chapter.pages ?: return
+        preloadStarted = true
 
-        return pages
-            .subList(pageIndex + 1, min(pageIndex + 1 + amount, pages.size))
-            .mapNotNull {
-                if (it.status is Page.State.Queue) {
-                    PriorityPage(it, 0).apply { queue.offer(this) }
-                } else {
-                    null
-                }
-            }
+        val indexes = if (dataSaver) {
+            listOfNotNull(pages.getOrNull(page.index + 1)?.index)
+        } else {
+            pages.indices.toList()
+        }
+
+        pageQueue.openChapter(indexes) { index ->
+            val chapterPage = pages.getOrNull(index) ?: return@openChapter true
+            chapterPage.status is Page.State.Ready || isImageCached(chapterPage)
+        }
+        wakeUp.trySend(Unit)
     }
+
+    private fun isImageCached(page: ReaderPage): Boolean =
+        page.imageUrl?.let { chapterCache.isImageInCache(it) } ?: false
 
     /**
      * Retries a page. This method is only called from user interaction on the viewer.
@@ -165,26 +187,8 @@ class HttpPageLoader(
         if (page.status is Page.State.Error) {
             page.status = Page.State.Queue
         }
-        queue.offer(PriorityPage(page, 2))
-    }
-
-    /**
-     * Data class used to keep ordering of pages in order to maintain priority.
-     */
-    private class PriorityPage(
-        val page: ReaderPage,
-        val priority: Int,
-    ) : Comparable<PriorityPage> {
-        companion object {
-            private val idGenerator = AtomicInteger()
-        }
-
-        private val identifier = idGenerator.incrementAndGet()
-
-        override fun compareTo(other: PriorityPage): Int {
-            val p = other.priority.compareTo(priority)
-            return if (p != 0) p else identifier.compareTo(other.identifier)
-        }
+        pageQueue.requestNow(page.index)
+        wakeUp.trySend(Unit)
     }
 
     /**
@@ -193,7 +197,7 @@ class HttpPageLoader(
      *
      * @param page the page whose source image has to be downloaded.
      */
-    private suspend fun _loadPage(page: ReaderPage) {
+    private suspend fun loadPageImage(page: ReaderPage) {
         try {
             if (page.imageUrl.isNullOrEmpty()) {
                 page.status = Page.State.LoadPage
@@ -223,5 +227,13 @@ class HttpPageLoader(
                 throw e
             }
         }
+    }
+
+    companion object {
+        /**
+         * Pages that load at the same time: the page on screen and one page read-ahead. Two
+         * requests keep the chapter ahead of the reader without flooding the source.
+         */
+        const val MAX_PARALLEL_LOADS = 2
     }
 }

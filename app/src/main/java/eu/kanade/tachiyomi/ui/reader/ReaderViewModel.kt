@@ -552,8 +552,13 @@ class ReaderViewModel(
     /**
      * Called when the viewers decide it's a good time to preload a [chapter] and improve the UX so
      * that the user doesn't have to wait too long to continue reading.
+     *
+     * Only the open chapter preloads: every page of it loads behind the reader (see
+     * HttpPageLoader). Another chapter loads when the reader opens it, so no data is spent on a
+     * chapter the user may never read.
      */
     private suspend fun preload(chapter: ReaderChapter) {
+        if (chapter !== getCurrentChapter()) return
         if (chapter.pageLoader is HttpPageLoader) {
             val manga = manga ?: return
             val isDownloaded = downloadManager.isChapterDownloaded(chapter.chapter, manga)
