@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.data.database.models.Chapter
 import eu.kanade.tachiyomi.data.database.models.ChapterHistory
 import eu.kanade.tachiyomi.data.database.models.History
 import eu.kanade.tachiyomi.data.database.models.HistoryImpl
+import eu.kanade.tachiyomi.data.database.models.MangaChapter
 import eu.kanade.tachiyomi.data.database.models.MangaChapterHistory
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
@@ -201,6 +202,9 @@ class RecentsPresenter(
         val isCustom = customViewType != null
         val isEndless = isUngrouped && limit != 0
         var extraCount = 0
+        // Number of database rows read for the Updates view, and whether the database is empty.
+        var updatesRowsFetched = 0
+        var updatesExhausted = false
         val cReading: List<MangaChapterHistory> = when (viewType) {
             RecentsViewType.GroupedAll, RecentsViewType.UngroupedAll -> {
                 getRecents.awaitAll(
@@ -276,12 +280,21 @@ class RecentsPresenter(
                 dateFormat.applyPattern("yyyy-MM-dd")
                 dateFormat.calendar.firstDayOfWeek =
                     Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-                getRecents.awaitUpdates(
-                    true,
-                    !updatePageCount && !isOnFirstPage,
-                    query,
-                    (if (isCustom) ENDLESS_LIMIT else pageOffset).toLong(),
-                ).groupBy {
+                val isFirstPageOfDays = !isCustom && !updatePageCount && pageOffset == 0
+                val (updateRows, shortPage) = if (isFirstPageOfDays) {
+                    // Read the first pages in one go, so today and yesterday are both there.
+                    fetchUpdatesForRecentDays(query)
+                } else {
+                    getRecents.awaitUpdates(
+                        true,
+                        !updatePageCount && !isOnFirstPage,
+                        query,
+                        (if (isCustom) ENDLESS_LIMIT else pageOffset).toLong(),
+                    ).let { rows -> rows to (rows.size < ENDLESS_LIMIT) }
+                }
+                updatesRowsFetched = updateRows.size
+                updatesExhausted = shortPage
+                updateRows.groupBy {
                     val date = it.chapter.date_fetch
                     it.manga.id to if (date <= 0L) "-1" else dateFormat.format(Date(date))
                 }
@@ -311,12 +324,19 @@ class RecentsPresenter(
             }
         }
         val extraChapterCount = cReading.sumOf { it.extraChapters.size }
-        if (cReading.size + extraChapterCount + extraCount < ENDLESS_LIMIT) {
+        if (viewType == RecentsViewType.Updates) {
+            // Many chapters can share one day, so count the rows read, not the list items.
+            if (updatesExhausted) finished = true
+        } else if (cReading.size + extraChapterCount + extraCount < ENDLESS_LIMIT) {
             finished = true
         }
 
         if (!isCustom && (pageOffset == 0 || updatePageCount)) {
-            pageOffset += cReading.size + extraChapterCount + extraCount
+            pageOffset += if (viewType == RecentsViewType.Updates) {
+                updatesRowsFetched
+            } else {
+                cReading.size + extraChapterCount + extraCount
+            }
         }
 
         if (query != oldQuery) return
@@ -446,7 +466,7 @@ class RecentsPresenter(
             setDownloadedChapters(recentItems)
             if (customViewType == null) {
                 withContext(Dispatchers.Main) {
-                    view?.showLists(recentItems, hasNewItems, shouldMoveToTop)
+                    view?.showLists(recentItems, hasNewItems, shouldMoveToTop, updatePageCount)
                     isLoading = false
                     shouldMoveToTop = false
                 }
@@ -496,6 +516,33 @@ class RecentsPresenter(
     override fun onDestroy() {
         super.onDestroy()
         lastRecents = recentItems
+    }
+
+    /**
+     * Reads the Updates list from the newest chapter down to yesterday in one go, so the first
+     * screen holds today and yesterday. Returns the rows and whether the database is empty.
+     */
+    private suspend fun fetchUpdatesForRecentDays(search: String): Pair<List<MangaChapter>, Boolean> {
+        val rows = mutableListOf<MangaChapter>()
+        var offset = 0L
+        var pages = 0
+        var shortPage = false
+        while (true) {
+            val page = getRecents.awaitUpdates(true, false, search, offset)
+            rows.addAll(page)
+            pages++
+            offset += page.size
+            shortPage = page.size < ENDLESS_LIMIT
+            val readMore = UpdatesPaging.shouldLoadMoreInitialPages(
+                pagesFetched = pages,
+                pageSize = page.size,
+                pageLimit = ENDLESS_LIMIT,
+                fetchTimes = rows.map { it.chapter.date_fetch },
+                now = System.currentTimeMillis(),
+            )
+            if (!readMore) break
+        }
+        return rows to shortPage
     }
 
     fun toggleGroupRecents(pref: RecentsViewType, updatePref: Boolean = true) {

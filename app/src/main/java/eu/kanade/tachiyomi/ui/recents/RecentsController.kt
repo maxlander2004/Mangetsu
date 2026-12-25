@@ -32,6 +32,7 @@ import com.google.android.material.snackbar.BaseTransientBottomBar
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import eu.davidea.flexibleadapter.FlexibleAdapter
+import eu.davidea.flexibleadapter.items.IFlexible
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.database.models.Chapter
@@ -130,6 +131,8 @@ class RecentsController(bundle: Bundle? = null) :
     override var presenter = RecentsPresenter()
     private var snack: Snackbar? = null
     private var lastChapterId: Long? = null
+    private var shownItems = 0
+    private var awaitUserScroll = false
     private var showingDownloads = false
     private var headerHeight = 0
     private var ogRadius = 0f
@@ -178,6 +181,13 @@ class RecentsController(bundle: Bundle? = null) :
         binding.recycler.adapter = adapter
         binding.recycler.layoutManager = LinearLayoutManagerAccurateOffset(view.context)
         binding.recycler.setHasFixedSize(true)
+        binding.recycler.addOnScrollListener(
+            object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    if (dy > 0) armEndlessScrollOnUserScroll()
+                }
+            },
+        )
         binding.recycler.recycledViewPool.setMaxRecycledViews(0, 0)
         binding.recycler.addItemDecoration(RecentMangaDivider(view.context))
         binding.recycler.onAnimationsFinished {
@@ -582,6 +592,7 @@ class RecentsController(bundle: Bundle? = null) :
         recents: List<RecentMangaItem>,
         hasNewItems: Boolean,
         shouldMoveToTop: Boolean = false,
+        isPaging: Boolean = false,
     ) {
         if (view == null) return
         if (!binding.progress.isVisible && recents.isNotEmpty()) {
@@ -589,9 +600,18 @@ class RecentsController(bundle: Bundle? = null) :
         }
         binding.progress.isVisible = false
         binding.recentsFrameLayout.alpha = 1f
+        if (isPaging) {
+            // A new page only adds items at the bottom. Shown items keep their place.
+            appendPage(recents)
+            if (isControllerVisible) {
+                activityBinding?.appBar?.lockYPos = false
+            }
+            return
+        }
         adapter.removeAllScrollableHeaders()
         adapter.updateDataSet(recents)
         adapter.onLoadMoreComplete(null)
+        shownItems = recents.size
         if (isControllerVisible) {
             activityBinding?.appBar?.lockYPos = false
         }
@@ -1037,11 +1057,42 @@ class RecentsController(bundle: Bundle? = null) :
     }
 
     /**
+     * Adds the chapters of a newly loaded page below the items already on screen, without a
+     * rebuild of the whole list.
+     */
+    private fun appendPage(recents: List<RecentMangaItem>) {
+        val newTail = recents.drop(shownItems)
+        val lastShown = recents.getOrNull(shownItems - 1)
+        shownItems = recents.size
+        // A page can add chapters to the last shown manga, so bind that item again.
+        if (lastShown != null) {
+            val position = adapter.currentItems.indexOf(lastShown)
+            if (position >= 0) adapter.notifyItemChanged(position)
+        }
+        adapter.onLoadMoreComplete(newTail.map { it as IFlexible<*> })
+        // More loads start again only when the user scrolls down from here.
+        adapter.setEndlessProgressItem(null)
+        awaitUserScroll = true
+    }
+
+    /**
      * Sets a new progress item and reenables the scroll listener.
      */
     private fun resetProgressItem() {
         adapter.onLoadMoreComplete(null)
         progressItem = ProgressItem()
         adapter.setEndlessScrollListener(this, progressItem!!)
+    }
+
+    /**
+     * Arms the load of older days again, but only after the user scrolls down. A page that just
+     * arrived does not start the next one by itself.
+     */
+    private fun armEndlessScrollOnUserScroll() {
+        if (!awaitUserScroll) return
+        if (presenter.isLoading) return
+        if (!UpdatesPaging.shouldRequestNextPage(presenter.finished, true)) return
+        awaitUserScroll = false
+        resetProgressItem()
     }
 }
