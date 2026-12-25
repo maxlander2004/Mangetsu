@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlin.jvm.Volatile
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -50,6 +51,7 @@ class HttpPageLoader(
     private val wakeUp = Channel<Unit>(Channel.CONFLATED)
 
     /** True once every page of the chapter has joined the queue. */
+    @Volatile
     private var preloadStarted = false
 
     // The whole chapter preloads by default. Data saver keeps a single page of look-ahead.
@@ -92,7 +94,6 @@ class HttpPageLoader(
         super.recycle()
         pageQueue.cancel()
         scope.cancel()
-        wakeUp.close()
 
         // Cache current page list progress for online chapters to allow a faster reopen
         chapter.pages?.let { pages ->
