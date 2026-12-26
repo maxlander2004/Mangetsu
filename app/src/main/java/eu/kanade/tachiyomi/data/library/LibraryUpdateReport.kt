@@ -72,7 +72,7 @@ object LibraryUpdateReport {
                 } else {
                     appendLine("${group.sourceName}: ${group.failed} of ${group.total} failed")
                     failures.filter { it.sourceId == group.sourceId }.forEach { failure ->
-                        appendLine("  - ${failure.title}: ${failure.message}")
+                        appendLine("  - ${failure.title}: ${errorKind(failure.message)}")
                     }
                 }
             }
@@ -210,6 +210,29 @@ object LibraryUpdateReport {
                 cancelled = json.optBoolean("cancelled"),
             ).also { lastRun = it }
         }.getOrNull()
+    }
+
+    /** Turns a failure message into a plain error kind for the result report. */
+    fun errorKind(message: String?): String {
+        val msg = message.orEmpty()
+        return when {
+            msg.contains("captcha", ignoreCase = true) ||
+                msg.contains("security verification", ignoreCase = true) ||
+                msg.contains("Performing", ignoreCase = true) -> "needs captcha"
+            msg.contains("This source has moved", ignoreCase = true) ||
+                msg.contains("404", ignoreCase = true) ||
+                msg.contains("not on source", ignoreCase = true) -> "source moved"
+            msg.contains("No chapters", ignoreCase = true) -> "no chapters"
+            msg.contains("502", ignoreCase = true) || msg.contains("522", ignoreCase = true) ||
+                msg.contains("timeout", ignoreCase = true) ||
+                msg.contains("Unable to resolve host", ignoreCase = true) ||
+                msg.contains("UnknownHost", ignoreCase = true) ||
+                msg.contains("no connection", ignoreCase = true) ||
+                msg.contains("unreachable", ignoreCase = true) -> "site down"
+            msg.contains("Cloudflare", ignoreCase = true) -> "needs captcha"
+            msg.isBlank() -> "error"
+            else -> shortCause(msg)
+        }
     }
 
     /** Turns a failure message into a short, readable cause for the result screen. */

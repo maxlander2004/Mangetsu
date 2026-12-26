@@ -924,7 +924,7 @@ class KotatsuCatalogueSource(
         manga.url = manga.url.trim()
         return try {
             val parsed = parser.getDetails(toManga(manga))
-            if (parsed.chapters.isNullOrEmpty()) throw IllegalStateException("No chapters")
+            if (parsed.chapters.isNullOrEmpty()) throw IllegalStateException("No chapters for this title")
             parsed
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
