@@ -27,7 +27,7 @@ fun runCommand(command: String): String {
 }
 
 @Suppress("PropertyName")
-val _versionName = "1.12.62"
+val _versionName = "1.12.63"
 val betaCount by lazy {
     val betaTags = runCommand("git tag -l --sort=refname v${_versionName}-b*")
 
@@ -50,7 +50,7 @@ val supportedAbis = setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
 android {
     defaultConfig {
         applicationId = "com.maxlander.mangetsu"
-        versionCode = 245
+        versionCode = 246
         versionName = _versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
@@ -59,8 +59,8 @@ android {
         buildConfigField("String", "BETA_COUNT", "\"${betaCount}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${commitHash}\"")
         buildConfigField("String", "BUILD_TIME", "\"${buildTime}\"")
-        buildConfigField("String", "PARSER_COMMIT", "\"d036a84e\"")
-        buildConfigField("String", "PARSER_COMMIT_DATE", "\"2026-12-12\"")
+        buildConfigField("String", "PARSER_COMMIT", "\"d076374c\"")
+        buildConfigField("String", "PARSER_COMMIT_DATE", "\"2026-12-26\"")
         buildConfigField("String", "PARSER_BUNDLE_PUBLIC_KEY", "\"W/O51ZZtpafW5/DC+IQyDxdFiMJnOazwZnTgTJ3WbYA=\"")
         buildConfigField("String", "PARSER_BUNDLE_MANIFEST_URL", "\"https://github.com/maxlander2004/kotatsu-parsers-redo/releases/download/mangetsu-parsers-bundle/manifest.json\"")
         buildConfigField("Boolean", "INCLUDE_UPDATER", "false")
