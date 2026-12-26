@@ -44,6 +44,9 @@ class KotatsuUpdatesStampMigration : Migration {
                         if (chapters.isEmpty()) return@forEach
                         val newest = chapters.minByOrNull { it.source_order } ?: chapters.first()
                         val chapterId = newest.id ?: return@forEach
+                        // Titles that already have a real fetch date must keep it;
+                        // only missing dates get stamped.
+                        if (newest.date_fetch > 0L) return@forEach
                         if (now - newest.date_fetch < recentWindowMs) return@forEach
                         runCatching {
                             updateChapter.await(ChapterUpdate(id = chapterId, dateFetch = now))

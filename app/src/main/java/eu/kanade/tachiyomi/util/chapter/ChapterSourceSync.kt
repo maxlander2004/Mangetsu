@@ -254,6 +254,28 @@ suspend fun syncChaptersWithSource(
         }
         itemCount--
 
+        // When a refresh replaces a chapter (changed URL, relinked source,
+        // restored Kotatsu title, Cloudflare URL change), keep the fetch date
+        // of the old chapter with the same number or URL instead of stamping
+        // it with today. Such a replacement is not a new chapter.
+        val replacedOldDate = ChapterReplacementDates.preservedDateFetch(
+            chapter.chapter_number,
+            chapter.url,
+            chapter.name,
+            toDelete.map { old ->
+                ChapterReplacementDates.DeletedChapter(
+                    chapterNumber = old.chapter_number,
+                    url = old.url,
+                    name = old.name,
+                    dateFetch = old.date_fetch,
+                )
+            },
+        )
+        if (replacedOldDate != null) {
+            chapter.date_fetch = replacedOldDate
+            changedOrDuplicateReadUrls.add(chapter.url)
+        }
+
         if (chapter.chapter_number in readChapterNumbers && markDuplicateAsRead) {
             changedOrDuplicateReadUrls.add(chapter.url)
             chapter.read = true

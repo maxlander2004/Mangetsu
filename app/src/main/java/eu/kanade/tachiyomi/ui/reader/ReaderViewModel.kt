@@ -443,7 +443,7 @@ class ReaderViewModel(
                     chapterId = newChapters.find { it.url == chapter.url }?.id
                         ?: error(context.getString(MR.strings.chapter_not_found))
                 } else {
-                    chapter.date_fetch = Date().time
+                    chapter.date_fetch = if (chapter.date_upload > 0L) chapter.date_upload else manga.date_added
                     chapterId = insertChapter.await(chapter) ?: error(
                         context.getString(MR.strings.unknown_error),
                     )
