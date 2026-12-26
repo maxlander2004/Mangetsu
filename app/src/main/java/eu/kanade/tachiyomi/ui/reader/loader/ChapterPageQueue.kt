@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
+import eu.kanade.tachiyomi.ui.reader.ReaderPreloadRules
+
 /**
  * The page loads of one chapter of the reader.
  *
@@ -40,6 +42,49 @@ class ChapterPageQueue {
         waiting.addFirst(pageIndex)
     }
 
+    /**
+     * Adds [pageIndexes] to the queue when they are not cached, running, or already queued.
+     */
+    @Synchronized
+    fun addPages(pageIndexes: Collection<Int>, isCached: (Int) -> Boolean): List<Int> {
+        if (cancelled) return emptyList()
+        val added = mutableListOf<Int>()
+        for (index in pageIndexes.distinct()) {
+            if (index in running || index in waiting) continue
+            if (isCached(index)) continue
+            waiting.addLast(index)
+            added.add(index)
+        }
+        return added
+    }
+
+    /**
+     * Drops queued pages that are no longer within [lookAhead] pages after [currentIndex].
+     * Pages that are already loading are left alone.
+     */
+    @Synchronized
+    fun retainAhead(currentIndex: Int, lookAhead: Int): List<Int> {
+        if (cancelled) return emptyList()
+        val removed = mutableListOf<Int>()
+        val iterator = waiting.iterator()
+        while (iterator.hasNext()) {
+            val index = iterator.next()
+            if (index < currentIndex || index > currentIndex + lookAhead) {
+                removed.add(index)
+                iterator.remove()
+            }
+        }
+        return removed
+    }
+
+    /**
+     * Removes one queued page. Pages that are already loading are left alone.
+     */
+    @Synchronized
+    fun removePage(pageIndex: Int) {
+        waiting.remove(pageIndex)
+    }
+
     /** Returns the next page to load, or null when nothing is left or the queue is cancelled. */
     @Synchronized
     fun takeNext(): Int? {
@@ -64,6 +109,12 @@ class ChapterPageQueue {
 
     @Synchronized
     fun isCancelled(): Boolean = cancelled
+
+    companion object {
+        /** Indexes of the pages that stay in the small mobile-data look-ahead window. */
+        fun mobileWindow(currentIndex: Int, totalPages: Int, lookAhead: Int): List<Int> =
+            ReaderPreloadRules.mobileQueueIndexes(currentIndex, totalPages, lookAhead)
+    }
 
     @Synchronized
     fun waitingCount(): Int = waiting.size

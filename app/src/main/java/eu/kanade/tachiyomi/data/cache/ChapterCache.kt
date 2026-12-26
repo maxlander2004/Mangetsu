@@ -42,6 +42,9 @@ class ChapterCache(private val context: Context) {
         /** Name of cache directory.  */
         const val PARAMETER_CACHE_DIRECTORY = "chapter_disk_cache"
 
+        fun cacheSizeBytes(freeSpaceBytes: Long): Long =
+            ChapterCacheSizeRules.cacheSizeBytes(freeSpaceBytes)
+
         /** Application cache version.  */
         const val PARAMETER_APP_VERSION = 1
 
@@ -93,12 +96,20 @@ class ChapterCache(private val context: Context) {
     }
 
     private fun setupDiskCache(cacheSize: Int): DiskLruCache {
+        val cacheDir = File(context.cacheDir, PARAMETER_CACHE_DIRECTORY)
+        val freeSpace = try {
+            val path = if (cacheDir.exists()) cacheDir.absolutePath else context.cacheDir.absolutePath
+            val stat = android.os.StatFs(path)
+            stat.blockCountLong * stat.blockSizeLong
+        } catch (e: Exception) {
+            0L
+        }
+        val autoSize = ChapterCacheSizeRules.scaledCacheSizeBytes(freeSpace, cacheSize)
         return DiskLruCache.open(
-            File(context.cacheDir, PARAMETER_CACHE_DIRECTORY),
+            cacheDir,
             PARAMETER_APP_VERSION,
             PARAMETER_VALUE_COUNT,
-            // 4 pages = 115MB, 6 = ~150MB, 10 = ~200MB, 20 = ~300MB
-            (PARAMETER_CACHE_SIZE * cacheSize.toFloat().pow(0.6f)).roundToLong(),
+            autoSize,
         )
     }
 

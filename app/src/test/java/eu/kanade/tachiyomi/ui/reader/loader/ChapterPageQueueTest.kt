@@ -58,6 +58,27 @@ class ChapterPageQueueTest {
         assertFalse(queue.isCancelled())
     }
 
+    @Test
+    fun `mobile look ahead cancels pages that are no longer ahead`() {
+        val queue = ChapterPageQueue()
+        queue.openChapter((0 until 10).toList()) { false }
+
+        queue.retainAhead(4, 2)
+
+        assertEquals(listOf(4, 5, 6), takeAll(queue))
+    }
+
+    @Test
+    fun `addPages does not queue duplicates or cached pages`() {
+        val queue = ChapterPageQueue()
+        queue.openChapter((0 until 3).toList()) { false }
+        assertEquals(0, queue.takeNext())
+
+        val added = queue.addPages(listOf(1, 2, 3, 4), isCached = { it == 3 })
+
+        assertEquals(listOf(4), added)
+    }
+
     private fun takeAll(queue: ChapterPageQueue): List<Int> = buildList {
         while (true) {
             val index = queue.takeNext() ?: break

@@ -4,9 +4,12 @@ import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.ReaderImageProxyRules
+import eu.kanade.tachiyomi.ui.reader.ReaderPreloadRules
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.util.system.ImageUtil
+import eu.kanade.tachiyomi.util.system.connectivityManager
 import eu.kanade.tachiyomi.util.system.launchIO
 import eu.kanade.tachiyomi.util.system.withIOContext
 import kotlinx.coroutines.CancellationException
@@ -50,12 +53,12 @@ class HttpPageLoader(
      */
     private val wakeUp = Channel<Unit>(Channel.CONFLATED)
 
-    /** True once every page of the chapter has joined the queue. */
-    @Volatile
-    private var preloadStarted = false
-
     // The whole chapter preloads by default. Data saver keeps a single page of look-ahead.
     private val dataSaver = preferences.dataSaver().get()
+
+    private val context = preferences.context
+
+    private var initialQueueDone = false
 
     init {
         repeat(MAX_PARALLEL_LOADS) {
@@ -147,7 +150,7 @@ class HttpPageLoader(
             page.status = Page.State.Queue
         }
 
-        queueChapterPagesOnce(page)
+        updateQueue(page)
         if (page.status is Page.State.Queue) {
             pageQueue.requestNow(page.index)
             wakeUp.trySend(Unit)
@@ -157,25 +160,38 @@ class HttpPageLoader(
     }
 
     /**
-     * Queues every page of this chapter once, so the whole chapter loads behind the reader. Pages
-     * that are already in the cache or already loaded are skipped.
+     * Queues the pages that should load for this chapter, following the network policy.
      */
-    private fun queueChapterPagesOnce(page: ReaderPage) {
-        if (preloadStarted) return
+    private fun updateQueue(page: ReaderPage) {
         val pages = page.chapter.pages ?: return
-        preloadStarted = true
+        val unmetered = !context.connectivityManager.isActiveNetworkMetered
+        val lookAhead = ReaderPreloadRules.lookAheadCount(dataSaver)
 
-        val indexes = if (dataSaver) {
-            listOfNotNull(pages.getOrNull(page.index + 1)?.index)
-        } else {
-            pages.indices.toList()
+        if (!initialQueueDone) {
+            initialQueueDone = true
+            val indexes = if (ReaderPreloadRules.shouldPreloadWholeChapter(unmetered, dataSaver)) {
+                pages.indices.toList()
+            } else {
+                ReaderPreloadRules.mobileQueueIndexes(page.index, pages.size, lookAhead)
+            }
+            pageQueue.openChapter(indexes) { index ->
+                val chapterPage = pages.getOrNull(index) ?: return@openChapter true
+                chapterPage.status is Page.State.Ready || isImageCached(chapterPage)
+            }
+            wakeUp.trySend(Unit)
+            return
         }
 
-        pageQueue.openChapter(indexes) { index ->
-            val chapterPage = pages.getOrNull(index) ?: return@openChapter true
-            chapterPage.status is Page.State.Ready || isImageCached(chapterPage)
+        // On metered networks only a small window ahead of the reader is kept.
+        if (!ReaderPreloadRules.shouldPreloadWholeChapter(unmetered, dataSaver)) {
+            val indexes = ReaderPreloadRules.mobileQueueIndexes(page.index, pages.size, lookAhead)
+            pageQueue.addPages(indexes) { index ->
+                val chapterPage = pages.getOrNull(index) ?: return@addPages true
+                chapterPage.status is Page.State.Ready || isImageCached(chapterPage)
+            }
+            pageQueue.retainAhead(page.index, lookAhead)
+            wakeUp.trySend(Unit)
         }
-        wakeUp.trySend(Unit)
     }
 
     private fun isImageCached(page: ReaderPage): Boolean =
@@ -204,24 +220,56 @@ class HttpPageLoader(
                 page.status = Page.State.LoadPage
                 page.imageUrl = source.getImageUrl(page)
             }
-            val imageUrl = page.imageUrl!!
+            val originalUrl = page.imageUrl!!
 
-            if (!chapterCache.isImageInCache(imageUrl)) {
-                page.status = Page.State.DownloadImage
-                val imageResponse = source.getImage(page)
-                // Never cache a Cloudflare challenge page or any other non-image response.
-                val peek = runCatching { imageResponse.peekBody(64) }.getOrNull()
-                val isImage = peek?.let { runCatching { ImageUtil.findImageType { it.byteStream() } }.getOrNull() } != null
-                if (!isImage) {
-                    imageResponse.close()
-                    chapterCache.removeImageFromCache(imageUrl)
-                    throw java.io.IOException("Source returned a non-image response instead of a page image")
-                }
-                chapterCache.putImageToCache(imageUrl, imageResponse)
+            // Decide whether the source needs custom headers. If it does, do not use the proxy.
+            val customHeaders = source.headers.names().any {
+                !it.equals("User-Agent", ignoreCase = true)
+            }
+            val useProxy = ReaderImageProxyRules.shouldUseProxy(customHeaders) &&
+                ReaderImageProxyRules.isPlainImageUrl(originalUrl)
+            val urlsToTry = if (useProxy) {
+                listOf(ReaderImageProxyRules.proxyUrl(originalUrl), originalUrl)
+            } else {
+                listOf(originalUrl)
             }
 
-            page.stream = { chapterCache.getImageFile(imageUrl).inputStream() }
-            page.status = Page.State.Ready
+            var lastError: Throwable? = null
+            for (url in urlsToTry) {
+                page.imageUrl = url
+                try {
+                    if (!chapterCache.isImageInCache(url)) {
+                        page.status = Page.State.DownloadImage
+                        val imageResponse = source.getImage(page)
+                        // Never cache a Cloudflare challenge page or any other non-image response.
+                        val peek = runCatching { imageResponse.peekBody(64) }.getOrNull()
+                        val isImage = peek?.let { runCatching { ImageUtil.findImageType { it.byteStream() } }.getOrNull() } != null
+                        if (!isImage) {
+                            imageResponse.close()
+                            chapterCache.removeImageFromCache(url)
+                            throw java.io.IOException("Source returned a non-image response instead of a page image")
+                        }
+                        chapterCache.putImageToCache(url, imageResponse)
+                    }
+
+                    page.stream = { chapterCache.getImageFile(url).inputStream() }
+                    page.status = Page.State.Ready
+                    lastError = null
+                    break
+                } catch (e: Throwable) {
+                    chapterCache.removeImageFromCache(url)
+                    lastError = e
+                    if (e is CancellationException) {
+                        throw e
+                    }
+                    // Try the next URL, usually the original one.
+                }
+            }
+
+            if (lastError != null) {
+                page.imageUrl = originalUrl
+                throw lastError
+            }
         } catch (e: Throwable) {
             page.status = Page.State.Error
             if (e is CancellationException) {
@@ -236,5 +284,20 @@ class HttpPageLoader(
          * requests keep the chapter ahead of the reader without flooding the source.
          */
         const val MAX_PARALLEL_LOADS = 2
+
+        fun shouldPreloadWholeChapter(isMetered: Boolean, dataSaver: Boolean): Boolean =
+            ReaderPreloadRules.shouldPreloadWholeChapter(isMetered, dataSaver)
+
+        fun lookAheadCount(dataSaver: Boolean): Int =
+            ReaderPreloadRules.lookAheadCount(dataSaver)
+
+        fun mobileQueueIndexes(currentIndex: Int, totalPages: Int, lookAhead: Int): List<Int> =
+            ReaderPreloadRules.mobileQueueIndexes(currentIndex, totalPages, lookAhead)
+
+        fun proxyImageUrl(originalUrl: String): String =
+            ReaderImageProxyRules.proxyUrl(originalUrl)
+
+        fun shouldUseImageProxy(hasCustomHeaders: Boolean): Boolean =
+            ReaderImageProxyRules.shouldUseProxy(hasCustomHeaders)
     }
 }
