@@ -275,18 +275,35 @@ class ReaderViewModel(
      * parser source. Returns the updated manga when bridging succeeds.
      */
     private suspend fun resolveSourceIfNeeded(manga: Manga): Manga? {
+        // The source list is built on a background coroutine. After a process kill the
+        // reader can be recreated before that coroutine finishes, so wait briefly for it.
+        repeat(50) {
+            if (sourceManager.getCatalogueSources().isNotEmpty()) return@repeat
+            kotlinx.coroutines.delay(100)
+        }
         if (sourceManager.get(manga.source) != null) return null
+
+        val stubSourceName = runCatching { sourceManager.getOrStub(manga.source).name }.getOrNull().orEmpty()
+        if (stubSourceName.isNotBlank()) {
+            sourceManager.ensureKotatsuSourceEnabled(stubSourceName)
+            val installed = sourceManager.findSourceByName(stubSourceName)
+            if (installed != null) {
+                manga.source = installed.id
+                updateManga.await(MangaUpdate(manga.id!!, source = installed.id))
+                return manga
+            }
+        }
         val extensionManager = runCatching { Injekt.get<ExtensionManager>() }.getOrNull()
         val resolver = KotatsuSourceResolver(
             installedSources = sourceManager.getCatalogueSources(),
             availableExtensions = runCatching { extensionManager?.availableExtensionsFlow?.value }.getOrNull().orEmpty(),
         )
-        val sourceName = sourceManager.getOrStub(manga.source).name
+        val fallbackSourceName = sourceManager.getOrStub(manga.source).name
         val candidate = resolver.resolve(
             KotatsuManga(
                 title = manga.title,
                 url = manga.url,
-                source = sourceName,
+                source = fallbackSourceName,
             ),
         ) ?: return null
         manga.source = candidate.id
@@ -474,7 +491,8 @@ class ReaderViewModel(
     ): ViewerChapters {
         loader.loadChapter(chapter)
 
-        val chapterPos = chapterList.indexOf(chapter) ?: -1
+                            val chapterPos = chapterList.indexOfFirst { it.chapter.id == chapter.chapter.id }
+                        .takeIf { it >= 0 } ?: chapterList.indexOf(chapter)
         val newChapters = ViewerChapters(
             chapter,
             chapterList.getOrNull(chapterPos - 1),
@@ -558,7 +576,8 @@ class ReaderViewModel(
      * chapter the user may never read.
      */
     private suspend fun preload(chapter: ReaderChapter) {
-        if (chapter !== getCurrentChapter()) return
+        // Allow the adjacent (next/previous) chapter to load when the reader reaches it,
+        // otherwise the transition page stays empty and reading stops at the boundary.
         if (chapter.pageLoader is HttpPageLoader) {
             val manga = manga ?: return
             val isDownloaded = downloadManager.isChapterDownloaded(chapter.chapter, manga)

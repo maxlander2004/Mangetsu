@@ -11,6 +11,8 @@ import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.util.system.withIOContext
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import yokai.core.archive.util.archiveReader
 import yokai.core.archive.util.epubReader
 import yokai.i18n.MR
@@ -93,12 +95,20 @@ class ChapterLoader(
      */
     private fun getPageLoader(chapter: ReaderChapter): PageLoader {
         val dbChapter = chapter.chapter
+        // If the source is only a stub (not registered yet), try to re-link it by name
+        // before giving up, so a manga the user already has does not fail to load.
+        val sourceManager = runCatching { Injekt.get<SourceManager>() }.getOrNull()
+        val resolvedSource = if (source is SourceManager.StubSource && sourceManager != null) {
+            sourceManager.findSourceByName(source.name) ?: source
+        } else {
+            source
+        }
         val isDownloaded = downloadManager.isChapterDownloaded(dbChapter, manga, skipCache = true)
         return when {
-            isDownloaded -> DownloadPageLoader(chapter, manga, source, downloadManager, downloadProvider)
-            source is HttpSource -> HttpPageLoader(chapter, source)
-            source is SourceManager.StubSource -> error(context.getString(MR.strings.source_not_installed))
-            source is LocalSource -> source.getFormat(chapter.chapter).let { format ->
+            isDownloaded -> DownloadPageLoader(chapter, manga, resolvedSource, downloadManager, downloadProvider)
+            resolvedSource is HttpSource -> HttpPageLoader(chapter, resolvedSource)
+            resolvedSource is SourceManager.StubSource -> error(context.getString(MR.strings.source_not_installed))
+            resolvedSource is LocalSource -> resolvedSource.getFormat(chapter.chapter).let { format ->
                 when (format) {
                     is LocalSource.Format.Directory -> DirectoryPageLoader(format.file)
                     is LocalSource.Format.Archive -> ArchivePageLoader(format.file.archiveReader(context))
