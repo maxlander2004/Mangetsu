@@ -80,6 +80,8 @@ class MangaBackupRestorer(
                 // Copy information from manga already in database
                 manga.id = dbManga.id
                 manga.copyFrom(dbManga)
+                // Restored titles must remain visible in the library.
+                manga.favorite = true
                 updateManga.await(manga.toMangaUpdate())
                 // Fetch rest of manga information
                 restoreExistingManga(manga, chapters, categories, history, tracks, backupCategories, filteredScanlators, customManga)
@@ -194,6 +196,8 @@ class MangaBackupRestorer(
         filteredScanlators: List<String>,
         customManga: CustomMangaInfo?,
     ) {
+        // A restored title must stay in the library even when its source is unknown.
+        manga.favorite = true
         val fetchedManga = manga.also {
             it.initialized = it.description != null
             it.id = insertManga.await(it)
@@ -214,6 +218,8 @@ class MangaBackupRestorer(
         filteredScanlators: List<String>,
         customManga: CustomMangaInfo?,
     ) {
+        // Keep restored titles visible in the library.
+        backupManga.favorite = true
         restoreChapters(backupManga, chapters)
         restoreExtras(backupManga, categories, history, tracks, backupCategories, filteredScanlators, customManga)
     }

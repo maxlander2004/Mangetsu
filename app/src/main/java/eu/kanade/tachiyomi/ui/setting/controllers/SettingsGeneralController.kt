@@ -265,44 +265,8 @@ class SettingsGeneralController : SettingsLegacyController() {
             }
         }
 
-        // Compute the missing-cover count in the background so opening General is instant.
-        var missingCoverCount = 0
         preferenceCategory {
             title = "Covers"
-            val recoverPref = preference {
-                key = "recover_missing_covers"
-                isPersistent = false
-                title = "Recover missing covers"
-                summary = "Checking covers…"
-                isEnabled = false
-                onClick {
-                    // Open the screen; it shows the live count and the run controls.
-                    startActivity(android.content.Intent(context, CoverFinderActivity::class.java))
-                }
-            }
-            viewScope.launch(Dispatchers.IO) {
-                val count = getLibraryManga.await().count { item ->
-                    val m = item.manga
-                    m.source != LocalSource.ID && !coverFinder.hasCustomCover(m) && !coverFinder.hasValidCover(m)
-                }
-                missingCoverCount = count
-                viewScope.launch(Dispatchers.Main) {
-                    recoverPref.summary = if (count == 0) "All titles have a cover" else "$count titles have no cover"
-                    recoverPref.isEnabled = count > 0
-                }
-            }
-            switchPreference {
-                key = "cover_express_enabled_toggle"
-                isPersistent = false
-                title = "Cover Express (fill blank covers during refresh)"
-                summary = "Tries to fill every blank cover during a library refresh"
-                setChecked(context.getSharedPreferences("cover_express", android.content.Context.MODE_PRIVATE).getBoolean("enabled", true))
-                onChange { newValue ->
-                    context.getSharedPreferences("cover_express", android.content.Context.MODE_PRIVATE)
-                        .edit().putBoolean("enabled", newValue as Boolean).apply()
-                    true
-                }
-            }
             preference {
                 key = "cover_report"
                 isPersistent = false

@@ -239,19 +239,35 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
         return withIOContext {
             try {
-                val blankTitles = if (target == Target.CHAPTERS) {
+                val coverTitles = if (target == Target.CHAPTERS) {
                     mangaList.map { it.manga }.filter { m ->
-                        !m.isLocal() && runCatching { !coverFinder.hasValidCover(m) }.getOrDefault(false)
-                    }
+                        if (m.isLocal()) return@filter false
+                        if (runCatching { coverFinder.hasCustomCover(m) }.getOrDefault(false)) return@filter false
+                        val borrowed = m.cover_origin != null &&
+                            m.cover_origin != eu.kanade.tachiyomi.data.cover.CoverOrigins.SOURCE &&
+                            m.cover_origin != eu.kanade.tachiyomi.data.cover.CoverOrigins.CUSTOM
+                        if (borrowed) return@filter true
+                        val hasValid = runCatching { coverFinder.hasValidCover(m) }.getOrDefault(false)
+                        if (hasValid) return@filter false
+                        val id = m.id ?: return@filter false
+                        val state = coverTitleStateStore.get(id)
+                        eu.kanade.tachiyomi.data.cover.CoverTitleStateRules.shouldRecheckOnRefresh(
+                            restoreFillDone = state.restoreFillDone,
+                            missAttempts = state.missAttempts,
+                            lastCheckedAt = state.checkedAt,
+                            now = System.currentTimeMillis(),
+                            hasValidCover = false,
+                        )
+                    }.distinctBy { it.id }.take(eu.kanade.tachiyomi.data.cover.CoverTitleStateRules.REFRESH_CAP)
                 } else emptyList()
-                val expressDeferred = if (blankTitles.isNotEmpty() && eu.kanade.tachiyomi.data.cover.CoverExpress.isEnabled(context)) {
+                val expressDeferred = if (coverTitles.isNotEmpty() && eu.kanade.tachiyomi.data.cover.CoverExpress.isEnabled(context)) {
                     kotlinx.coroutines.coroutineScope {
                         async {
                             val ce = eu.kanade.tachiyomi.data.cover.CoverExpress(
                                 context, coverFinder, coverCache, sourceManager, updateManga,
                                 eu.kanade.tachiyomi.data.cover.CoverTitleStateStore(context),
                             )
-                            ce.run(blankTitles, this)
+                            ce.run(coverTitles, this)
                         }
                     }
                 } else null
@@ -453,7 +469,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         if (newUpdates.isNotEmpty()) {
             notifier.showResultNotification(newUpdates)
             if (!wasStopped && preferences.refreshCoversToo().get() && !isStopped) {
-                updateDetails(newUpdates.keys.toList())
+                // Chapter-list-only refresh: never fetch details or covers here.
                 notifier.cancelProgressNotification()
                 if (downloadNew && hasDownloads) {
                     DownloadJob.start(context, runExtensionUpdatesAfter)
@@ -776,10 +792,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                     .apply()
             }
 
-            // Repair missing or invalid covers even when the chapter list did not change.
-            if (runCatching { repairCoverIfNeeded(manga, source) }.getOrDefault(false)) {
-                coverFixedCount.incrementAndGet()
-            }
+            // Chapter-list-only refresh: do not fetch covers or extra data here.
             // Cheap cover re-check during refresh (cap 30, healthy source only).
             // Disabled by default to keep library refresh light on data; covers are
             // still loaded and cached on demand by the library UI.
@@ -849,10 +862,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                     )
                     return@coroutineScope false
                 }
-                // The cover is part of refreshing a title, even when chapters fail.
-                if (runCatching { repairCoverIfNeeded(manga, source) }.getOrDefault(false)) {
-                    coverFixedCount.incrementAndGet()
-                }
+                // Chapter-list-only refresh: do not fetch covers or extra data here.
                 failedUpdates[manga.manga] = e.message
                 LibraryUpdateReport.record(manga.manga.title, "error: ${e.message}")
                 sourceFailureCounts[manga.manga.source] = (sourceFailureCounts[manga.manga.source] ?: 0) + 1

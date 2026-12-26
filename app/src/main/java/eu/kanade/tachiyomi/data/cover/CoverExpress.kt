@@ -29,7 +29,7 @@ class CoverExpress(
     private val coverTitleStateStore: CoverTitleStateStore,
     private val budget: CoverDataBudget = CoverDataBudget(),
     private val hostGate: HostRequestGate = HostRequestGate(),
-    private val parallelism: Int = 6,
+    private val parallelism: Int = 4,
     private val enabled: () -> Boolean = { true },
 ) {
 
@@ -44,15 +44,16 @@ class CoverExpress(
         onProgress: ((filled: Int, total: Int) -> Unit)? = null,
     ): Result {
         val startedAt = System.currentTimeMillis()
+        val capped = blank.take(CoverTitleStateRules.REFRESH_CAP)
         val ownCount = AtomicInteger(0)
         val otherCount = AtomicInteger(0)
         val filledCount = AtomicInteger(0)
-        val total = blank.size
-        if (!enabled() || blank.isEmpty()) {
+        val total = capped.size
+        if (!enabled() || capped.isEmpty()) {
             return Result(0, 0, total, 0, total, 0L)
         }
         val sem = Semaphore(parallelism)
-        val jobs = blank.map { manga ->
+        val jobs = capped.map { manga ->
             scope.launch(Dispatchers.IO) {
                 sem.withPermit {
                     if (budget.exceeded) return@withPermit
@@ -74,7 +75,12 @@ class CoverExpress(
 
     private suspend fun fillOne(manga: Manga): FillResult {
         val id = manga.id ?: return FillResult.NONE
-        if (coverFinder.hasValidCover(manga)) return FillResult.SKIPPED
+        val borrowed = manga.cover_origin != null &&
+            manga.cover_origin != CoverOrigins.SOURCE &&
+            manga.cover_origin != CoverOrigins.CUSTOM
+        // A title that already has a valid cover is never fetched again, unless its
+        // cover is borrowed from another source (then only the own source is retried).
+        if (!borrowed && coverFinder.hasValidCover(manga)) return FillResult.SKIPPED
         val source = sourceManager.get(manga.source) as? HttpSource
         val sourceName = source?.name ?: ""
         val titleStart = System.currentTimeMillis()
@@ -144,8 +150,9 @@ class CoverExpress(
             }
         }
 
-        // Step C: other source / public DB (up to 3s)
-        if (found == null) {
+        // Step C: other source / public DB (up to 3s). Borrowed covers only retry
+        // the title's own source, so no external download happens for them.
+        if (found == null && !borrowed) {
             val cStart = System.currentTimeMillis()
             val candidate = runCatching { coverFinder.cheapPublicCover(manga) }.getOrNull()
             if (candidate != null) {
@@ -160,7 +167,7 @@ class CoverExpress(
                     val saved = coverFinder.imageFetcher.save(loaded, candidate.url)
                     if (saved != null && saved.exists() && budget.canDownload(loaded.bytes.size.toLong())) {
                         budget.add(loaded.bytes.size.toLong())
-                        applyResult(manga, candidate.url, candidate.origin, candidate.score)
+                        applyResult(manga, candidate.url, candidate.origin, candidate.score, candidate.origin == CoverOrigins.SOURCE)
                         markState(id, true, "", "other")
                         found = "other"
                         Logger.i { "CoverExpress id=$id step=C ms=${stepMs["C"]} result=other url=${candidate.url}" }
@@ -181,7 +188,7 @@ class CoverExpress(
         return if (found == "own") FillResult.OWN else FillResult.OTHER
     }
 
-    private suspend fun applyResult(manga: Manga, url: String, origin: String, score: Double) {
+    private suspend fun applyResult(manga: Manga, url: String, origin: String, score: Double, markDone: Boolean = origin == CoverOrigins.SOURCE) {
         manga.thumbnail_url = url
         manga.cover_origin = origin
         manga.cover_score = score
@@ -198,7 +205,9 @@ class CoverExpress(
                 ),
             )
         }
-        runCatching { coverTitleStateStore.setRestoreFillDone(id, true) }
+        if (markDone) {
+            runCatching { coverTitleStateStore.setRestoreFillDone(id, true) }
+        }
     }
 
     private fun markState(id: Long, found: Boolean, error: String, step: String) {
@@ -220,6 +229,6 @@ class CoverExpress(
     companion object {
         fun isEnabled(context: Context): Boolean =
             context.getSharedPreferences("cover_express", android.content.Context.MODE_PRIVATE)
-                .getBoolean("enabled", false)
+                .getBoolean("enabled", true)
     }
 }
