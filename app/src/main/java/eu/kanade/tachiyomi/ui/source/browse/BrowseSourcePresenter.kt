@@ -88,10 +88,13 @@ open class BrowseSourcePresenter(
     val sourceIsInitialized
         get() = this::source.isInitialized
 
+    val pagerInitialized
+        get() = this::pager.isInitialized
+
     var filtersChanged = false
 
     val page: Int
-        get() = pager.currentPage
+        get() = if (::pager.isInitialized) pager.currentPage else 1
 
     /**
      * Modifiable list of filters.
@@ -181,7 +184,12 @@ open class BrowseSourcePresenter(
      * @param query the query.
      * @param filters the current state of the filters (for search mode).
      */
-    fun restartPager(query: String = this.query, filters: FilterList = this.appliedFilters) {
+    fun restartPager(
+        query: String = this.query,
+        filters: FilterList = this.appliedFilters,
+        skipFirstPage: Boolean = false,
+        cachedPage: Int = 1,
+    ) {
         this.query = query
         this.appliedFilters = filters
 
@@ -190,6 +198,13 @@ open class BrowseSourcePresenter(
             query,
             filters.takeIf { it.isNotEmpty() || query.isBlank() } ?: source.getFilterList(),
         )
+
+        if (skipFirstPage) {
+            // The first page is already shown from cache; advance the pager so the
+            // next request fetches the following page instead of re-fetching page 1.
+            pager.currentPage = cachedPage + 1
+            pager.setHasNextPage(true)
+        }
 
         val sourceId = source.id
 
@@ -238,13 +253,16 @@ open class BrowseSourcePresenter(
         }
 
         // Request first page.
-        requestNext()
+        if (!skipFirstPage) {
+            requestNext()
+        }
     }
 
     /**
      * Requests the next page for the active pager.
      */
     fun requestNext() {
+        if (!::pager.isInitialized) return
         if (!hasNextPage()) return
 
         nextPageJob?.cancel()
@@ -261,6 +279,7 @@ open class BrowseSourcePresenter(
      * Returns true if the last fetched page has a next page.
      */
     fun hasNextPage(): Boolean {
+        if (!::pager.isInitialized) return false
         return pager.hasNextPage
     }
 

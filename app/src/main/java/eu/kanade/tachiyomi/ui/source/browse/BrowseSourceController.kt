@@ -258,7 +258,9 @@ open class BrowseSourceController(bundle: Bundle) :
         val cached = eu.kanade.tachiyomi.data.cache.SourceBrowseCacheHolder.cache.get(cacheKey) as? Pair<Int, List<BrowseSourceItem>>
         if (cached != null) {
             binding.progress.isVisible = false
+            presenter.restartPager(skipFirstPage = true, cachedPage = cached.first)
             onAddPage(cached.first, cached.second)
+            presenter.initializeMangas(cached.second.map { it.manga })
         } else {
             presenter.restartPager()
         }
@@ -766,6 +768,11 @@ open class BrowseSourceController(bundle: Bundle) :
      * Called by the adapter when scrolled near the bottom.
      */
     override fun onLoadMore(lastPosition: Int, currentPage: Int) {
+        if (!presenter.sourceIsInitialized || !presenter.pagerInitialized) {
+            adapter?.onLoadMoreComplete(null)
+            adapter?.endlessTargetCount = 1
+            return
+        }
         if (presenter.hasNextPage()) {
             presenter.requestNext()
         } else {

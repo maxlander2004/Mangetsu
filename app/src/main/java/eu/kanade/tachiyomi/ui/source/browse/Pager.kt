@@ -14,6 +14,10 @@ abstract class Pager(var currentPage: Int = 1) {
     var hasNextPage = true
         private set
 
+    fun setHasNextPage(value: Boolean) {
+        hasNextPage = value
+    }
+
     protected val results = MutableSharedFlow<Pair<Int, List<SManga>>>()
 
     fun asFlow(): SharedFlow<Pair<Int, List<SManga>>> {
