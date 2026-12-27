@@ -512,7 +512,13 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
         // Set this as nav view will try to set its own insets and they're hilariously bad
         ViewCompat.setOnApplyWindowInsetsListener(nav) { _, insets -> insets }
 
-        router = Conductor.attachRouter(this, container, savedInstanceState)
+        router = try {
+            Conductor.attachRouter(this, container, savedInstanceState)
+        } catch (e: Exception) {
+            // Corrupted controller backstack state can crash during restoration;
+            // fall back to a fresh router instead of crashing on launch.
+            Conductor.attachRouter(this, container, null)
+        }
 
         arrayOf(binding.toolbar, binding.searchToolbar).forEach { toolbar ->
             toolbar.setNavigationIconTint(getResourceColor(R.attr.actionBarTintColor))
