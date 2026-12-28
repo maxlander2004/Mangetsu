@@ -23,7 +23,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          submodules: recursive
+          # The parser sources are not part of the app build; the release uses the
+          # prebuilt parser bundle. Skipping the submodule keeps the build working
+          # even when a local parser commit is not pushed yet.
+          submodules: false
 
       - name: Set up JDK
         uses: actions/setup-java@v4
