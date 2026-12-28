@@ -29,8 +29,10 @@ object CloudflareSolvePlan {
         isImage: Boolean,
         autoSolveDisabled: Boolean,
         hasUi: Boolean,
+        backgroundJob: Boolean = false,
     ): CloudflareSolveStep = when {
         !autoSolveDisabled -> CloudflareSolveStep.HIDDEN
+        backgroundJob && hasUi -> CloudflareSolveStep.BACKGROUND_NOTIFICATION
         foreground && !isImage && hasUi -> CloudflareSolveStep.MANUAL_DIALOG
         !foreground && hasUi -> CloudflareSolveStep.BACKGROUND_NOTIFICATION
         else -> CloudflareSolveStep.FAIL
@@ -41,8 +43,10 @@ object CloudflareSolvePlan {
         isImage: Boolean,
         hasUi: Boolean,
         blocked: Boolean,
+        backgroundJob: Boolean = false,
     ): CloudflareSolveStep = when {
         blocked -> CloudflareSolveStep.FAIL
+        backgroundJob && hasUi -> CloudflareSolveStep.BACKGROUND_NOTIFICATION
         foreground && !isImage && hasUi -> CloudflareSolveStep.MANUAL_DIALOG
         !foreground && hasUi -> CloudflareSolveStep.BACKGROUND_NOTIFICATION
         else -> CloudflareSolveStep.FAIL

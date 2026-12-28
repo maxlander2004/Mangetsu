@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.data.database.models.prepareCoverUpdate
 import eu.kanade.tachiyomi.data.download.DownloadJob
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.network.CloudflareBackgroundRequests
 import eu.kanade.tachiyomi.data.preference.DEVICE_BATTERY_NOT_LOW
 import eu.kanade.tachiyomi.data.preference.DEVICE_CHARGING
 import eu.kanade.tachiyomi.data.preference.DEVICE_ONLY_ON_WIFI
@@ -340,11 +341,15 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
             val list = sources.map { source ->
                 async {
+                    val host = sourceHost(source)
+                    if (host != null) CloudflareBackgroundRequests.begin(host)
                     try {
                         requestSemaphore.withPermit { updateMangaInSource(source) }
                     } catch (e: Exception) {
                         Logger.e(e) { "Unable to update manga" }
                         false
+                    } finally {
+                        if (host != null) CloudflareBackgroundRequests.end(host)
                     }
                 }
             }
@@ -367,7 +372,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         val count = AtomicInteger(0)
         val asyncList = mangaToUpdate.groupBy { it.manga.source }.values.map { list ->
             async {
-                requestSemaphore.withPermit {
+                val host = sourceHost(list.first().manga.source)
+                if (host != null) CloudflareBackgroundRequests.begin(host)
+                try {
+                  requestSemaphore.withPermit {
                     list.forEach { manga ->
                         ensureActive()
                         val source = sourceManager.get(manga.manga.source) as? CatalogueSource ?: return@async
@@ -423,6 +431,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                             updateManga.await(manga.manga.toMangaUpdate())
                         }
                     }
+                  }
+                } finally {
+                    if (host != null) CloudflareBackgroundRequests.end(host)
                 }
             }
         }
@@ -628,6 +639,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         if (runExtensionUpdatesAfter && !DownloadJob.isRunning(context)) {
             runExtensionUpdatesAfter = false
         }
+    }
+
+    private fun sourceHost(sourceId: Long): String? {
+        val source = sourceManager.get(sourceId) as? HttpSource ?: return null
+        return runCatching { java.net.URL(source.baseUrl).host }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
     }
 
     private fun checkIfMassiveUpdate() {

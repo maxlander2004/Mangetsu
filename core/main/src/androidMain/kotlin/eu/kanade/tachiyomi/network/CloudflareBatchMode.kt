@@ -26,6 +26,32 @@ object CloudflareBatchMode {
     }
 }
 
+/**
+ * Marks hosts that are being checked by a background job, such as a library refresh. A check for
+ * these hosts must never open a window over the current screen; it posts a notification instead.
+ * The scope is per host, so the user can still browse other sources at the same time.
+ */
+object CloudflareBackgroundRequests {
+
+    private val hosts = ConcurrentHashMap<String, AtomicInteger>()
+
+    fun begin(host: String) {
+        if (host.isBlank()) return
+        hosts.getOrPut(host) { AtomicInteger(0) }.incrementAndGet()
+    }
+
+    fun end(host: String) {
+        if (host.isBlank()) return
+        hosts[host]?.let { if (it.decrementAndGet() <= 0) hosts.remove(host, it) }
+    }
+
+    fun isActive(host: String): Boolean = (hosts[host]?.get() ?: 0) > 0
+
+    fun clearAll() {
+        hosts.clear()
+    }
+}
+
 /** Hosts that need a manual verification, with the URL that hit the check. */
 object CloudflareVerificationQueue {
 

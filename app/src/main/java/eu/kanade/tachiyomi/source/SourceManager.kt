@@ -1,6 +1,11 @@
 package eu.kanade.tachiyomi.source
 
 import android.content.Context
+import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuManga
+import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuSourceResolver
+import eu.kanade.tachiyomi.domain.manga.models.Manga
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuCatalogueSource
+import eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceKeys
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -10,6 +15,7 @@ import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.DelegatedHttpSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,6 +25,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import yokai.i18n.MR
 import yokai.util.lang.getString
 
@@ -43,6 +50,11 @@ class SourceManager(
 
     private val stubSourcesMap = ConcurrentHashMap<Long, StubSource>()
 
+    private val identityStore = SourceIdentityStore(context)
+
+    /** Completed when the first source map is published, so callers can wait for it. */
+    private val ready = CompletableDeferred<Unit>()
+
     /** Names for restored sources this build does not have, so they do not show a number. */
     private val stubSourceNames = ConcurrentHashMap<Long, String>()
 
@@ -58,34 +70,141 @@ class SourceManager(
 
     init {
         scope.launch {
-            val extensions = emptyList<eu.kanade.tachiyomi.extension.model.Extension.Installed>()
-            val mutableMap = ConcurrentHashMap<Long, Source>(mapOf(LocalSource.ID to LocalSource(context)))
-            extensions.forEach { extension ->
-                extension.sources.forEach {
-                    mutableMap[it.id] = it
-                    //delegatedSources[it.id]?.delegatedHttpSource?.delegate = it as? HttpSource
-                    //registerStubSource(it)
+            try {
+                val extensions = emptyList<eu.kanade.tachiyomi.extension.model.Extension.Installed>()
+                val mutableMap = ConcurrentHashMap<Long, Source>(mapOf(LocalSource.ID to LocalSource(context)))
+                extensions.forEach { extension ->
+                    extension.sources.forEach {
+                        mutableMap[it.id] = it
+                        //delegatedSources[it.id]?.delegatedHttpSource?.delegate = it as? HttpSource
+                        //registerStubSource(it)
+                    }
+                }
+                // Embed Kotatsu parsers as built-in sources. Only enabled sources are
+                // kept so the user's enable/disable choice is honoured.
+                runCatching {
+                    val allSources = allKotatsuSources()
+                    // On first launch enable only a small, sensible set: sources matching the
+                    // device language plus English, capped to 12. Users can add more later.
+                    val deviceLang = java.util.Locale.getDefault().language
+                    val initialKeys = allSources
+                        .filter { it.lang.equals(deviceLang, ignoreCase = true) || it.lang.equals("en", ignoreCase = true) }
+                        .take(12)
+                        .map { KotatsuSourceKeys.normalise(it.name) }
+                        .toSet()
+                    kotatsuPrefs.initialize(initialKeys)
+                    allSources
+                        .filter { kotatsuPrefs.isEnabled(KotatsuSourceKeys.normalise(it.name)) }
+                        .forEach { mutableMap[it.id] = it }
+                    // Save the identity of every parser, enabled or not, so a manga can find
+                    // its source again after an update changes the source id.
+                    allSources.forEach { saveIdentity(it) }
+                }
+                sourcesMapFlow.value = mutableMap
+            } finally {
+                ready.complete(Unit)
+            }
+        }
+    }
+
+    /** Suspends until the source list is built, or until [timeoutMs] passes. */
+    suspend fun awaitReady(timeoutMs: Long = 20_000L): Boolean =
+        withTimeoutOrNull(timeoutMs) { ready.await(); true } ?: false
+
+    private fun saveIdentity(source: Source) {
+        val id = source.id
+        if (id == LocalSource.ID) return
+        val identity = if (source is KotatsuCatalogueSource) {
+            SourceIdentity(
+                parserName = source.kotatsuSource.name,
+                title = source.kotatsuSource.title,
+                locale = source.kotatsuSource.locale,
+                displayName = source.name,
+            )
+        } else {
+            SourceIdentity(displayName = source.name)
+        }
+        identityStore.save(id, identity)
+    }
+
+    private fun ensureKotatsuSourceLoaded(source: KotatsuCatalogueSource) {
+        if (get(source.id) != null) return
+        val key = KotatsuSourceKeys.normalise(source.name)
+        if (!kotatsuPrefs.isEnabled(key)) {
+            kotatsuPrefs.toggleSource(key, true)
+        }
+        rebuildKotatsuSources()
+    }
+
+    /**
+     * Finds the source of a saved manga, even when the source is disabled or its id changed.
+     * The caller updates the stored manga source when the returned id differs.
+     */
+    suspend fun resolveMangaSource(manga: Manga): Source? {
+        awaitReady()
+        get(manga.source)?.let { return it }
+        if (manga.source == LocalSource.ID) return null
+
+        val allKotatsu = runCatching { allKotatsuSources() }.getOrDefault(emptyList())
+
+        // 1. The same parser, but disabled. Enable it and use it again.
+        allKotatsu.firstOrNull { it.id == manga.source }?.let { source ->
+            ensureKotatsuSourceLoaded(source)
+            get(source.id)?.let { return it }
+        }
+
+        // 2. The saved identity of this id. This covers a source id that changed.
+        val stored = identityStore.get(manga.source)
+        if (stored != null) {
+            val candidates = allKotatsu.map {
+                SourceCandidate(
+                    id = it.id,
+                    parserName = it.kotatsuSource.name,
+                    title = it.kotatsuSource.title,
+                    locale = it.kotatsuSource.locale,
+                    displayName = it.name,
+                )
+            }
+            val match = SourceIdentityMatcher.match(stored, candidates)
+            if (match != null) {
+                val source = allKotatsu.firstOrNull { it.id == match.id }
+                if (source != null) {
+                    ensureKotatsuSourceLoaded(source)
+                    get(source.id)?.let { return it }
                 }
             }
-            // Embed Kotatsu parsers as built-in sources. Only enabled sources are
-            // kept so the user's enable/disable choice is honoured.
-            runCatching {
-                        val allSources = allKotatsuSources()
-                        // On first launch enable only a small, sensible set: sources matching the
-                        // device language plus English, capped to 12. Users can add more later.
-                        val deviceLang = java.util.Locale.getDefault().language
-                        val initialKeys = allSources
-                            .filter { it.lang.equals(deviceLang, ignoreCase = true) || it.lang.equals("en", ignoreCase = true) }
-                            .take(12)
-                            .map { eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceKeys.normalise(it.name) }
-                            .toSet()
-                        kotatsuPrefs.initialize(initialKeys)
-                        allSources
-                            .filter { kotatsuPrefs.isEnabled(eu.kanade.tachiyomi.source.kotatsu.KotatsuSourceKeys.normalise(it.name)) }
-                            .forEach { mutableMap[it.id] = it }
-                    }
-                    sourcesMapFlow.value = mutableMap
         }
+
+        // 3. A saved name from a backup or from the stub source.
+        val stubName = runCatching { getOrStub(manga.source).name }.getOrNull().orEmpty()
+        if (stubName.isNotBlank() && stubName != manga.source.toString()) {
+            val byName = findSourceByName(stubName)
+            if (byName != null) {
+                if (byName is KotatsuCatalogueSource) ensureKotatsuSourceLoaded(byName)
+                get(byName.id)?.let { return it }
+            }
+        }
+
+        // 4. Last fallback: match the manga title and url against every parser, enabled or not.
+        val candidates = buildList<CatalogueSource> {
+            addAll(getCatalogueSources())
+            val known = getCatalogueSources().mapTo(HashSet()) { it.id }
+            allKotatsu.forEach { if (it.id !in known) add(it) }
+        }
+        val resolver = KotatsuSourceResolver(candidates)
+        val resolved = resolver.resolve(
+            KotatsuManga(
+                title = manga.title,
+                url = manga.url,
+                source = stored?.parserName?.takeIf { it.isNotBlank() } ?: stubName,
+            ),
+        ) ?: return null
+        val source = allKotatsu.firstOrNull { it.id == resolved.id }
+        if (source != null) {
+            ensureKotatsuSourceLoaded(source)
+            get(source.id)?.let { return it }
+        }
+        return get(resolved.id)
     }
 
 //        scope.launch {

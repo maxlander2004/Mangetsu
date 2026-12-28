@@ -60,10 +60,8 @@ jobs:
         run: |
           version="$(sed -n 's/^val _versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
           mkdir -p dist
-          for apk in app/build/outputs/apk/standard/release/*.apk; do
-            arch="$(basename "$apk" | sed -E 's/^app-standard-(.*)-release\.apk$/\1/')"
-            cp "$apk" "dist/Mangetsu-${arch}-v${version}.apk"
-          done
+          # One universal APK only. Each extra file costs the user data.
+          cp app/build/outputs/apk/standard/release/app-standard-universal-release.apk "dist/Mangetsu-universal-v${version}.apk"
           ls -l dist
 
       - name: Publish release
@@ -79,7 +77,7 @@ jobs:
             echo
             echo "Release build of Mangetsu (${version}) for manual installs."
             echo
-            echo "APKs (5 arch variants):"
+            echo "Universal APK (one file, min Android 8):"
             echo
             for apk in dist/*.apk; do
               name="$(basename "$apk")"

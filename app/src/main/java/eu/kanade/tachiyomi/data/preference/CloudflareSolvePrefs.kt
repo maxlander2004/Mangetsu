@@ -46,11 +46,13 @@ object CloudflareSolvePrefs {
         runCatching { prefs(context).edit().putBoolean(DISABLE_NOTIF_PREFIX + host, disabled).apply() }
     }
 
-    /** True when the Tachiyomi-style translucent overlay is used. Default ON. */
-    fun overlayStyle(context: Context): Boolean =
-        runCatching { prefs(context).getBoolean(OVERLAY_STYLE_KEY, true) }.getOrDefault(true)
+    /**
+     * The small see-through overlay is the only style. The old full-screen page is removed,
+     * so this always returns true and the setter is kept only for old callers.
+     */
+    fun overlayStyle(context: Context): Boolean = true
 
     fun setOverlayStyle(context: Context, enabled: Boolean) {
-        runCatching { prefs(context).edit().putBoolean(OVERLAY_STYLE_KEY, enabled).apply() }
+        // No-op: there is no full-screen style any more.
     }
 }

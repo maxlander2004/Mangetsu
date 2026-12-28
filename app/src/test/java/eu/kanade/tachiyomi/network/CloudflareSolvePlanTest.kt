@@ -67,6 +67,43 @@ class CloudflareSolvePlanTest {
     }
 
     @Test
+    fun `library refresh never opens the dialog over the screen`() {
+        // The app is in the foreground on Recents, but the check belongs to a library refresh.
+        assertEquals(
+            CloudflareSolveStep.BACKGROUND_NOTIFICATION,
+            CloudflareSolvePlan.afterHiddenFailure(
+                foreground = true,
+                isImage = false,
+                hasUi = true,
+                blocked = false,
+                backgroundJob = true,
+            ),
+        )
+        assertEquals(
+            CloudflareSolveStep.BACKGROUND_NOTIFICATION,
+            CloudflareSolvePlan.firstStep(
+                foreground = true,
+                isImage = false,
+                autoSolveDisabled = true,
+                hasUi = true,
+                backgroundJob = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `background host mode is per host`() {
+        CloudflareBackgroundRequests.begin("a.example")
+        try {
+            assertTrue(CloudflareBackgroundRequests.isActive("a.example"))
+            assertFalse(CloudflareBackgroundRequests.isActive("b.example"))
+        } finally {
+            CloudflareBackgroundRequests.end("a.example")
+        }
+        assertFalse(CloudflareBackgroundRequests.isActive("a.example"))
+    }
+
+    @Test
     fun `blocked page never opens the dialog`() {
         assertEquals(
             CloudflareSolveStep.FAIL,

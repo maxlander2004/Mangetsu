@@ -45,10 +45,9 @@ import yokai.util.lang.getString
  * Manual step of the Cloudflare solver.
  *
  * The automatic attempt runs hidden in the network layer. This screen opens only when that
- * attempt failed. By default it is a Tachiyomi-style overlay: a translucent, dimmed window
- * with only the Turnstile box floating in the middle, so the app behind stays visible.
- *
- * A kill switch (`cloudflare_overlay_style`, default ON) restores the old full-screen look.
+ * attempt failed, and only for a check the user started. It is always a translucent, lightly
+ * dimmed window with only the Turnstile box floating in the middle, so the app behind stays
+ * visible. There is no full-screen page.
  */
 class CloudflareSolveActivity : AppCompatActivity() {
 
@@ -102,7 +101,8 @@ class CloudflareSolveActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        overlayStyle = CloudflareSolvePrefs.overlayStyle(this)
+        // Always use the small see-through box. The old full-screen page is removed.
+        overlayStyle = true
 
         targetUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         host = intent.getStringExtra(EXTRA_HOST).orEmpty()
@@ -173,25 +173,45 @@ class CloudflareSolveActivity : AppCompatActivity() {
         // Software layer plus an alpha fade produced a solid black sheet on some phones.
         binding.webView.alpha = 0f
 
-        // Small centered card: only the Turnstile box lives inside it. The WebView never
-        // covers the whole screen, so the reader behind cannot be scrolled and taps reach
-        // the tick box directly.
-        val cardWidth = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 320f, resources.displayMetrics).toInt()
-        val cardHeight = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 120f, resources.displayMetrics).toInt()
+        // Small centered box that wraps only the Turnstile widget. The box has no dark
+        // fill, so the app behind stays visible. The size is set again to the measured
+        // widget size as soon as the widget appears.
         val cardParams = binding.card.layoutParams as LinearLayout.LayoutParams
-        cardParams.width = cardWidth
-        cardParams.height = cardHeight
+        cardParams.width = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 300f, resources.displayMetrics).toInt()
+        cardParams.height = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 80f, resources.displayMetrics).toInt()
         cardParams.setMargins(0, 0, 0, 0)
         binding.card.layoutParams = cardParams
-        binding.card.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12f, resources.displayMetrics)
-            setColor(Color.parseColor("#CC000000"))
-        }
+        binding.card.background = null
         binding.centerBox.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             android.view.Gravity.CENTER,
         )
+        binding.webView.setBackgroundColor(Color.TRANSPARENT)
+        binding.webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+    }
+
+    /**
+     * Sizes the box to the measured widget, so the full box is visible and nothing is cut off.
+     * The width is clamped to the screen width with a small margin.
+     */
+    private fun resizeCardToWidget(widthCss: Double, heightCss: Double) {
+        if (widthCss <= 0.0 || heightCss <= 0.0) return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        val pad = 4f * density
+        val maxWidth = (dm.widthPixels - 12f * density).coerceAtLeast(120f * density)
+        val maxHeight = 240f * density
+        val width = (widthCss.toFloat() * density + 2f * pad).toInt()
+            .coerceIn((100f * density).toInt(), maxWidth.toInt())
+        val height = (heightCss.toFloat() * density + 2f * pad).toInt()
+            .coerceIn((48f * density).toInt(), maxHeight.toInt())
+        val params = binding.card.layoutParams as LinearLayout.LayoutParams
+        if (params.width != width || params.height != height) {
+            params.width = width
+            params.height = height
+            binding.card.layoutParams = params
+        }
     }
 
     /** Fades the WebView in. The dim scrim is visible from the first frame. */
@@ -341,6 +361,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
             val obj = runCatching { JSONObject(json) }.getOrNull() ?: return@evaluateJavascript
             if (obj.optBoolean("turnstile", false)) {
                 widgetSeen = true
+                resizeCardToWidget(obj.optDouble("w", 300.0), obj.optDouble("h", 65.0))
                 revealWebView()
             }
             // Never fall back to the full page. If no widget is found yet, keep the WebView
@@ -581,19 +602,20 @@ class CloudflareSolveActivity : AppCompatActivity() {
         private const val EXTRA_HOST = "cloudflare_host"
         private const val EXTRA_MANUAL_ONLY = "manual_only"
         private const val MANUAL_TIMEOUT_MS = 120_000L
-        private const val ACTIONS_DELAY_MS = 60_000L
+        private const val ACTIONS_DELAY_MS = 20_000L
         private const val LEGACY_ACTIONS_DELAY_MS = 20_000L
-        private const val HINT_DELAY_MS = 10_000L
+        private const val HINT_DELAY_MS = 8_000L
         private const val POLL_INTERVAL_MS = 900L
         private const val GREEN_HOLD_MS = 600L
         private const val MAX_CYCLES = 5
         private const val STATE_COMPLETED = "state_completed"
 
         /**
-         * Keeps only the Turnstile widget visible and centers it on a transparent page.
-         * Works on the "Performing security verification" page and on the classic
-         * "Just a moment..." page: every other element is hidden, so no heading, no
-         * paragraph, no Ray ID and no footer is drawn. Safe to call again and again.
+         * Keeps only the real Turnstile widget visible and centers it on a transparent page.
+         * Page containers (headings, paragraphs, Ray ID, footer) are never picked; all page
+         * text is hidden with visibility, while the widget chain stays visible. Returns the
+         * measured widget size after any shrink-to-fit scale, so the activity can size the
+         * box to show the whole widget. Safe to call again and again.
          */
         private const val ISOLATE_WIDGET_JS = """(function(){
   try {
@@ -601,9 +623,12 @@ class CloudflareSolveActivity : AppCompatActivity() {
     var st = document.getElementById(id);
     if (!st) { st = document.createElement('style'); st.id = id; (document.head || document.documentElement).appendChild(st); }
     st.textContent =
-      'html,body,#challenge-body,.main-content{background:transparent!important;margin:0!important;padding:0!important;}' +
+      'html,body{background:transparent!important;margin:0!important;padding:0!important;}' +
       'body{display:block!important;min-height:0!important;overflow:hidden!important;}' +
-      '.mangetsu-cf-hide{display:none!important;}' +
+      'body.mangetsu-cf-isolated,body.mangetsu-cf-isolated *{visibility:hidden!important;' +
+      'background:transparent!important;box-shadow:none!important;}' +
+      'body.mangetsu-cf-isolated .mangetsu-cf-chain,body.mangetsu-cf-isolated .mangetsu-cf-chain *{' +
+      'visibility:visible!important;}' +
       '.mangetsu-cf-anchor{position:fixed!important;left:50%!important;top:50%!important;' +
       'transform:translate(-50%,-50%)!important;margin:0!important;padding:0!important;' +
       'background:transparent!important;box-shadow:none!important;border:0!important;' +
@@ -611,54 +636,52 @@ class CloudflareSolveActivity : AppCompatActivity() {
       'z-index:2147483647!important;}';
     function visible(e){ if(!e) return false; var r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; }
     function pick(){
-      var sel = ['iframe[src*="challenges.cloudflare.com"]', 'div.cf-turnstile', '.cf-turnstile',
-                 '#challenge-body', '#challenge-running', '.main-content', '#challenge-stage',
-                 '#turnstile-wrapper', '.cf-browser-verification'];
+      var sel = ['iframe[src*="challenges.cloudflare.com"]', 'iframe[title*="Turnstile"]',
+                 'iframe[title*="challenge"]', 'div.cf-turnstile', '.cf-turnstile',
+                 '#turnstile-wrapper'];
       for (var i = 0; i < sel.length; i++) {
         var list = document.querySelectorAll(sel[i]);
         for (var j = 0; j < list.length; j++) { if (visible(list[j])) return list[j]; }
-      }
-      var frames = document.querySelectorAll('iframe');
-      for (var k = 0; k < frames.length; k++) {
-        var src = frames[k].src || '';
-        if (src.indexOf('challenges.cloudflare.com') >= 0) {
-          // Wait for the cross-origin iframe to get a real size; do not settle for 0x0.
-          if (visible(frames[k])) { return frames[k].parentElement || frames[k]; }
-        }
       }
       return null;
     }
     var el = pick();
     if (!el) return JSON.stringify({turnstile:false});
-    // Force every ancestor chain to transparent so no dark rectangle is painted.
+    // Clear marks from the previous pass, since the page may redraw after a tap.
+    var marked = document.querySelectorAll('.mangetsu-cf-chain,.mangetsu-cf-anchor');
+    for (var m = 0; m < marked.length; m++) {
+      marked[m].classList.remove('mangetsu-cf-chain','mangetsu-cf-anchor');
+      marked[m].style.removeProperty('transform');
+      marked[m].style.removeProperty('transform-origin');
+    }
+    document.body.classList.remove('mangetsu-cf-isolated');
+    // Mark the widget and every ancestor up to body as the visible chain.
+    var anchor = el;
     var node = el;
-    while (node && node.parentElement && node !== document.body && node !== document.documentElement) {
-      node.parentElement.style.background = 'transparent';
-      node.parentElement.style.backgroundColor = 'transparent';
+    while (node && node !== document.body && node !== document.documentElement) {
+      node.classList.add('mangetsu-cf-chain');
+      node.style.background = 'transparent';
+      node.style.backgroundColor = 'transparent';
       node = node.parentElement;
     }
+    while (anchor.parentElement && anchor.parentElement !== document.body &&
+           anchor.parentElement !== document.documentElement) { anchor = anchor.parentElement; }
     document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
     document.body.style.backgroundColor = 'transparent';
-    // The page may redraw after a tap, so clear the old marks and hide again.
-    var marked = document.querySelectorAll('.mangetsu-cf-hide,.mangetsu-cf-anchor');
-    for (var m = 0; m < marked.length; m++) { marked[m].classList.remove('mangetsu-cf-hide','mangetsu-cf-anchor'); }
-    node = el;
-    while (node && node.parentElement && node !== document.body && node !== document.documentElement) {
-      var p = node.parentElement;
-      for (var i = 0; i < p.children.length; i++) {
-        var c = p.children[i];
-        if (c !== node && c.id !== id) { c.classList.add('mangetsu-cf-hide'); }
-      }
-      node = p;
-    }
-    // Center the outer box of the widget chain, so the tick box sits in the screen middle.
-    var anchor = el;
-    while (anchor.parentElement && anchor.parentElement !== document.body &&
-           anchor.parentElement !== document.documentElement) { anchor = anchor.parentElement; }
-    if (anchor === document.body || anchor === document.documentElement) { anchor = el; }
+    document.body.classList.add('mangetsu-cf-isolated');
     anchor.classList.add('mangetsu-cf-anchor');
-    return JSON.stringify({turnstile:true});
+    // Shrink to fit when the screen is narrower than the widget box.
+    var r = el.getBoundingClientRect();
+    var availW = Math.max(100, (window.innerWidth || 320) - 12);
+    var availH = 232;
+    var scale = Math.min(1, availW / Math.max(1, r.width), availH / Math.max(1, r.height));
+    if (scale < 0.999) {
+      anchor.style.setProperty('transform', 'translate(-50%,-50%) scale(' + scale.toFixed(4) + ')', 'important');
+      anchor.style.setProperty('transform-origin', 'center center', 'important');
+      r = el.getBoundingClientRect();
+    }
+    return JSON.stringify({turnstile:true, w: r.width, h: r.height});
   } catch (e) { return JSON.stringify({turnstile:false}); }
 })()"""
 

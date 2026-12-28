@@ -148,7 +148,8 @@ class MangaDetailsPresenter(
     private val customMangaManager: CustomMangaManager by injectLazy()
     private val mangaShortcutManager: MangaShortcutManager by injectLazy()
 
-    val source: Source by lazy { sourceManager.getOrStub(manga.source) }
+    private var sourceLazy = lazy { sourceManager.getOrStub(manga.source) }
+    val source: Source get() = sourceLazy.value
 
     private lateinit var chapterSort: ChapterSort
     val extension by lazy { (source as? HttpSource)?.getExtension() }
@@ -210,6 +211,16 @@ class MangaDetailsPresenter(
         onCreateJob = presenterScope.launch {
             val mangaWasLoaded = ::manga.isInitialized
             if (!mangaWasLoaded) refreshMangaFromDb()
+            if (!manga.isLocal() && sourceManager.get(manga.source) == null) {
+                val resolved = sourceManager.resolveMangaSource(manga)
+                if (resolved != null) {
+                    if (resolved.id != manga.source) {
+                        manga.source = resolved.id
+                        updateManga.await(MangaUpdate(manga.id!!, source = resolved.id))
+                    }
+                    sourceLazy = lazy { sourceManager.getOrStub(manga.source) }
+                }
+            }
             withUIContext { syncData() }
             if (!mangaWasLoaded) setCurrentExcludedScanlators(getExcludedScanlators.await(mangaId))
             tracks = getTrack.awaitAllByMangaId(mangaId)

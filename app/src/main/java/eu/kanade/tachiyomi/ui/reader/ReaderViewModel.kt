@@ -275,39 +275,13 @@ class ReaderViewModel(
      * parser source. Returns the updated manga when bridging succeeds.
      */
     private suspend fun resolveSourceIfNeeded(manga: Manga): Manga? {
-        // The source list is built on a background coroutine. After a process kill the
-        // reader can be recreated before that coroutine finishes, so wait briefly for it.
-        repeat(50) {
-            if (sourceManager.getCatalogueSources().isNotEmpty()) return@repeat
-            kotlinx.coroutines.delay(100)
-        }
+        // The source list is built on a background coroutine. After a process kill the reader
+        // can be recreated before that coroutine finishes, so wait for the real list.
         if (sourceManager.get(manga.source) != null) return null
-
-        val stubSourceName = runCatching { sourceManager.getOrStub(manga.source).name }.getOrNull().orEmpty()
-        if (stubSourceName.isNotBlank()) {
-            sourceManager.ensureKotatsuSourceEnabled(stubSourceName)
-            val installed = sourceManager.findSourceByName(stubSourceName)
-            if (installed != null) {
-                manga.source = installed.id
-                updateManga.await(MangaUpdate(manga.id!!, source = installed.id))
-                return manga
-            }
-        }
-        val extensionManager = runCatching { Injekt.get<ExtensionManager>() }.getOrNull()
-        val resolver = KotatsuSourceResolver(
-            installedSources = sourceManager.getCatalogueSources(),
-            availableExtensions = runCatching { extensionManager?.availableExtensionsFlow?.value }.getOrNull().orEmpty(),
-        )
-        val fallbackSourceName = sourceManager.getOrStub(manga.source).name
-        val candidate = resolver.resolve(
-            KotatsuManga(
-                title = manga.title,
-                url = manga.url,
-                source = fallbackSourceName,
-            ),
-        ) ?: return null
-        manga.source = candidate.id
-        updateManga.await(MangaUpdate(manga.id!!, source = candidate.id))
+        val resolved = sourceManager.resolveMangaSource(manga) ?: return null
+        if (resolved.id == manga.source) return null
+        manga.source = resolved.id
+        updateManga.await(MangaUpdate(manga.id!!, source = resolved.id))
         return manga
     }
 
@@ -810,6 +784,8 @@ class ReaderViewModel(
         }
         upsertHistory.await(history)
         chapterReadStartTime = null
+        // Let an open History list reload now, not only when its screen resumes.
+        eu.kanade.tachiyomi.ui.recents.HistoryRefreshSignal.notifyChanged()
     }
 
     /**

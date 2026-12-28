@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.recents
 
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -35,7 +37,9 @@ object RecentsDateLabels {
         timeZone: TimeZone = TimeZone.getDefault(),
         locale: Locale = Locale.getDefault(),
     ): String {
-        val dayDiff = ((startOfDay(nowMillis, timeZone) - startOfDay(dateMillis, timeZone)) / DAY_MS).toInt()
+        // Count calendar days, not 24-hour blocks. A daylight saving change makes a day 23 or
+        // 25 hours long, and a millisecond division would then label two days as "Yesterday".
+        val dayDiff = calendarDayDiff(dateMillis, nowMillis, timeZone)
         return when {
             dayDiff <= 0 -> "Today"
             dayDiff == 1 -> "Yesterday"
@@ -67,6 +71,14 @@ object RecentsDateLabels {
         timeZone: TimeZone = TimeZone.getDefault(),
         locale: Locale = Locale.getDefault(),
     ): String = headerLabel(dateMillis, nowMillis, timeZone, locale)
+
+    /** Number of calendar days from [fromMillis] to [toMillis], in [timeZone]. */
+    private fun calendarDayDiff(fromMillis: Long, toMillis: Long, timeZone: TimeZone): Int {
+        val zone = timeZone.toZoneId()
+        val from = Instant.ofEpochMilli(fromMillis).atZone(zone).toLocalDate()
+        val to = Instant.ofEpochMilli(toMillis).atZone(zone).toLocalDate()
+        return ChronoUnit.DAYS.between(from, to).toInt()
+    }
 
     private fun formatDate(
         dateMillis: Long,

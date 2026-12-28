@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
 import eu.kanade.tachiyomi.network.CloudflareHostBreaker
 import eu.kanade.tachiyomi.network.NoSolve
 import eu.kanade.tachiyomi.network.CloudflareHostCircuitBreaker
+import eu.kanade.tachiyomi.network.CloudflareBackgroundRequests
 import eu.kanade.tachiyomi.network.CloudflareBatchMode
 import eu.kanade.tachiyomi.network.CloudflareSolvePlan
 import eu.kanade.tachiyomi.network.CloudflareSolveResult
@@ -183,6 +184,7 @@ class CloudflareInterceptor(
                         var lastError: Throwable? = null
                         val isImage = isImageRequest(request)
                         val foreground = AppVisibility.isForeground
+                        val backgroundJob = CloudflareBackgroundRequests.isActive(host)
                         val httpCode = response.code
                         val cfMitigated = response.headers["cf-mitigated"]
                         val webViewVersion = runCatching { android.webkit.WebView.getCurrentWebViewPackage()?.versionName }
@@ -198,6 +200,7 @@ class CloudflareInterceptor(
                             isImage = isImage,
                             autoSolveDisabled = autoDisabled,
                             hasUi = hasUi,
+                            backgroundJob = backgroundJob,
                         )
 
                         // Fix 1: the automatic attempt is always hidden. No toast, no dialog.
@@ -206,7 +209,13 @@ class CloudflareInterceptor(
                             val onCooldown = System.currentTimeMillis() - lastHiddenFail < HIDDEN_COOLDOWN_MS
                             if (onCooldown) {
                                 solveResult = CloudflareSolveResult.TIMED_OUT_AUTO
-                                step = CloudflareSolvePlan.afterHiddenFailure(foreground, isImage, hasUi, blocked = false)
+                                step = CloudflareSolvePlan.afterHiddenFailure(
+                                    foreground,
+                                    isImage,
+                                    hasUi,
+                                    blocked = false,
+                                    backgroundJob = backgroundJob,
+                                )
                             } else {
                                 // Try each UA preset in order until one solves the challenge.
                                 val store = hostUserAgentStore
@@ -260,6 +269,7 @@ class CloudflareInterceptor(
                                     isImage = isImage,
                                     hasUi = hasUi,
                                     blocked = solveResult == CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE,
+                                    backgroundJob = backgroundJob,
                                 )
                             }
                         }

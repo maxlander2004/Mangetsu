@@ -1062,6 +1062,15 @@ class RecentsController(bundle: Bundle? = null) :
      */
     private fun appendPage(recents: List<RecentMangaItem>) {
         val newTail = recents.drop(shownItems)
+        // When the first new item belongs to the day that is already at the bottom, reuse that
+        // day header instead of adding a second identical "Fetched ..." header.
+        val lastShownHeader = adapter.currentItems.lastOrNull {
+            it is RecentMangaItem && it.chapter.id != null
+        }?.let { (it as RecentMangaItem).header }
+        val firstNewHeader = (newTail.firstOrNull() as? RecentMangaItem)?.header
+        if (lastShownHeader != null && firstNewHeader != null && lastShownHeader == firstNewHeader) {
+            firstNewHeader.isHidden = false
+        }
         val lastShown = recents.getOrNull(shownItems - 1)
         shownItems = recents.size
         // A page can add chapters to the last shown manga, so bind that item again.

@@ -126,6 +126,15 @@ class RecentsPresenter(
         }
         downloadManager.isDownloaderRunning.onEach(::downloadStatusChanged).launchIn(presenterScope)
         LibraryUpdateJob.updateFlow.onEach(::onUpdateManga).launchIn(presenterScope)
+        // A saved read time updates History at once, even before the reader closes.
+        HistoryRefreshSignal.changes
+            .onEach {
+                if (viewType.isHistory || viewType.isAll) {
+                    resetOffsets(false)
+                    getRecents(moveToTop = false)
+                }
+            }
+            .launchIn(presenterScope)
         if (lastRecents != null) {
             if (recentItems.isEmpty()) {
                 recentItems = lastRecents ?: emptyList()
@@ -292,15 +301,18 @@ class RecentsPresenter(
                         (if (isCustom) ENDLESS_LIMIT else pageOffset).toLong(),
                     ).let { rows -> rows to (rows.size < ENDLESS_LIMIT) }
                 }
+                // Raw rows drive the database offset; duplicates must not shift the next page.
                 updatesRowsFetched = updateRows.size
                 updatesExhausted = shortPage
-                updateRows.groupBy {
+                UpdatesFeedRules.dedupeRows(updateRows).groupBy {
                     val date = it.chapter.date_fetch
                     it.manga.id to if (date <= 0L) "-1" else dateFormat.format(Date(date))
                 }
                     .mapNotNull { (key, mcs) ->
                         val manga = mcs.first().manga
-                        val chapters = mcs.map { ChapterHistory(it.chapter) }
+                        val chapters = UpdatesFeedRules.dedupeChapters(
+                            mcs.map { ChapterHistory(it.chapter) },
+                        )
                         extraCount += mcs.size - chapters.size
                         if (chapters.isEmpty()) return@mapNotNull null
                         val existingItem = recentItems.takeLast(ENDLESS_LIMIT).find {
@@ -340,14 +352,30 @@ class RecentsPresenter(
         }
 
         if (query != oldQuery) return
+        val shownChapterIds = HashSet<Long>()
+        val shownChapterKeys = HashSet<String>()
+        if (updatePageCount && !isOnFirstPage && query.isEmpty() &&
+            (viewType.isUpdates || viewType.isAll)
+        ) {
+            recentItems.forEach { item ->
+                listOf(item.mch.chapter) .plus(item.mch.extraChapters.map { it.chapter }).forEach { ch ->
+                    ch.id?.let { shownChapterIds.add(it) }
+                    shownChapterKeys.add(UpdatesFeedRules.chapterKey(ch))
+                }
+            }
+        }
         val mangaList = cReading.distinctBy {
             if (query.isEmpty() && viewType.isAll) it.manga.id else it.chapter.id
         }.filter { mch ->
             if (updatePageCount && !isOnFirstPage && query.isEmpty()) {
-                if (viewType.isAll) {
-                    recentItems.none { mch.manga.id == it.mch.manga.id }
-                } else {
-                    recentItems.none { mch.chapter.id == it.mch.chapter.id }
+                when {
+                    viewType.isAll -> recentItems.none { mch.manga.id == it.mch.manga.id }
+                    viewType.isUpdates -> {
+                        val id = mch.chapter.id
+                        (id == null || id !in shownChapterIds) &&
+                            UpdatesFeedRules.chapterKey(mch.chapter) !in shownChapterKeys
+                    }
+                    else -> recentItems.none { mch.chapter.id == it.mch.chapter.id }
                 }
             } else {
                 true
@@ -485,7 +513,12 @@ class RecentsPresenter(
         val reverseRead = !viewType.isHistory
         if (existingItem != null) {
             extraCount += chapters.size
-            val newChapters = existingItem.mch.extraChapters + chapters
+            val fresh = UpdatesFeedRules.filterNewChapters(
+                existingItem.mch.chapter,
+                existingItem.mch.extraChapters,
+                chapters,
+            )
+            val newChapters = existingItem.mch.extraChapters + fresh
             sortedChapters = newChapters.sortedWith(sort).toMutableList()
             sortedChapters = (
                 sortedChapters.filter { !it.read } +
@@ -647,13 +680,8 @@ class RecentsPresenter(
      * @return date as time key
      */
     private fun getMapKey(date: Long): Date {
-        val cal = Calendar.getInstance()
-        cal.time = Date(date)
-        cal[Calendar.HOUR_OF_DAY] = 0
-        cal[Calendar.MINUTE] = 0
-        cal[Calendar.SECOND] = 0
-        cal[Calendar.MILLISECOND] = 0
-        return cal.time
+        // Same start-of-day rule as the header label, so a group always shows its real day.
+        return Date(RecentsDateLabels.startOfDay(date))
     }
 
     /**

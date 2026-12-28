@@ -77,6 +77,17 @@ class RecentsDateLabelsTest {
     }
 
     @Test
+    fun daylightSavingChangeDoesNotShowYesterdayForTwoDays() {
+        // Europe/Berlin moves the clock forward on 29 March 2026, so that day has 23 hours.
+        val berlin = TimeZone.getTimeZone("Europe/Berlin")
+        val nowAfterChange = dayAt(2026, Calendar.MARCH, 30, 12, 0)
+        val twoDaysBefore = dayAt(2026, Calendar.MARCH, 28, 12, 0)
+        assertEquals("2 days ago", RecentsDateLabels.relativeLabel(twoDaysBefore, nowAfterChange, berlin, locale))
+        val threeDaysBefore = dayAt(2026, Calendar.MARCH, 27, 12, 0)
+        assertEquals("3 days ago", RecentsDateLabels.relativeLabel(threeDaysBefore, nowAfterChange, berlin, locale))
+    }
+
+    @Test
     fun aliasesWork() {
         assertEquals("Fetched Today", DateHeaderLabels.label(now, now, timeZone, locale))
         assertEquals("Fetched Today", FetchedDateLabels.fetchedLabel(now, now, timeZone, locale))

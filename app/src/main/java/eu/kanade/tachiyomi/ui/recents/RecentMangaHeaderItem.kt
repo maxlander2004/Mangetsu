@@ -39,8 +39,8 @@ class RecentMangaHeaderItem(val recentsType: Int) :
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (other is LibraryHeaderItem) {
-            return recentsType == recentsType
+        if (other is RecentMangaHeaderItem) {
+            return recentsType == other.recentsType
         }
         return false
     }
