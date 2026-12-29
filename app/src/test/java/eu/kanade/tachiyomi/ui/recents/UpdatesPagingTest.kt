@@ -70,6 +70,35 @@ class UpdatesPagingTest {
     }
 
     @Test
+    fun `four pages keep every older day and every entry`() {
+        // Page 1 and 2 are today, page 3 starts yesterday, page 4 is three days old.
+        val pages = listOf(
+            List(limit) { "today-$it" },
+            List(limit) { "today-more-$it" },
+            List(limit) { "yesterday-$it" },
+            List(12) { "three-days-$it" },
+        )
+        var loaded = emptyList<String>()
+        pages.forEach { page -> loaded = UpdatesPaging.appendPage(loaded, page) }
+
+        assertEquals(pages.sumOf { it.size }, loaded.size)
+        assertEquals("today-0", loaded.first())
+        assertEquals("three-days-11", loaded.last())
+        assertEquals(pages[2].toSet(), loaded.drop(limit * 2).take(limit).toSet())
+        assertEquals(pages[3], loaded.takeLast(12))
+    }
+
+    @Test
+    fun `paging requests the next older page only after a scroll`() {
+        // The first page is shown and the user has not scrolled yet.
+        assertFalse(UpdatesPaging.shouldRequestNextPage(finished = false, userScrolledDownAgain = false))
+        // The user scrolls down: the next page must load, and all shown items stay.
+        assertTrue(UpdatesPaging.shouldRequestNextPage(finished = false, userScrolledDownAgain = true))
+        // The database is empty: no page request.
+        assertFalse(UpdatesPaging.shouldRequestNextPage(finished = true, userScrolledDownAgain = true))
+    }
+
+    @Test
     fun `scrolling back does not refetch`() {
         // A page that just arrived must not start the next one by itself.
         assertEquals(

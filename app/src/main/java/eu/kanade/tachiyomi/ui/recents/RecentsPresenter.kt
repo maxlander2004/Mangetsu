@@ -25,7 +25,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.TreeMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -457,15 +456,14 @@ class RecentsPresenter(
             }.flatten()
         } else {
             if (viewType.isUpdates) {
-                val map =
-                    TreeMap<Date, MutableList<Pair<MangaChapterHistory, Chapter>>> { d1, d2 ->
-                        d2.compareTo(d1)
-                    }
-                val byDay = pairs.groupByTo(map) { getMapKey(it.first.history.last_read) }
-                byDay.flatMap {
-                    val dateItem = DateItem(it.key, true)
-                    val sortByFetched = preferences.sortFetchedTime().get()
-                    it.value
+                val sortByFetched = preferences.sortFetchedTime().get()
+                // One group per real day, newest first. Every row of the day stays.
+                UpdatesFeedDays.group(
+                    entries = pairs,
+                    dateOf = { it.first.history.last_read },
+                ).flatMap { day ->
+                    val dateItem = DateItem(Date(day.startOfDay), true)
+                    day.entries
                         .map { item -> RecentMangaItem(item.first, item.second, dateItem) }
                         .sortedByDescending { item ->
                             if (sortByFetched) item.date_fetch else item.date_upload
@@ -671,17 +669,6 @@ class RecentsPresenter(
 
             view?.showLists(recentItems, true)
         }
-    }
-
-    /**
-     * Get date as time key
-     *
-     * @param date desired date
-     * @return date as time key
-     */
-    private fun getMapKey(date: Long): Date {
-        // Same start-of-day rule as the header label, so a group always shows its real day.
-        return Date(RecentsDateLabels.startOfDay(date))
     }
 
     /**
