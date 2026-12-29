@@ -66,11 +66,16 @@ class AppUpdateChecker(
                 val etag = preferences.lastAppUpdateEtag().get()
                 val lastModified = preferences.lastAppUpdateLastModified().get()
                 val headersBuilder = Headers.Builder()
-                if (etag.isNotBlank()) {
-                    headersBuilder.add("If-None-Match", etag)
-                }
-                if (lastModified.isNotBlank()) {
-                    headersBuilder.add("If-Modified-Since", lastModified)
+                // A manual "Check for updates" must always fetch the latest release; cached
+                // ETag/Last-Modified can otherwise make GitHub answer 304 and hide a newer
+                // release the user skipped earlier.
+                if (!isUserPrompt) {
+                    if (etag.isNotBlank()) {
+                        headersBuilder.add("If-None-Match", etag)
+                    }
+                    if (lastModified.isNotBlank()) {
+                        headersBuilder.add("If-Modified-Since", lastModified)
+                    }
                 }
                 val request = GET(
                     "https://api.github.com/repos/$GITHUB_REPO/releases/latest",
