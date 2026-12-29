@@ -12,13 +12,16 @@ import yokai.domain.chapter.interactor.GetChapter
 import yokai.domain.chapter.interactor.UpdateChapter
 import yokai.domain.chapter.models.ChapterUpdate
 import yokai.domain.manga.interactor.GetLibraryManga
-import yokai.domain.manga.models.MangaUpdate
-import yokai.domain.manga.interactor.UpdateManga
+import yokai.domain.manga.models.Manga
 
 /**
- * One-time repair: chapters that never got a fetch date (0) are invisible in Updates.
- * Stamp them with their upload date when it exists, otherwise with the date the title
- * entered the library (or now), so they show up instead of being dropped.
+ * Past builds stamped chapters that had no fetch date with the title's date_added (or now),
+ * which made every chapter of an imported manga look like a "today" update. That hid the real
+ * past update days behind pages of today rows.
+ *
+ * This migration undoes that: a chapter whose fetch date sits in the import window
+ * (date_added - 60s .. date_added) is an imported chapter, not a real update, so its fetch
+ * date goes back to 0 and the Updates/History queries drop it. Real fetch dates are kept.
  */
 class UpdatesFetchDateRepairMigration : Migration {
 
@@ -33,46 +36,34 @@ class UpdatesFetchDateRepairMigration : Migration {
             val getLibraryManga = Injekt.get<GetLibraryManga>() ?: return false
             val getChapter = Injekt.get<GetChapter>() ?: return false
             val updateChapter = Injekt.get<UpdateChapter>() ?: return false
-            val updateManga = Injekt.get<UpdateManga>() ?: return false
 
-            val now = System.currentTimeMillis()
-            var repaired = 0
-
+            var reset = 0
             runCatching {
                 getLibraryManga.await().forEach { item ->
                     val manga = item.manga ?: return@forEach
-                    val mangaId = manga.id ?: return@forEach
-
-                    // Make sure the title has a date_added, so imported chapters have an anchor.
-                    if (manga.date_added <= 0L) {
-                        runCatching {
-                            updateManga.await(MangaUpdate(id = mangaId, dateAdded = now))
-                            manga.date_added = now
-                        }
-                    }
-
+                    val dateAdded = manga.date_added
+                    if (dateAdded <= 0L) return@forEach
                     runCatching {
                         val chapters = getChapter.awaitAll(manga, false)
                         val updates = chapters.mapNotNull { chapter ->
                             val chapterId = chapter.id ?: return@mapNotNull null
-                            if (chapter.date_fetch > 0L) return@mapNotNull null
-                            val stamped = when {
-                                chapter.date_upload > 0L -> chapter.date_upload
-                                manga.date_added > 0L -> manga.date_added
-                                else -> now
-                            }
-                            ChapterUpdate(id = chapterId, dateFetch = stamped)
+                            val fetch = chapter.date_fetch
+                            if (fetch <= 0L) return@mapNotNull null
+                            // Imported chapters were stamped in the import window around date_added.
+                            val inImportWindow = fetch > dateAdded - 60000L && fetch <= dateAdded
+                            if (!inImportWindow) return@mapNotNull null
+                            ChapterUpdate(id = chapterId, dateFetch = 0L)
                         }
                         if (updates.isNotEmpty()) {
                             updateChapter.awaitAll(updates)
-                            repaired += updates.size
+                            reset += updates.size
                         }
                     }
                 }
             }
 
             runCatching { prefs.edit { putBoolean(KEY_DONE, true) } }
-            Logger.i { "UpdatesFetchDateRepair: repaired=$repaired" }
+            Logger.i { "UpdatesFetchDateRepair(reset): reset=$reset" }
             true
         } catch (e: Throwable) {
             runCatching { co.touchlab.kermit.Logger.e(e) { "UpdatesFetchDateRepair: failed" } }
@@ -81,6 +72,6 @@ class UpdatesFetchDateRepairMigration : Migration {
     }
 
     private companion object {
-        const val KEY_DONE = "updates_fetch_date_repair_done"
+        const val KEY_DONE = "updates_fetch_date_repair_reset_done"
     }
 }
