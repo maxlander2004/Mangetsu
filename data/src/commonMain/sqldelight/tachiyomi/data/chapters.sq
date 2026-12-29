@@ -81,15 +81,12 @@ LEFT JOIN excluded_scanlators AS S
 ON C.manga_id = S.manga_id
 AND C.scanlator = S.name
 WHERE M.favorite = 1
--- Updates are chapters fetched after the title entered the library. Older rows are
--- kept too (a restored or repaired date_added must not hide past days), but the
--- first import of a title stamps its old chapters just below date_added. That
--- one-minute window is an import, not an update, so it stays out of Updates.
+-- An update is any chapter that has been fetched. Chapters without a fetch date are
+-- not updates. The date the title entered the library is not used here: a restored
+-- or repaired date_added must never hide past updates, and the first-import window
+-- is handled when the chapters are stamped, not in this query.
 AND C.date_fetch > 0
-AND (
-    C.date_fetch >= M.date_added
-    OR C.date_fetch <= M.date_added - 60000
-)
+
 AND lower(M.title) LIKE '%' || :search || '%'
 AND (
     :apply_filter = 0 OR S.name IS NULL

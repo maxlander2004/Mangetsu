@@ -16,5 +16,6 @@ val migrations: ImmutableList<Migration> = persistentListOf(
     ThePurgeMigration(),
     KotatsuDateRepairMigration(),
     KotatsuUpdatesStampMigration(),
+    UpdatesFetchDateRepairMigration(),
     NullTextRepairMigration(),
 )
