@@ -86,7 +86,12 @@ WHERE M.favorite = 1
 -- or repaired date_added must never hide past updates, and the first-import window
 -- is handled when the chapters are stamped, not in this query.
 AND C.date_fetch > 0
-
+-- Imported chapters are stamped just below manga.date_added (within about a minute).
+-- Exclude that import window, but keep older real update days and later updates.
+AND (
+    C.date_fetch >= M.date_added
+    OR C.date_fetch <= M.date_added - 60000
+)
 AND lower(M.title) LIKE '%' || :search || '%'
 AND (
     :apply_filter = 0 OR S.name IS NULL

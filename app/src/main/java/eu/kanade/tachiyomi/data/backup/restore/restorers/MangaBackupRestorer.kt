@@ -238,6 +238,9 @@ class MangaBackupRestorer(
             val dbChapter = dbChapters.find { it.url == chapter.url }
             if (dbChapter != null) {
                 chapter.id = dbChapter.id
+                // Keep the backup fetch date in case the database has none, so
+                // restored libraries keep their past update days.
+                val backupFetch = chapter.date_fetch
                 chapter.copyFrom(dbChapter as SChapter)
                 if (dbChapter.read && !chapter.read) {
                     chapter.read = dbChapter.read
@@ -248,13 +251,18 @@ class MangaBackupRestorer(
                 if (!chapter.bookmark && dbChapter.bookmark) {
                     chapter.bookmark = dbChapter.bookmark
                 }
+                if (chapter.date_fetch <= 0L && backupFetch > 0L) {
+                    chapter.date_fetch = backupFetch
+                }
             } else {
-                // Newly inserted chapter: assign a fetch date so it shows up in
-                // Updates instead of keeping a stale backup timestamp.
-                chapter.date_fetch = if (chapter.url == newestUrl) {
-                    now
-                } else {
-                    if (dateAdded > 0L) dateAdded - 1 else 0L
+                // Preserve the fetch date from the backup so restored libraries keep
+                // their past update days. Only stamp one when the backup had none.
+                if (chapter.date_fetch <= 0L) {
+                    chapter.date_fetch = if (chapter.url == newestUrl) {
+                        now
+                    } else {
+                        if (dateAdded > 0L) dateAdded - 1 else 0L
+                    }
                 }
             }
 
