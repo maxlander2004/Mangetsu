@@ -69,16 +69,47 @@ class LibraryCategoryAdapter(val controller: LibraryController?) :
      *
      * @param list the list to set.
      */
-    fun setItems(list: List<LibraryItem>) {
-        // A copy of manga always unfiltered.
-        mangas = list.toList()
+    private var filterScheduled = false
 
+    fun safeNotifyDataSetChanged() {
         val rv = recyclerView
-        if (rv != null && rv.isComputingLayout) {
-            rv.post { performFilter() }
+        if (rv != null && (rv.isComputingLayout || rv.isInLayout)) {
+            rv.post { safeNotifyDataSetChanged() }
         } else {
-            performFilter()
+            notifyDataSetChanged()
         }
+    }
+
+    fun safeNotifyItemChanged(position: Int) {
+        val rv = recyclerView
+        if (rv != null && (rv.isComputingLayout || rv.isInLayout)) {
+            rv.post { safeNotifyItemChanged(position) }
+        } else {
+            notifyItemChanged(position)
+        }
+    }
+
+    fun setItems(list: List<LibraryItem>) {
+        // Keep an immutable snapshot so the backing list is never changed in place.
+        mangas = ArrayList(list)
+
+        requestFilter()
+    }
+
+    private fun requestFilter() {
+        val rv = recyclerView
+        if (rv != null && (rv.isComputingLayout || rv.isInLayout)) {
+            if (!filterScheduled) {
+                filterScheduled = true
+                rv.post {
+                    filterScheduled = false
+                    requestFilter()
+                }
+            }
+            return
+        }
+        filterScheduled = false
+        performFilter()
     }
 
     private fun setItemsPerCategoryMap() {
@@ -157,8 +188,14 @@ class LibraryCategoryAdapter(val controller: LibraryController?) :
 
     private fun performFilter() {
         val rv = recyclerView
-        if (rv != null && rv.isComputingLayout) {
-            rv.post { performFilter() }
+        if (rv != null && (rv.isComputingLayout || rv.isInLayout)) {
+            if (!filterScheduled) {
+                filterScheduled = true
+                rv.post {
+                    filterScheduled = false
+                    performFilter()
+                }
+            }
             return
         }
         runBlocking { performFilterAsync() }
@@ -166,7 +203,7 @@ class LibraryCategoryAdapter(val controller: LibraryController?) :
 
     suspend fun performFilterAsync() {
         val rv = recyclerView
-        if (rv != null && rv.isComputingLayout) {
+        if (rv != null && (rv.isComputingLayout || rv.isInLayout)) {
             rv.post { runBlocking { performFilterAsync() } }
             return
         }
@@ -188,12 +225,7 @@ class LibraryCategoryAdapter(val controller: LibraryController?) :
         }
         isLongPressDragEnabled = libraryListener?.canDrag() == true && s.isNullOrBlank()
         setItemsPerCategoryMap()
-        val rv2 = recyclerView
-        if (rv2 != null && rv2.isComputingLayout) {
-            rv2.post { notifyDataSetChanged() }
-        } else {
-            notifyDataSetChanged()
-        }
+        safeNotifyDataSetChanged()
     }
 
     private fun getFirstLetter(name: String): String {

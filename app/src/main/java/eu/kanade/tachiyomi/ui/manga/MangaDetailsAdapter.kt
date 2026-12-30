@@ -41,7 +41,16 @@ class MangaDetailsAdapter(
     )
 
     fun setChapters(items: List<ChapterItem>?) {
-        this.items = items ?: emptyList()
+        this.items = (items ?: emptyList()).toList()
+        requestFilter()
+    }
+
+    private fun requestFilter() {
+        val rv = recyclerView
+        if (rv != null && (rv.isComputingLayout || rv.isInLayout)) {
+            rv.post { requestFilter() }
+            return
+        }
         performFilter()
     }
 
@@ -54,6 +63,11 @@ class MangaDetailsAdapter(
     }
 
     fun performFilter() {
+        val rv = recyclerView
+        if (rv != null && (rv.isComputingLayout || rv.isInLayout)) {
+            rv.post { performFilter() }
+            return
+        }
         val s = getFilter(String::class.java)
         if (s.isNullOrBlank()) {
             updateDataSet(items)

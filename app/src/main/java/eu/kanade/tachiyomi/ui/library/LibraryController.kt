@@ -1075,7 +1075,7 @@ open class LibraryController(
             .drop(1)
             .onEach {
                 onChanged?.invoke(it)
-                adapter.notifyDataSetChanged()
+                adapter.safeNotifyDataSetChanged()
             }
             .launchIn(viewScope)
     }
@@ -1555,7 +1555,7 @@ open class LibraryController(
         actionMode = null
         adapter.mode = SelectableAdapter.Mode.SINGLE
         adapter.clearSelection()
-        adapter.notifyDataSetChanged()
+        adapter.safeNotifyDataSetChanged()
         lastClickPosition = -1
         adapter.isLongPressDragEnabled = canDrag()
     }
@@ -1598,7 +1598,7 @@ open class LibraryController(
         val headerPositions = adapter.getHeaderPositions()
         headerPositions.forEach {
             if (changedMode) {
-                adapter.notifyItemChanged(it)
+                adapter.safeNotifyItemChanged(it)
             } else {
                 (binding.libraryGridRecycler.recycler.findViewHolderForAdapterPosition(it) as? LibraryHeaderHolder)?.setSelection()
             }
@@ -1721,11 +1721,8 @@ open class LibraryController(
 
     private fun onUpdateManga(mangaId: Long?) {
         if (mangaId == LibraryUpdateJob.STARTING_UPDATE_SOURCE) return
-        if (mangaId == null) {
-            adapter.getHeaderPositions().forEach { adapter.notifyItemChanged(it) }
-        } else {
-            presenter.updateLibrary()
-        }
+        // Always rebuild from a full snapshot so the grid never mixes partial updates.
+        presenter.updateLibrary()
     }
 
     private fun setSelection(position: Int, selected: Boolean = true) {

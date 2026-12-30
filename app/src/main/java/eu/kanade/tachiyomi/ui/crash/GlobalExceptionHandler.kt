@@ -59,16 +59,35 @@ class GlobalExceptionHandler private constructor(
         activity: Class<*>,
         exception: Throwable,
     ) {
-        val intent = Intent(applicationContext, activity).apply {
-            putExtra(INTENT_EXTRA, Json.encodeToString(ThrowableSerializer, exception))
+        val plain = exception.stackTraceToString().take(PLAIN_TEXT_LIMIT)
+        val base = Intent(applicationContext, activity).apply {
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
-        applicationContext.startActivity(intent)
+
+        // Try the full JSON form first, then fall back to the plain string. A very big
+        // throwable can fail to serialize or exceed the Binder transaction limit.
+        val fullIntent = Intent(base).apply {
+            runCatching {
+                encodeThrowable(exception)?.let { putExtra(INTENT_EXTRA, it) }
+            }
+            putExtra(INTENT_EXTRA_PLAIN, plain)
+        }
+        if (runCatching { applicationContext.startActivity(fullIntent) }.isSuccess) return
+
+        val plainIntent = Intent(base).apply {
+            putExtra(INTENT_EXTRA_PLAIN, plain)
+        }
+        runCatching { applicationContext.startActivity(plainIntent) }
     }
+
+    private fun encodeThrowable(exception: Throwable): String? =
+        runCatching { Json.encodeToString(ThrowableSerializer, exception) }.getOrNull()
 
     companion object {
         private const val INTENT_EXTRA = "Throwable"
+        private const val INTENT_EXTRA_PLAIN = "ThrowableText"
+        private const val PLAIN_TEXT_LIMIT = 64_000
 
         const val LAST_CRASH_FILE = "last_crash.txt"
 
@@ -85,13 +104,27 @@ class GlobalExceptionHandler private constructor(
             Thread.setDefaultUncaughtExceptionHandler(handler)
         }
 
-        fun getThrowableFromIntent(intent: Intent): Throwable? {
-            return try {
-                Json.decodeFromString(ThrowableSerializer, intent.getStringExtra(INTENT_EXTRA)!!)
-            } catch (e: Exception) {
-                Logger.e(e) { "Wasn't able to retrieve throwable from intent" }
-                null
+        fun getThrowableFromIntent(intent: Intent, context: Context? = null): Throwable? {
+            val fromJson = runCatching {
+                val raw = intent.getStringExtra(INTENT_EXTRA) ?: return@runCatching null
+                Json.decodeFromString(ThrowableSerializer, raw)
+            }.onFailure {
+                Logger.e(it) { "Wasn't able to decode throwable from intent" }
+            }.getOrNull()
+            if (fromJson != null) return fromJson
+
+            // Fallback: show the plain message and stack string saved with the intent.
+            val plain = runCatching { intent.getStringExtra(INTENT_EXTRA_PLAIN) }.getOrNull()
+            if (!plain.isNullOrBlank()) {
+                return Throwable(message = plain)
             }
+
+            // Last fallback: the crash file written by the handler.
+            val fileText = if (context != null) runCatching {
+                val f = java.io.File(context.filesDir, LAST_CRASH_FILE)
+                if (f.exists()) f.readText() else null
+            }.getOrNull() else null
+            return if (!fileText.isNullOrBlank()) Throwable(message = fileText) else null
         }
     }
 }

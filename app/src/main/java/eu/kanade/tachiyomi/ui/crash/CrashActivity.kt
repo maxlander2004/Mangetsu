@@ -50,7 +50,7 @@ class CrashActivity : AppCompatActivity() {
         val preferences = runCatching { Injekt.get<PreferencesHelper>() }.getOrNull()
         preferences?.let { runCatching { setThemeByPref(it) } }
 
-        val exception = GlobalExceptionHandler.getThrowableFromIntent(intent)
+        val exception = GlobalExceptionHandler.getThrowableFromIntent(intent, this)
 
         setContent {
             val scope = rememberCoroutineScope()
@@ -91,7 +91,7 @@ class CrashActivity : AppCompatActivity() {
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                     ) {
                         Text(
-                            text = exception.toString(),
+                            text = exception?.message ?: exception?.toString() ?: "No stack trace",
                             fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             modifier = Modifier.padding(all = Size.small),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
