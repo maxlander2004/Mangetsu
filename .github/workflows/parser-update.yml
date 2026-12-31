@@ -23,22 +23,89 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Sync fork with upstream
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          workdir=$(mktemp -d)
+          git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/maxlander2004/kotatsu-parsers-redo.git" "$workdir/fork"
+          cd "$workdir/fork"
+          git remote add upstream https://github.com/Kotatsu-Redo/kotatsu-parsers-redo.git
+          git fetch upstream master
+          git fetch origin master
+          UPSTREAM_SHA=$(git rev-parse upstream/master)
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor upstream/master origin/master; then
+            echo "synced=false" >> "$GITHUB_OUTPUT"
+            echo "Fork already contains upstream commit $UPSTREAM_SHA"
+            exit 0
+          fi
+          git checkout -B sync origin/master
+          if git merge --no-ff --no-edit upstream/master; then
+            :
+          else
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            known="src/main/kotlin/org/koitharu/kotatsu/parsers/site/natsu/ja/Rawkuma.kt"
+            if [ "$conflicts" = "$known" ]; then
+              echo "Resolving known Rawkuma path move"
+              git rm "$known"
+              sed -i 's/ConfigKey.Domain("rawkuma.net")/ConfigKey.Domain("rawkuma.com", "rawkuma.net")/' src/main/kotlin/org/koitharu/kotatsu/parsers/site/ja/Rawkuma.kt
+              git add src/main/kotlin/org/koitharu/kotatsu/parsers/site/ja/Rawkuma.kt
+              git commit -m "Merge upstream master into Mangetsu fork"
+            else
+              git merge --abort || true
+              echo "conflicts<<EOF" >> "$GITHUB_OUTPUT"
+              printf '%s\n' "$conflicts" >> "$GITHUB_OUTPUT"
+              echo "EOF" >> "$GITHUB_OUTPUT"
+              {
+                echo "Sync conflict while merging upstream into fork."
+                echo ""
+                echo "Conflicting files:"
+                echo '```'
+                printf '%s\n' "$conflicts"
+                echo '```'
+              } > /tmp/sync-conflict.md
+              exit 1
+            fi
+          fi
+          git push origin HEAD:master
+          echo "synced=true" >> "$GITHUB_OUTPUT"
+
+      - name: Report sync conflict
+        if: failure() && steps.sync.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHA="${{ steps.sync.outputs.upstream_sha }}"
+          SHORT="${SHA:0:8}"
+          TITLE="Parser update failed: $SHORT"
+          if [ -f /tmp/sync-conflict.md ]; then
+            BODY="$(cat /tmp/sync-conflict.md)"
+          else
+            BODY="Fork sync failed for upstream commit ${SHA}."
+          fi
+          NUM=$(gh issue list --repo "${{ github.repository }}" --search "$TITLE" --state open --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -n "$NUM" ] && [ "$NUM" != "null" ]; then
+            gh issue comment "$NUM" --repo "${{ github.repository }}" --body "$BODY"
+          else
+            gh issue create --repo "${{ github.repository }}" --title "$TITLE" --body "$BODY"
+          fi
+
       - name: Read latest parser commit
         id: parser
         run: |
-          SHA=$(gh api repos/Kotatsu-Redo/kotatsu-parsers-redo/commits/master --jq .sha)
-          SHORT=${SHA:0:8}
+          SHA="${{ steps.sync.outputs.upstream_sha }}"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "short=$SHORT" >> "$GITHUB_OUTPUT"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          echo "short=${SHA:0:8}" >> "$GITHUB_OUTPUT"
 
       - name: Compare with pin
         id: compare
         run: |
           PIN=$(grep '^kotatsuParsers = ' gradle/libs.versions.toml | sed 's/.*= "//;s/"//')
           echo "pin=$PIN" >> "$GITHUB_OUTPUT"
-          if [ "$PIN" = "${{ steps.parser.outputs.short }}" ]; then
+          if [ "$PIN" = "${{ steps.parser.outputs.sha }}" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -47,29 +114,62 @@ jobs:
       - name: Update pin
         if: steps.compare.outputs.changed == 'true'
         run: |
-          sed -i 's/^kotatsuParsers = .*/kotatsuParsers = "${{ steps.parser.outputs.short }}"/' gradle/libs.versions.toml
+          sed -i 's/^kotatsuParsers = .*/kotatsuParsers = "${{ steps.parser.outputs.sha }}"/' gradle/libs.versions.toml
+          grep '^kotatsuParsers = ' gradle/libs.versions.toml
 
-      - name: Run parser smoke test
+      - name: Run parser smoke test (with JitPack retry)
         if: steps.compare.outputs.changed == 'true'
         id: smoke
         run: |
           set +e
-          ./gradlew :app:testStandardDebugUnitTest --tests "eu.kanade.tachiyomi.source.kotatsu.ParserSmokeTest" 2>&1 | tee /tmp/smoke.log
-          status=${PIPESTATUS[0]}
+          MAX_ATTEMPTS=5
+          WAIT=60
+          attempt=1
+          while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
+            echo "Attempt $attempt/$MAX_ATTEMPTS at $(date -u +%FT%TZ)"
+            ./gradlew :app:testStandardDebugUnitTest --tests "eu.kanade.tachiyomi.source.kotatsu.ParserSmokeTest" 2>&1 | tee "/tmp/smoke-attempt-$attempt.log"
+            status=${PIPESTATUS[0]}
+            if [ "$status" -eq 0 ]; then
+              echo "status=0" >> "$GITHUB_OUTPUT"
+              echo "attempts=$attempt" >> "$GITHUB_OUTPUT"
+              echo "wait_seconds=$(( (attempt - 1) * WAIT ))" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Attempt $attempt failed with status $status"
+            if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+              echo "Waiting ${WAIT}s for JitPack"
+              sleep "$WAIT"
+            fi
+            attempt=$((attempt + 1))
+          done
+          cp "/tmp/smoke-attempt-$MAX_ATTEMPTS.log" /tmp/smoke.log
           echo "status=$status" >> "$GITHUB_OUTPUT"
-          exit $status
+          echo "attempts=$MAX_ATTEMPTS" >> "$GITHUB_OUTPUT"
+          echo "wait_seconds=$(( (MAX_ATTEMPTS - 1) * WAIT ))" >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Open or update issue on failure
         if: failure() && steps.compare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TITLE="Parser update failed: ${{ steps.parser.outputs.short }}"
-          BODY="Upstream commit: ${{ steps.parser.outputs.sha }}
+          SHA="${{ steps.parser.outputs.sha }}"
+          SHORT="${SHA:0:8}"
+          TITLE="Parser update failed: $SHORT"
+          if [ -f /tmp/smoke.log ]; then
+            LOGTAIL="$(tail -n 40 /tmp/smoke.log)"
+          elif [ -f /tmp/sync-conflict.md ]; then
+            LOGTAIL="$(cat /tmp/sync-conflict.md)"
+          else
+            LOGTAIL="No log captured."
+          fi
+          BODY="Upstream commit: ${SHA}
 
-          Smoke test exit code: ${{ steps.smoke.outputs.status }}
+          Smoke/sync result attached below.
 
-          Last lines of the test log:
+          Last lines:
           \`\`\`
-          $(tail -n 40 /tmp/smoke.log)
+          ${LOGTAIL}
           \`\`\`"
           NUM=$(gh issue list --repo "${{ github.repository }}" --search "$TITLE" --state open --json number --jq '.[0].number' 2>/dev/null || true)
           if [ -n "$NUM" ] && [ "$NUM" != "null" ]; then
@@ -77,8 +177,6 @@ jobs:
           else
             gh issue create --repo "${{ github.repository }}" --title "$TITLE" --body "$BODY"
           fi
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Commit pin change
         if: success() && steps.compare.outputs.changed == 'true'
@@ -104,8 +202,9 @@ jobs:
             if [ "${{ steps.compare.outputs.changed }}" = "false" ]; then
               echo "- Smoke test: not run (no change)"
             elif [ "${{ steps.smoke.outcome }}" = "success" ]; then
-              echo "- Smoke test: passed"
+              echo "- Smoke test: passed (attempts: ${{ steps.smoke.outputs.attempts }}, wait: ${{ steps.smoke.outputs.wait_seconds }}s)"
             else
-              echo "- Smoke test: failed (exit ${{ steps.smoke.outputs.status }})"
+              echo "- Smoke test: failed (exit ${{ steps.smoke.outputs.status }}, attempts: ${{ steps.smoke.outputs.attempts }}, wait: ${{ steps.smoke.outputs.wait_seconds }}s)"
             fi
+            echo "- Fork sync: ${{ steps.sync.outputs.synced }}"
           } >> "$GITHUB_STEP_SUMMARY"
