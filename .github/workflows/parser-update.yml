@@ -45,9 +45,11 @@ jobs:
             exit 0
           fi
           git checkout -B sync origin/master
-          if git merge --no-ff --no-edit upstream/master; then
-            :
+          if git merge --no-ff --no-edit upstream/master > /tmp/merge.log 2>&1; then
+            cat /tmp/merge.log
           else
+            echo "Merge failed; output:"
+            cat /tmp/merge.log || true
             conflicts="$(git diff --name-only --diff-filter=U)"
             known="src/main/kotlin/org/koitharu/kotatsu/parsers/site/natsu/ja/Rawkuma.kt"
             if [ "$conflicts" = "$known" ]; then
@@ -72,8 +74,28 @@ jobs:
               exit 1
             fi
           fi
-          git push origin HEAD:master
-          echo "synced=true" >> "$GITHUB_OUTPUT"
+          if git push origin HEAD:master > /tmp/push.log 2>&1; then
+            cat /tmp/push.log
+            echo "synced=true" >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            {
+              echo "Fork sync failed for upstream commit ${UPSTREAM_SHA}."
+              echo ""
+              echo "Push output:"
+              echo '```'
+              cat /tmp/push.log
+              echo '```'
+              echo ""
+              echo "Git status:"
+              echo '```'
+              git status --short
+              echo '```'
+            } > /tmp/sync-conflict.md
+            echo "push failed with exit $rc"
+            cat /tmp/push.log
+            exit $rc
+          fi
 
       - name: Report sync conflict
         if: failure() && steps.sync.outcome == 'failure'
