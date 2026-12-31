@@ -27,10 +27,12 @@ jobs:
         id: sync
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORK_PUSH_TOKEN: ${{ secrets.FORK_PUSH_TOKEN }}
         run: |
           set -euo pipefail
+          TOKEN="${FORK_PUSH_TOKEN:-$GITHUB_TOKEN}"
           workdir=$(mktemp -d)
-          git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/maxlander2004/kotatsu-parsers-redo.git" "$workdir/fork"
+          git clone "https://x-access-token:${TOKEN}@github.com/maxlander2004/kotatsu-parsers-redo.git" "$workdir/fork"
           cd "$workdir/fork"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -42,60 +44,36 @@ jobs:
           if git merge-base --is-ancestor upstream/master origin/master; then
             echo "synced=false" >> "$GITHUB_OUTPUT"
             echo "Fork already contains upstream commit $UPSTREAM_SHA"
-            exit 0
-          fi
-          git checkout -B sync origin/master
-          if git merge --no-ff --no-edit upstream/master > /tmp/merge.log 2>&1; then
-            cat /tmp/merge.log
           else
-            echo "Merge failed; output:"
-            cat /tmp/merge.log || true
-            conflicts="$(git diff --name-only --diff-filter=U)"
-            known="src/main/kotlin/org/koitharu/kotatsu/parsers/site/natsu/ja/Rawkuma.kt"
-            if [ "$conflicts" = "$known" ]; then
-              echo "Resolving known Rawkuma path move"
-              git rm "$known"
-              sed -i 's/ConfigKey.Domain("rawkuma.net")/ConfigKey.Domain("rawkuma.com", "rawkuma.net")/' src/main/kotlin/org/koitharu/kotatsu/parsers/site/ja/Rawkuma.kt
-              git add src/main/kotlin/org/koitharu/kotatsu/parsers/site/ja/Rawkuma.kt
-              git commit -m "Merge upstream master into Mangetsu fork"
+            git checkout -B sync origin/master
+            if git merge --no-ff --no-edit upstream/master; then
+              :
             else
-              git merge --abort || true
-              echo "conflicts<<EOF" >> "$GITHUB_OUTPUT"
-              printf '%s\n' "$conflicts" >> "$GITHUB_OUTPUT"
-              echo "EOF" >> "$GITHUB_OUTPUT"
-              {
-                echo "Sync conflict while merging upstream into fork."
-                echo ""
-                echo "Conflicting files:"
-                echo '```'
-                printf '%s\n' "$conflicts"
-                echo '```'
-              } > /tmp/sync-conflict.md
-              exit 1
+              conflicts="$(git diff --name-only --diff-filter=U)"
+              known="src/main/kotlin/org/koitharu/kotatsu/parsers/site/natsu/ja/Rawkuma.kt"
+              if [ "$conflicts" = "$known" ]; then
+                git rm "$known"
+                sed -i 's/ConfigKey.Domain("rawkuma.net")/ConfigKey.Domain("rawkuma.com", "rawkuma.net")/' src/main/kotlin/org/koitharu/kotatsu/parsers/site/ja/Rawkuma.kt
+                git add src/main/kotlin/org/koitharu/kotatsu/parsers/site/ja/Rawkuma.kt
+                git commit -m "Merge upstream master into Mangetsu fork"
+              else
+                git merge --abort || true
+                {
+                  echo "Sync conflict while merging upstream into fork."
+                  echo ""
+                  echo "Conflicting files:"
+                  echo '```'
+                  printf '%s\n' "$conflicts"
+                  echo '```'
+                } > /tmp/sync-conflict.md
+                exit 1
+              fi
             fi
-          fi
-          if git push origin HEAD:master > /tmp/push.log 2>&1; then
-            cat /tmp/push.log
+            git push origin HEAD:master
             echo "synced=true" >> "$GITHUB_OUTPUT"
-          else
-            rc=$?
-            {
-              echo "Fork sync failed for upstream commit ${UPSTREAM_SHA}."
-              echo ""
-              echo "Push output:"
-              echo '```'
-              cat /tmp/push.log
-              echo '```'
-              echo ""
-              echo "Git status:"
-              echo '```'
-              git status --short
-              echo '```'
-            } > /tmp/sync-conflict.md
-            echo "push failed with exit $rc"
-            cat /tmp/push.log
-            exit $rc
           fi
+          FORK_SHA=$(git rev-parse HEAD)
+          echo "fork_sha=$FORK_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Report sync conflict
         if: failure() && steps.sync.outcome == 'failure'
@@ -120,9 +98,10 @@ jobs:
       - name: Read latest parser commit
         id: parser
         run: |
-          SHA="${{ steps.sync.outputs.upstream_sha }}"
+          SHA="${{ steps.sync.outputs.fork_sha }}"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "short=${SHA:0:8}" >> "$GITHUB_OUTPUT"
+          echo "upstream=${{ steps.sync.outputs.upstream_sha }}" >> "$GITHUB_OUTPUT"
 
       - name: Compare with pin
         id: compare
@@ -187,7 +166,9 @@ jobs:
           else
             LOGTAIL="No log captured."
           fi
-          BODY="Upstream commit: ${SHA}
+          BODY="Upstream commit: ${{ steps.parser.outputs.upstream }}
+
+          Fork commit: ${SHA}
 
           Smoke/sync result attached below.
 
@@ -217,7 +198,8 @@ jobs:
           {
             echo "## Parser update"
             echo ""
-            echo "- Upstream commit: \`${{ steps.parser.outputs.sha }}\`"
+            echo "- Upstream commit: \`${{ steps.sync.outputs.upstream_sha }}\`"
+            echo "- Fork commit: \`${{ steps.parser.outputs.sha }}\`"
             if [ "${{ steps.compare.outputs.changed }}" = "true" ]; then
               echo "- Pin changed: yes (was \`${{ steps.compare.outputs.pin }}\`)"
             else
