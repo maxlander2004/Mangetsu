@@ -46,10 +46,18 @@ jobs:
             echo "Fork already contains upstream commit $UPSTREAM_SHA"
           else
             git checkout -B sync origin/master
-            if git merge --no-ff --no-edit upstream/master; then
+            merge_log=$(mktemp)
+            if git merge --no-ff --no-edit upstream/master >"$merge_log" 2>&1; then
               :
             else
+              merge_status=$?
               conflicts="$(git diff --name-only --diff-filter=U)"
+              if [ -z "$conflicts" ]; then
+                conflicts="$(sed -n 's/^CONFLICT ([^)]*): //p' "$merge_log" | sort -u)"
+              fi
+              if [ -z "$conflicts" ]; then
+                conflicts="(none reported by git)"
+              fi
               known="src/main/kotlin/org/koitharu/kotatsu/parsers/site/natsu/ja/Rawkuma.kt"
               if [ "$conflicts" = "$known" ]; then
                 git rm "$known"
@@ -61,9 +69,20 @@ jobs:
                 {
                   echo "Sync conflict while merging upstream into fork."
                   echo ""
-                  echo "Conflicting files:"
+                  if [ "$conflicts" = "(none reported by git)" ]; then
+                    echo "No unmerged paths were reported, but the merge failed."
+                  else
+                    echo "Conflicting files:"
+                    echo '```'
+                    printf '%s\n' "$conflicts"
+                    echo '```'
+                  fi
+                  echo ""
+                  echo "Merge exit code: $merge_status"
+                  echo ""
+                  echo "Merge output:"
                   echo '```'
-                  printf '%s\n' "$conflicts"
+                  cat "$merge_log"
                   echo '```'
                 } > /tmp/sync-conflict.md
                 exit 1
@@ -101,7 +120,9 @@ jobs:
           SHA="${{ steps.sync.outputs.fork_sha }}"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "short=${SHA:0:8}" >> "$GITHUB_OUTPUT"
-          echo "upstream=${{ steps.sync.outputs.upstream_sha }}" >> "$GITHUB_OUTPUT"
+          UPSTREAM="${{ steps.sync.outputs.upstream_sha }}"
+          echo "upstream=$UPSTREAM" >> "$GITHUB_OUTPUT"
+          echo "upstream_short=${UPSTREAM:0:8}" >> "$GITHUB_OUTPUT"
 
       - name: Compare with pin
         id: compare
@@ -191,6 +212,22 @@ jobs:
           git add gradle/libs.versions.toml
           git commit -m "Update Kotatsu parsers to ${{ steps.parser.outputs.short }}"
           git push origin HEAD
+
+      - name: Close resolved parser-update issues
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          for SHORT in "${{ steps.parser.outputs.short }}" "${{ steps.parser.outputs.upstream_short }}"; do
+            [ -z "$SHORT" ] && continue
+            NUMS=$(gh issue list --repo "${{ github.repository }}" --state open --search "Parser update failed: $SHORT" --json number --jq '.[].number' 2>/dev/null)
+            for NUM in $NUMS; do
+              [ -z "$NUM" ] && continue
+              gh issue comment "$NUM" --repo "${{ github.repository }}" --body "Closed automatically: parser update succeeded in run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}."
+              gh issue close "$NUM" --repo "${{ github.repository }}"
+            done
+          done
 
       - name: Run summary
         if: always()
