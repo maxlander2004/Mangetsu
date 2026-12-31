@@ -33,6 +33,7 @@ import eu.kanade.tachiyomi.data.download.DownloadJob
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.network.CloudflareBackgroundRequests
+import eu.kanade.tachiyomi.network.CloudflareHostState
 import eu.kanade.tachiyomi.data.preference.DEVICE_BATTERY_NOT_LOW
 import eu.kanade.tachiyomi.data.preference.DEVICE_CHARGING
 import eu.kanade.tachiyomi.data.preference.DEVICE_ONLY_ON_WIFI
@@ -208,6 +209,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         tryToSetForeground()
 
         instance = WeakReference(this)
+        if (tags.contains(WORK_NAME_MANUAL)) {
+            // A manual refresh run may prompt for Cloudflare once per host.
+            CloudflareHostState.beginRefreshRun()
+        }
         importedChapterListsCount.set(0)
         LibraryUpdateReport.clear()
 

@@ -39,4 +39,43 @@ class CloudflareHostStateTest {
         CloudflareHostState.resetVisit(host)
         assertFalse(CloudflareHostState.needsCheck(host))
     }
+
+    @Test
+    fun searchRunAllowsPromptOncePerHost() {
+        val host = "search.example"
+        CloudflareHostState.clear(host)
+        CloudflareHostState.beginSearchRun()
+        assertTrue(CloudflareHostState.markShownThisVisit(host))
+        assertFalse(CloudflareHostState.markShownThisVisit(host))
+    }
+
+    @Test
+    fun refreshRunAllowsPromptOncePerHost() {
+        val host = "refresh.example"
+        CloudflareHostState.clear(host)
+        CloudflareHostState.beginRefreshRun()
+        assertTrue(CloudflareHostState.markShownThisVisit(host))
+        assertFalse(CloudflareHostState.markShownThisVisit(host))
+    }
+
+    @Test
+    fun cancelSkipsHostForRun() {
+        val host = "cancel.example"
+        CloudflareHostState.clear(host)
+        CloudflareHostState.beginSearchRun()
+        CloudflareHostState.markNeedsCheck(host)
+        assertTrue(CloudflareHostState.needsCheck(host))
+        // Next run clears the skip.
+        CloudflareHostState.beginSearchRun()
+        assertFalse(CloudflareHostState.needsCheck(host))
+    }
+
+    @Test
+    fun noPromptOnAppStart() {
+        // Without a run, a host marked needs-check stays blocked.
+        val host = "start.example"
+        CloudflareHostState.clear(host)
+        CloudflareHostState.markNeedsCheck(host)
+        assertTrue(CloudflareHostState.needsCheck(host))
+    }
 }

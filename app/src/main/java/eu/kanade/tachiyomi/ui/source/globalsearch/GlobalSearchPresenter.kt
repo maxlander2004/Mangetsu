@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.network.CloudflareHostState
 import eu.kanade.tachiyomi.ui.base.presenter.BaseCoroutinePresenter
 import eu.kanade.tachiyomi.util.system.launchIO
 import eu.kanade.tachiyomi.util.system.launchUI
@@ -144,6 +145,8 @@ open class GlobalSearchPresenter(
      * @param query query on which to search.
      */
     fun search(query: String) {
+        // A new search run may prompt for Cloudflare once per host.
+        CloudflareHostState.beginSearchRun()
         // Return if there's nothing to do
         if (this.query == query) return
 

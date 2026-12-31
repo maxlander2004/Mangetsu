@@ -62,4 +62,26 @@ object CloudflareHostState {
         shownThisVisit.remove(host)
         needsCheck.remove(host)
     }
+
+    /** Start a general search run: allow a fresh prompt per host for this run. */
+    fun beginSearchRun() {
+        shownThisVisit.clear()
+        needsCheck.clear()
+    }
+
+    /** Start a general refresh run: allow a fresh prompt per host for this run. */
+    fun beginRefreshRun() {
+        shownThisVisit.clear()
+        needsCheck.clear()
+    }
+
+    /** Generic run start; same effect as the named variants. */
+    fun beginRun() {
+        shownThisVisit.clear()
+        needsCheck.clear()
+    }
+
+    fun endRun() {
+        // Visit state persists until the next run; nothing to clear here.
+    }
 }
