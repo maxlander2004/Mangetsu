@@ -671,6 +671,8 @@ class BrowseController :
                 ?.let { java.net.URL(it).host }
         }.getOrNull()?.let { host ->
             eu.kanade.tachiyomi.network.CloudflareHostBreaker.resume(host)
+            eu.kanade.tachiyomi.network.CloudflareHostState.resetVisit(host)
+            eu.kanade.tachiyomi.network.CloudflareHostState.clearNeedsCheck(host)
             view?.context?.let { ctx ->
                 eu.kanade.tachiyomi.source.kotatsu.SourceHealthStore.setUnhealthy(ctx, source.id, false)
             }

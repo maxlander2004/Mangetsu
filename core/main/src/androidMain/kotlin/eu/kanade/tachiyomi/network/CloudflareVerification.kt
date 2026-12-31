@@ -18,10 +18,16 @@ class CloudflareUserAgentStore(private val prefs: SharedPreferences) {
 
     private val memory = ConcurrentHashMap<String, String>()
 
-    fun recordSolved(host: String, userAgent: String?) {
+    /** Default Cloudflare cf_clearance lifetime: 30 minutes. */
+    val clearanceTtlMs: Long = 30L * 60L * 1000L
+
+    fun recordSolved(host: String, userAgent: String?, solvedAt: Long = System.currentTimeMillis()) {
         val clean = sanitizeCloudflareUserAgent(userAgent) ?: return
         memory[host] = clean
-        prefs.edit().putString(key(host), clean).commit()
+        prefs.edit()
+            .putString(key(host), clean)
+            .putLong(solvedKey(host), solvedAt)
+            .commit()
     }
 
     fun userAgentFor(host: String): String? {
@@ -31,9 +37,14 @@ class CloudflareUserAgentStore(private val prefs: SharedPreferences) {
         return stored
     }
 
+    fun solvedAtFor(host: String): Long? {
+        val value = prefs.getLong(solvedKey(host), 0L)
+        return value.takeIf { it > 0L }
+    }
+
     fun clear(host: String) {
         memory.remove(host)
-        prefs.edit().remove(key(host)).commit()
+        prefs.edit().remove(key(host)).remove(solvedKey(host)).commit()
     }
 
     fun clearMemory() {
@@ -41,6 +52,7 @@ class CloudflareUserAgentStore(private val prefs: SharedPreferences) {
     }
 
     private fun key(host: String): String = "ua_$host"
+    private fun solvedKey(host: String): String = "solved_$host"
 }
 
 /**
@@ -152,17 +164,20 @@ object CloudflareVerification {
         waiter.latch.countDown()
     }
 
+    /** Default Cloudflare cf_clearance lifetime: 30 minutes. */
+    const val CLEARANCE_TTL_MS: Long = 30L * 60L * 1000L
+
     /** Remember a successful solve and the User-Agent that Cloudflare saw in the WebView. */
-    fun recordSolved(host: String, userAgent: String?) {
-        solvedAt[host] = System.currentTimeMillis()
+    fun recordSolved(host: String, userAgent: String?, solvedAtMs: Long = System.currentTimeMillis()) {
+        solvedAt[host] = solvedAtMs
         val clean = sanitizeCloudflareUserAgent(userAgent)
         if (clean != null) {
             solvedUserAgents[host] = clean
             // Persist.
-            store?.recordSolved(host, clean)
+            store?.recordSolved(host, clean, solvedAtMs)
             val p = prefs
             if (p != null && store == null) {
-                p.edit().putString("ua_$host", clean).commit()
+                p.edit().putString("ua_$host", clean).putLong("solved_$host", solvedAtMs).commit()
             }
         }
     }
@@ -175,13 +190,35 @@ object CloudflareVerification {
     /** True while a manual solve dialog is open for this host. */
     fun isPending(host: String): Boolean = pending.containsKey(host)
 
-    fun lastSolvedAt(host: String): Long? = solvedAt[host]
+    fun lastSolvedAt(host: String): Long? {
+        solvedAt[host]?.let { return it }
+        store?.solvedAtFor(host)?.let { value ->
+            solvedAt[host] = value
+            return value
+        }
+        val p = prefs
+        if (p != null) {
+            val value = p.getLong("solved_$host", 0L)
+            if (value > 0L) {
+                solvedAt[host] = value
+                return value
+            }
+        }
+        return null
+    }
+
+    /** True when the saved clearance for [host] is older than the Cloudflare TTL. */
+    fun isClearanceExpired(host: String, now: Long = System.currentTimeMillis(), ttlMs: Long = CLEARANCE_TTL_MS): Boolean {
+        val solved = lastSolvedAt(host) ?: return true
+        return now - solved > ttlMs
+    }
 
     fun userAgentFor(host: String): String? {
         solvedUserAgents[host]?.let { return it }
         // Try store / prefs.
         store?.userAgentFor(host)?.let { ua ->
             solvedUserAgents[host] = ua
+            if (solvedAt[host] == null) store?.solvedAtFor(host)?.let { solvedAt[host] = it }
             return ua
         }
         val p = prefs
@@ -189,6 +226,10 @@ object CloudflareVerification {
             val ua = sanitizeCloudflareUserAgent(p.getString("ua_$host", null))
             if (ua != null) {
                 solvedUserAgents[host] = ua
+                if (solvedAt[host] == null) {
+                    val ts = p.getLong("solved_$host", 0L)
+                    if (ts > 0L) solvedAt[host] = ts
+                }
                 return ua
             }
         }
@@ -199,7 +240,7 @@ object CloudflareVerification {
         solvedAt.remove(host)
         solvedUserAgents.remove(host)
         store?.clear(host)
-        prefs?.edit()?.remove("ua_$host")?.commit()
+        prefs?.edit()?.remove("ua_$host")?.remove("solved_$host")?.commit()
     }
 
     /** Test helper: clears only the in-memory map, leaving persisted values. */

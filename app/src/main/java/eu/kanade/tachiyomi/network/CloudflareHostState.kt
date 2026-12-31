@@ -5,6 +5,8 @@ package eu.kanade.tachiyomi.network
  */
 object CloudflareHostState {
     private val lastSolved = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val needsCheck = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val shownThisVisit = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     fun pause(host: String) = CloudflareHostBreaker.pause(host)
 
@@ -23,11 +25,41 @@ object CloudflareHostState {
 
     fun clear(host: String) {
         lastSolved.remove(host)
+        needsCheck.remove(host)
+        shownThisVisit.remove(host)
         CloudflareHostBreaker.resume(host)
     }
 
     fun clearAll() {
         lastSolved.clear()
+        needsCheck.clear()
+        shownThisVisit.clear()
         CloudflareHostBreaker.clear()
+    }
+
+    /** Mark a host as needing a manual check (user closed the check page unsolved). */
+    fun markNeedsCheck(host: String) {
+        if (host.isBlank()) return
+        needsCheck[host] = true
+        shownThisVisit.remove(host)
+    }
+
+    fun clearNeedsCheck(host: String) {
+        needsCheck.remove(host)
+    }
+
+    fun needsCheck(host: String): Boolean = needsCheck[host] == true
+
+    /** Returns true the first time the check page is shown for this source visit. */
+    fun markShownThisVisit(host: String): Boolean {
+        if (host.isBlank()) return false
+        return shownThisVisit.putIfAbsent(host, true) == null
+    }
+
+    fun hasShownThisVisit(host: String): Boolean = shownThisVisit[host] == true
+
+    fun resetVisit(host: String) {
+        shownThisVisit.remove(host)
+        needsCheck.remove(host)
     }
 }

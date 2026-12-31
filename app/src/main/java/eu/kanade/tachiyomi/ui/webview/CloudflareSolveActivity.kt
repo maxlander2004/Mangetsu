@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.network.AppVisibility
 import eu.kanade.tachiyomi.network.CLOUDFLARE_DESKTOP_USER_AGENT
 import eu.kanade.tachiyomi.network.CLOUDFLARE_PAGE_STATE_JS
+import eu.kanade.tachiyomi.network.CloudflareHostState
 import eu.kanade.tachiyomi.network.CloudflareSolveResult
 import eu.kanade.tachiyomi.network.CloudflareUiSolver
 import eu.kanade.tachiyomi.network.CloudflareVerification
@@ -471,6 +472,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
 
     private fun finishCanceled() {
         if (isFinishing) return
+        CloudflareHostState.markNeedsCheck(host)
         CloudflareVerification.complete(
             host,
             if (blockedDetected) CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE else CloudflareSolveResult.USER_CANCELLED,
@@ -486,6 +488,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
         handler.removeCallbacksAndMessages(null)
         runCatching { CookieManager.getInstance().flush() }
         CloudflareVerification.recordSolved(host, binding.webView.settings.userAgentString ?: webViewUserAgent)
+        eu.kanade.tachiyomi.network.CloudflareHostState.clearNeedsCheck(host)
         eu.kanade.tachiyomi.network.CloudflareHostBreaker.recordSuccess(host)
         // Resume the waiting network request right away. The box stays visible for a short
         // moment so the user sees it turn green, then the overlay fades out.
@@ -506,6 +509,7 @@ class CloudflareSolveActivity : AppCompatActivity() {
         if (completed) return
         completed = true
         handler.removeCallbacksAndMessages(null)
+        CloudflareHostState.markNeedsCheck(host)
         CloudflareVerification.complete(
             host,
             if (blockedDetected) CloudflareSolveResult.BLOCKED_BY_CLOUDFLARE else CloudflareSolveResult.USER_CANCELLED,
@@ -710,6 +714,14 @@ class AndroidCloudflareUiSolver(private val app: Context) : CloudflareUiSolver {
         val now = System.currentTimeMillis()
         val pausedUntil = prefs.getLong("paused_$host", 0L)
         if (pausedUntil > now) {
+            return CloudflareSolveResult.USER_CANCELLED
+        }
+        // A host that still needs a check (user closed it unsolved) stays quiet until reopened.
+        if (CloudflareHostState.needsCheck(host)) {
+            return CloudflareSolveResult.USER_CANCELLED
+        }
+        // Never show the check page more than once per source visit.
+        if (!CloudflareHostState.markShownThisVisit(host)) {
             return CloudflareSolveResult.USER_CANCELLED
         }
         val waiter = CloudflareVerification.begin(host)
