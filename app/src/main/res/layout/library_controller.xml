@@ -70,7 +70,7 @@
         android:id="@+id/header_card"
         android:layout_marginTop="6dp"
         app:cardCornerRadius="24dp"
-        app:cardBackgroundColor="#B313203A"
+        app:cardBackgroundColor="#B3071322"
         app:cardElevation="2dp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
