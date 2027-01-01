@@ -12,10 +12,10 @@ import androidx.compose.ui.graphics.Color
 // PaperText on PaperBackground ~13:1; PaperText on PaperSurface ~13:1.
 object MangetsuColors {
     // Dark (default, nocturnal)
-    val NightBackground = Color(0xFF0E1020)
-    val NightSurface = Color(0xFF151833)
-    val NightSurfaceHigh = Color(0xFF1D2142)
-    val NightOutline = Color(0xFF343960)
+    val NightBackground = Color(0xFF08111F)
+    val NightSurface = Color(0xFF13203A)
+    val NightSurfaceHigh = Color(0xFF1C2B4A)
+    val NightOutline = Color(0xFF334A7A)
     val NightTextHigh = Color(0xFFECEEFF)
     val NightTextMedium = Color(0xFFA9AECF)
 

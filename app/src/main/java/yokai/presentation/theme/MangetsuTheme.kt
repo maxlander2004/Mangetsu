@@ -12,7 +12,7 @@ val LocalMangetsuThemeVariant = staticCompositionLocalOf { MangetsuThemeVariant.
 
 @Composable
 fun MangetsuTheme(
-    dark: Boolean = isSystemInDarkTheme(),
+    dark: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (dark) mangetsuDarkColorScheme() else mangetsuLightColorScheme()
