@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:id="@+id/browse_layout">
+    android:id="@+id/browse_layout" android:background="?attr/background">
 
     <FrameLayout
         android:id="@+id/browse_frame_layout"

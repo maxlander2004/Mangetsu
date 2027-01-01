@@ -87,16 +87,16 @@
 
     <color name="md_blue_A400">#2979FF</color>
 
-    <color name="md_red_400">#EF5350</color>
-    <color name="md_red_500">#F44336</color>
+    <color name="md_red_400">#4FA3FF</color>
+    <color name="md_red_500">#4FA3FF</color>
 
     <color name="md_green_700">#388E3C</color>
     <color name="md_green_800">#2E7D32</color>
 
     <color name="md_deep_purple_500">#673AB7</color>
 
-    <color name="holo_red">#AA2200</color>
-    <color name="primaryRed">#C14033</color>
+    <color name="holo_red">#4FA3FF</color>
+    <color name="primaryRed">#4FA3FF</color>
 
     <color name="pale_green">#99CC99</color>
     <color name="strong_green">#106010</color>

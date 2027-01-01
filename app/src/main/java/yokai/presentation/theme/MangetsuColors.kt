@@ -29,7 +29,7 @@ object MangetsuColors {
     val MoonGoldOn = Color(0xFF2A2000)
     val MoonGoldDark = Color(0xFF9A6F00)
     val MistBlue = Color(0xFF9BB4FF)
-    val ToriiVermilion = Color(0xFFE8604C)
+    val ToriiVermilion = Color(0xFF4FA3FF)
 
     // Semantic
     val Success = Color(0xFF5CCB8A)

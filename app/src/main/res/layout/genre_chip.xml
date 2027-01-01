@@ -6,4 +6,4 @@
     android:layout_height="wrap_content"
     xmlns:tools="http://schemas.android.com/tools"
     tools:layout_width="wrap_content"
-    tools:text="This is A Test" />
+    tools:text="This is A Test" android:background="@drawable/bg_glass_card" />

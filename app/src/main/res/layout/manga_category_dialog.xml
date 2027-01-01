@@ -5,7 +5,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:paddingTop="16dp"
     android:paddingBottom="16dp"
-    android:orientation="vertical">
+    android:orientation="vertical" android:background="@drawable/bg_glass_card">
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/category_text_layout"

@@ -9,4 +9,4 @@
     app:cardElevation="4dp"
     app:cardBackgroundColor="?attr/colorSecondary"
     android:visibility="gone"
-    tools:visibility="visible"/>
+    tools:visibility="visible" android:background="@drawable/bg_glass_card" />

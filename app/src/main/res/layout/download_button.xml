@@ -6,7 +6,7 @@
     android:clickable="true"
     android:focusable="true"
     android:layout_width="32dp"
-    android:layout_height="32dp">
+    android:layout_height="32dp" android:background="@drawable/bg_glass_card">
 
     <ImageView
         android:id="@+id/download_border"
