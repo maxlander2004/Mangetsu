@@ -101,6 +101,51 @@
         app:layout_constraintTop_toTopOf="@id/cover_card"
         tools:text="Title Example" />
 
+    <LinearLayout
+        android:id="@+id/pinned_chips"
+        android:layout_width="0dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="16dp"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/cover_card"
+        app:layout_constraintTop_toBottomOf="@id/title">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="24dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/pill_soft_blue"
+            android:gravity="center"
+            android:paddingHorizontal="8dp"
+            android:text="Genre"
+            android:textColor="#4FA3FF"
+            android:textSize="11sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="24dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/pill_soft_blue"
+            android:gravity="center"
+            android:paddingHorizontal="8dp"
+            android:text="Action"
+            android:textColor="#4FA3FF"
+            android:textSize="11sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="24dp"
+            android:background="@drawable/pill_soft_blue"
+            android:gravity="center"
+            android:paddingHorizontal="8dp"
+            android:text="Drama"
+            android:textColor="#4FA3FF"
+            android:textSize="11sp" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/manga_author"
         android:layout_height="wrap_content"
@@ -116,7 +161,7 @@
         android:textIsSelectable="false"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="@id/title"
-        app:layout_constraintTop_toBottomOf="@+id/title" />
+        app:layout_constraintTop_toBottomOf="@+id/pinned_chips" />
 
     <TextView
         android:id="@+id/manga_status"

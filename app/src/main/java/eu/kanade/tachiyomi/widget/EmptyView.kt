@@ -30,6 +30,7 @@ class EmptyView @JvmOverloads constructor(
     private var image by mutableStateOf(Icons.Filled.Download)
     private var message by mutableStateOf("")
     private var actions by mutableStateOf(emptyList<Action>())
+    private var showRetry by mutableStateOf(false)
 
     init {
         layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER)
@@ -44,6 +45,7 @@ class EmptyView @JvmOverloads constructor(
                 message = message,
                 isTablet = isTablet(),
                 actions = actions,
+                showRetry = showRetry,
             )
         }
     }
@@ -80,6 +82,7 @@ class EmptyView @JvmOverloads constructor(
         this.image = image
         this.message = message
         this.actions = actions
+        this.showRetry = message.contains("fail", ignoreCase = true) || message.contains("error", ignoreCase = true)
         this.isVisible = true
     }
 

@@ -47,6 +47,8 @@ fun EmptyScreen(
     message: String,
     isTablet: Boolean,
     actions: List<EmptyView.Action> = emptyList(),
+    showRetry: Boolean = false,
+    onRetry: () -> Unit = {},
 ) = EmptyScreenImpl(
     modifier = modifier,
     image = {
@@ -58,7 +60,7 @@ fun EmptyScreen(
         )
     },
     message = message,
-    actions = { EmptyScreenActions(actions, isTablet) },
+    actions = { EmptyScreenActions(actions, isTablet, showRetry, onRetry) },
     isTablet = isTablet,
 )
 
@@ -69,6 +71,8 @@ fun EmptyScreen(
     message: String,
     isTablet: Boolean,
     actions: List<EmptyView.Action> = emptyList(),
+    showRetry: Boolean = false,
+    onRetry: () -> Unit = {},
 ) = EmptyScreenImpl(
     modifier = modifier,
     image = {
@@ -79,18 +83,26 @@ fun EmptyScreen(
         )
     },
     message = message,
-    actions = { EmptyScreenActions(actions, isTablet) },
+    actions = { EmptyScreenActions(actions, isTablet, showRetry, onRetry) },
     isTablet = isTablet,
 )
 
 @Composable
-private fun EmptyScreenActions(actions: List<EmptyView.Action>, isTablet: Boolean) {
+private fun EmptyScreenActions(actions: List<EmptyView.Action>, isTablet: Boolean, showRetry: Boolean = false, onRetry: () -> Unit = {}) {
     if (isTablet) {
         FlowRow {
             actions.forEach { action ->
                 TextButton(onClick = { action.listener() }) {
                     Text(
                         text = stringResource(action.resId),
+                        fontSize = 14.sp,
+                    )
+                }
+            }
+            if (showRetry) {
+                TextButton(onClick = onRetry) {
+                    Text(
+                        text = stringResource(MR.strings.retry),
                         fontSize = 14.sp,
                     )
                 }
@@ -105,6 +117,14 @@ private fun EmptyScreenActions(actions: List<EmptyView.Action>, isTablet: Boolea
                 TextButton(onClick = { action.listener() }) {
                     Text(
                         text = stringResource(action.resId),
+                        fontSize = 14.sp,
+                    )
+                }
+            }
+            if (showRetry) {
+                TextButton(onClick = onRetry) {
+                    Text(
+                        text = stringResource(MR.strings.retry),
                         fontSize = 14.sp,
                     )
                 }

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -40,6 +42,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Composable replacement for Jay's [eu.kanade.tachiyomi.ui.base.ExpandedAppBarLayout]
@@ -183,11 +186,14 @@ fun JayExpandedTopAppBar(
             // FIXME: Inset is broken
             SearchBar(
                 colors = SearchBarDefaults.colors(
-                    containerColor = colors.scrolledContainerColor,
+                    containerColor = Color(0x1AFFFFFF),
                 ),
+                tonalElevation = 0.dp,
+                shape = RoundedCornerShape(22.dp),
                 modifier =
                     modifier
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 12.dp)
+                        .border(1.dp, Color(0x664FA3FF), RoundedCornerShape(22.dp))
                         .then(scrollBehavior?.let { with(it) { Modifier.searchAppBarScrollBehavior() } } ?: Modifier)
                         .onSizeChanged {
                             scrollBehavior?.insetPaddingForSearchPx = insetPaddingForSearchPx
@@ -196,17 +202,19 @@ fun JayExpandedTopAppBar(
                         .fillMaxWidth()
                         .semantics { isTraversalGroup = true },
                 inputField = {
-                    SearchBarDefaults.InputField(
-                        query = textFieldState.text.toString(),
-                        onQueryChange = { textFieldState.edit { replace(0, length, it) } },
-                        onSearch = {
-                            // TODO
-                            expanded = false
-                        },
-                        expanded = if (searchResult != null) expanded else false,
-                        onExpandedChange = { expanded = it },
-                        placeholder = { Text("Search") },  // TODO
-                    )
+                    CompositionLocalProvider(LocalTextStyle provides TextStyle(fontSize = 14.sp)) {
+                        SearchBarDefaults.InputField(
+                            query = textFieldState.text.toString(),
+                            onQueryChange = { textFieldState.edit { replace(0, length, it) } },
+                            onSearch = {
+                                // TODO
+                                expanded = false
+                            },
+                            expanded = if (searchResult != null) expanded else false,
+                            onExpandedChange = { expanded = it },
+                            placeholder = { Text("Search", style = TextStyle(fontSize = 14.sp, color = Color(0xFF8AB4D8))) },  // TODO
+                        )
+                    }
                 },
                 expanded = if (searchResult != null) expanded else false,
                 onExpandedChange = { expanded = it },
@@ -265,18 +273,28 @@ fun JayTopAppBar(
                         .windowInsetsPadding(windowInsets)
             ) {
                 SearchBar(
+                    colors = SearchBarDefaults.colors(
+                        containerColor = Color(0x1AFFFFFF),
+                    ),
+                    tonalElevation = 0.dp,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .border(1.dp, Color(0x664FA3FF), RoundedCornerShape(22.dp)),
                     inputField = {
-                        SearchBarDefaults.InputField(
-                            query = textFieldState.text.toString(),
-                            onQueryChange = { textFieldState.edit { replace(0, length, it) } },
-                            onSearch = {
-                                // TODO
-                                expanded = false
-                            },
-                            expanded = if (searchResult != null) expanded else false,
-                            onExpandedChange = { expanded = it },
-                            placeholder = { Text("Search") }  // TODO
-                        )
+                        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontSize = 14.sp)) {
+                            SearchBarDefaults.InputField(
+                                query = textFieldState.text.toString(),
+                                onQueryChange = { textFieldState.edit { replace(0, length, it) } },
+                                onSearch = {
+                                    // TODO
+                                    expanded = false
+                                },
+                                expanded = if (searchResult != null) expanded else false,
+                                onExpandedChange = { expanded = it },
+                                placeholder = { Text("Search", style = TextStyle(fontSize = 14.sp, color = Color(0xFF8AB4D8))) }  // TODO
+                            )
+                        }
                     },
                     expanded = if (searchResult != null) expanded else false,
                     onExpandedChange = { expanded = it },
