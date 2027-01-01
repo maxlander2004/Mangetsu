@@ -22,7 +22,7 @@ fun PreferenceGroupHeader(title: String) {
             text = title,
             color = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelMedium,
         )
     }
 }

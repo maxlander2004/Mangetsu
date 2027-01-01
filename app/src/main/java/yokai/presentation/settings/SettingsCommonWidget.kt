@@ -1,6 +1,13 @@
 package yokai.presentation.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -127,12 +134,28 @@ fun PreferenceScreen(
                             PreferenceGroupHeader(title = preference.title)
                         }
                     }
-                    items(preference.preferenceItems) { item ->
-                        PreferenceItem(item = item, highlightKey = highlightKey)
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xB3071322), RoundedCornerShape(18.dp))
+                                .padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                        ) {
+                            preference.preferenceItems.forEachIndexed { index, item ->
+                                PreferenceItem(item = item, highlightKey = highlightKey)
+                                if (index < preference.preferenceItems.lastIndex) {
+                                    HorizontalDivider(
+                                        color = Color(0x334FA3FF),
+                                        thickness = 1.dp,
+                                    )
+                                }
+                            }
+                        }
                     }
                     item {
                         if (i < items.lastIndex) {
-                            Gap(padding = 12.dp)
+                            Gap(padding = 16.dp)
                         }
                     }
                 }
