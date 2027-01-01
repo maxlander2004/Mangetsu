@@ -168,6 +168,20 @@
         app:layout_constraintTop_toBottomOf="@id/manga_source"
         tools:text="Cover from AniList" />
 
+    <TextView
+        android:id="@+id/chapter_count"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/pill_soft_blue"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp"
+        android:text="12 ch"
+        android:textColor="#4FA3FF"
+        android:textSize="11sp"
+        app:layout_constraintStart_toStartOf="@id/title"
+        app:layout_constraintTop_toBottomOf="@id/cover_source" />
+
     <androidx.constraintlayout.widget.Barrier
         android:id="@+id/bottom_line"
         android:layout_width="wrap_content"
@@ -239,6 +253,22 @@
         </LinearLayout>
     </HorizontalScrollView>
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/download_all"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:backgroundTint="#334FA3FF"
+        android:strokeColor="#4FA3FF"
+        app:strokeWidth="1dp"
+        android:text="Download all"
+        android:textColor="#FFFFFF"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/sub_button_scroll" />
+
     <com.google.android.material.textview.MaterialTextView
         android:id="@+id/manga_summary_label"
         style="?textAppearanceTitleSmall"
@@ -251,7 +281,7 @@
         android:textIsSelectable="false"
         android:textSize="17sp"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/sub_button_scroll"
+        app:layout_constraintTop_toBottomOf="@id/download_all"
         tools:text="About this manga" />
 
     <TextView

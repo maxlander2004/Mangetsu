@@ -35,7 +35,7 @@ import eu.kanade.tachiyomi.widget.EmptyView
 import yokai.i18n.MR
 
 private val defaultIconModifier =
-    Modifier.size(128.dp)
+    Modifier.size(48.dp)
 
 /**
  * Composable replacement for [eu.kanade.tachiyomi.widget.EmptyView]
@@ -54,7 +54,7 @@ fun EmptyScreen(
             modifier = defaultIconModifier,
             imageVector = image,
             contentDescription = null,
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.textHint),
+            colorFilter = ColorFilter.tint(Color(0xFF4FA3FF)),
         )
     },
     message = message,

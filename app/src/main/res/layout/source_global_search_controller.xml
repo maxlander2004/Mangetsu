@@ -14,4 +14,15 @@
         android:paddingBottom="4dp"
         tools:listitem="@layout/source_global_search_controller_card" />
 
+    <TextView
+        android:id="@+id/empty_results_bar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:padding="10dp"
+        android:text="Show empty results (0)"
+        android:textColor="#4FA3FF"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
 </FrameLayout>
