@@ -14,6 +14,15 @@ object CloudflareSolvePrefs {
     private const val DISABLE_NOTIF_PREFIX = "disable_notif_"
     private const val BROWSER_UA_PREFIX = "browser_ua_"
     private const val OVERLAY_STYLE_KEY = "overlay_style"
+    private const val MANUAL_CHECK_MODE_KEY = "manual_check_mode"
+
+    /** True when the manual check page is used instead of automatic solving. Default true. */
+    fun manualCheckMode(context: Context): Boolean =
+        runCatching { prefs(context).getBoolean(MANUAL_CHECK_MODE_KEY, true) }.getOrDefault(true)
+
+    fun setManualCheckMode(context: Context, enabled: Boolean) {
+        runCatching { prefs(context).edit().putBoolean(MANUAL_CHECK_MODE_KEY, enabled).apply() }
+    }
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -50,7 +59,7 @@ object CloudflareSolvePrefs {
      * The small see-through overlay is the only style. The old full-screen page is removed,
      * so this always returns true and the setter is kept only for old callers.
      */
-    fun overlayStyle(context: Context): Boolean = true
+    fun overlayStyle(context: Context): Boolean = false
 
     fun setOverlayStyle(context: Context, enabled: Boolean) {
         // No-op: there is no full-screen style any more.

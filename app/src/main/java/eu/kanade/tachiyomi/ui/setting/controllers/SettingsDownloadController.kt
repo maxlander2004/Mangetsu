@@ -54,6 +54,16 @@ class SettingsDownloadController : SettingsLegacyController() {
             title = context.getString(MR.strings.download_with_id).addBetaTag(context)
             summaryRes = MR.strings.download_with_id_details
         }
+        intListPreference(activity) {
+            bindTo(downloadPreferences.downloadQueueMode())
+            title = "Download queue mode"
+            entries = listOf(
+                "Queue order, up to 4 at a time (Tachiyomi style, default)",
+                "All sources at once (old way)",
+            )
+            entryValues = listOf(0, 1)
+            defaultValue = 0
+        }
 
         // FIXME: Don't do blocking
         val dbCategories = runBlocking { getCategories.await() }

@@ -23,6 +23,7 @@ import eu.kanade.tachiyomi.core.storage.preference.collectAsState
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.LibraryUpdateReport
+import eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs
 import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.extension.installer.ShizukuInstaller
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -82,6 +83,7 @@ object SettingsAdvancedScreen : ComposableSettings() {
         val preferences: PreferencesHelper by injectLazy()
         val basePreferences: BasePreferences by injectLazy()
         val networkPreferences: NetworkPreferences by injectLazy()
+        val context = LocalContext.current
         val isUpdaterEnabled = BuildConfig.INCLUDE_UPDATER
 
         return buildList {
@@ -113,6 +115,19 @@ object SettingsAdvancedScreen : ComposableSettings() {
             }
             add(getDataManagementGroup())
             add(getNetworkGroup(networkPreferences))
+            add(Preference.PreferenceItem.BasicListPreference(
+                value = if (CloudflareSolvePrefs.manualCheckMode(context)) "manual" else "auto",
+                title = "Cloudflare check mode",
+                subtitle = "Manual check page (default) or Automatic solve",
+                entries = mapOf(
+                    "manual" to "Manual check page (default)",
+                    "auto" to "Automatic solve",
+                ).toImmutableMap(),
+                onValueChanged = { newValue ->
+                    CloudflareSolvePrefs.setManualCheckMode(context, newValue == "manual")
+                    true
+                },
+            ))
             add(getExtensionGroup(basePreferences))
             add(getLibraryGroup(basePreferences))
             add(getDeveloperGroup())

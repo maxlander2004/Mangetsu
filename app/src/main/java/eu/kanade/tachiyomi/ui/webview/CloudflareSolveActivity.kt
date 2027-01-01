@@ -102,8 +102,8 @@ class CloudflareSolveActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Always use the small see-through box. The old full-screen page is removed.
-        overlayStyle = true
+        // Use the original full manual check page.
+        overlayStyle = false
 
         targetUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         host = intent.getStringExtra(EXTRA_HOST).orEmpty()
@@ -229,10 +229,23 @@ class CloudflareSolveActivity : AppCompatActivity() {
         window.setBackgroundDrawable(ColorDrawable(bg))
         binding.root.setBackgroundColor(bg)
         binding.manualBar.visibility = View.VISIBLE
-        binding.manualText.text = getString(MR.strings.captcha_automatic_check_failed)
-        binding.manualCloseButton.text = getString(MR.strings.close)
+        binding.manualText.text = host
+        binding.manualCloseButton.text = "X"
         binding.manualCloseButton.setOnClickListener { cancelVerification() }
         binding.hint.visibility = View.GONE
+        binding.manualActions.visibility = View.VISIBLE
+        binding.reloadButton.text = "Reload"
+        binding.reloadButton.setOnClickListener { restartPage(desktop = false) }
+        binding.desktopButton.text = "Desktop mode"
+        binding.desktopButton.setOnClickListener { restartPage(desktop = true) }
+        binding.browserButton.text = "Open in browser"
+        binding.browserButton.setOnClickListener {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl)))
+            }
+        }
+        binding.cancelButton.text = "Cancel"
+        binding.cancelButton.setOnClickListener { cancelVerification() }
 
         val cardParams = binding.card.layoutParams as LinearLayout.LayoutParams
         cardParams.width = ViewGroup.LayoutParams.MATCH_PARENT

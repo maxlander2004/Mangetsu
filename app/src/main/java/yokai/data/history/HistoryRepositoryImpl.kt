@@ -7,22 +7,27 @@ import yokai.data.DatabaseHandler
 import yokai.domain.history.HistoryRepository
 
 class HistoryRepositoryImpl(private val handler: DatabaseHandler) : HistoryRepository {
-    override suspend fun upsert(chapterId: Long, lastRead: Long, timeRead: Long) =
-        handler.awaitOneOrNullExecutable(true) {
-            historyQueries.upsert(chapterId, lastRead, timeRead)
-            historyQueries.selectLastInsertedRowId()
-        }
+    override suspend fun upsert(chapterId: Long, lastRead: Long, timeRead: Long): Long? =
+        runCatching {
+            handler.awaitOneOrNullExecutable(true) {
+                historyQueries.upsert(chapterId, lastRead, timeRead)
+                historyQueries.selectLastInsertedRowId()
+            }
+        }.getOrNull()
 
-    override suspend fun bulkUpsert(histories: List<History>) =
-        handler.await(true) {
-            histories.forEach { history ->
-                historyQueries.upsert(
-                    history.chapter_id,
-                    history.last_read,
-                    history.time_read,
-                )
+    override suspend fun bulkUpsert(histories: List<History>) {
+        runCatching {
+            handler.await(true) {
+                histories.forEach { history ->
+                    historyQueries.upsert(
+                        history.chapter_id,
+                        history.last_read,
+                        history.time_read,
+                    )
+                }
             }
         }
+    }
 
     override suspend fun getByMangaId(mangaId: Long): History? =
         handler.awaitOneOrNull { historyQueries.getByMangaId(mangaId, History::mapper) }

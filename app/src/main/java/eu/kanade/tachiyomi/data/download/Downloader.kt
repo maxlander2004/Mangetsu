@@ -120,7 +120,7 @@ class Downloader(
     init {
         launchNow {
             val chapters = async { store.restore() }
-            addAllToQueue(chapters.await())
+            addAllToQueue(chapters.await(), resetStatus = false)
         }
     }
 
@@ -196,17 +196,22 @@ class Downloader(
         downloaderJob = scope.launch {
             val activeDownloadsFlow = queueState.transformLatest { queue ->
                 while (true) {
-                    val activeDownloads = queue.asSequence()
+                    val pending = queue.asSequence()
                         // Ignore completed downloads, leave them in the queue
                         .filter {
                             val statusValue = it.status.value
                             Download.State.NOT_DOWNLOADED.value <= statusValue && statusValue <= Download.State.DOWNLOADING.value
                         }
-                        .groupBy { it.source }
-                        .toList()
-                        // Concurrently download from 5 different sources
-                        .take(5)
-                        .map { (_, downloads) -> downloads.first() }
+                    val activeDownloads = if (downloadPreferences.downloadQueueMode().get() == 0) {
+                        // Tachiyomi style: one global queue, up to 4 chapters at a time.
+                        pending.take(4).toList()
+                    } else {
+                        // Old way: one chapter per source, up to 5 sources at a time.
+                        pending.groupBy { it.source }
+                            .toList()
+                            .take(5)
+                            .map { (_, downloads) -> downloads.first() }
+                    }
                     emit(activeDownloads)
 
                     if (activeDownloads.isEmpty()) break
@@ -706,10 +711,12 @@ class Downloader(
         return queueState.value.none { it.status <= Download.State.DOWNLOADING }
     }
 
-    private fun addAllToQueue(downloads: List<Download>) {
+    private fun addAllToQueue(downloads: List<Download>, resetStatus: Boolean = true) {
         _queueState.update {
-            downloads.forEach { download ->
-                download.status = Download.State.QUEUE
+            if (resetStatus) {
+                downloads.forEach { download ->
+                    download.status = Download.State.QUEUE
+                }
             }
             store.addAll(downloads)
             it + downloads

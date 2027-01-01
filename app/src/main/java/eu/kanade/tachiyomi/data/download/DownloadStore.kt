@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.download
 import android.content.Context
 import androidx.core.content.edit
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.data.download.model.Download.State
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.SourceManager
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -95,13 +96,16 @@ class DownloadStore(
         val downloads = mutableListOf<Download>()
         if (objs.isNotEmpty()) {
             val cachedManga = mutableMapOf<Long, Manga?>()
-            for ((mangaId, chapterId) in objs) {
-                val manga = cachedManga.getOrPut(mangaId) {
-                    getManga.awaitById(mangaId)
+            for (obj in objs) {
+                val manga = cachedManga.getOrPut(obj.mangaId) {
+                    getManga.awaitById(obj.mangaId)
                 } ?: continue
                 val source = sourceManager.get(manga.source) as? HttpSource ?: continue
-                val chapter = getChapter.awaitById(chapterId) ?: continue
-                downloads.add(Download(source, manga, chapter))
+                val chapter = getChapter.awaitById(obj.chapterId) ?: continue
+                val download = Download(source, manga, chapter)
+                // Never leave a half-finished download marked as running after restart.
+                download.status = if (obj.status == State.DOWNLOADING.value) State.QUEUE else (State.entries.firstOrNull { it.value == obj.status } ?: State.QUEUE)
+                downloads.add(download)
             }
         }
 
@@ -116,7 +120,7 @@ class DownloadStore(
      * @param download the download to serialize.
      */
     private fun serialize(download: Download): String {
-        val obj = DownloadObject(download.manga.id!!, download.chapter.id!!, counter++)
+        val obj = DownloadObject(download.manga.id!!, download.chapter.id!!, counter++, download.status.value)
         return json.encodeToString(obj)
     }
 
@@ -141,5 +145,5 @@ class DownloadStore(
      * @param order the order of the download in the queue.
      */
     @Serializable
-    data class DownloadObject(val mangaId: Long, val chapterId: Long, val order: Int)
+    data class DownloadObject(val mangaId: Long, val chapterId: Long, val order: Int, val status: Int = State.QUEUE.value)
 }

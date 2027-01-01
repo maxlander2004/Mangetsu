@@ -121,7 +121,7 @@ fun appModule(app: Application) = module {
                     !(host in allHosts && host !in enabledHosts)
                 }.getOrDefault(true)
             },
-            { host -> eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.autoSolveDisabled(app, host) },
+            { host -> eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.autoSolveDisabled(app, host) || eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.manualCheckMode(app) },
             { host -> eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.notificationsDisabled(app, host) },
             { host -> eu.kanade.tachiyomi.data.preference.CloudflareSolvePrefs.browserLikeUserAgent(app, host) },
             eu.kanade.tachiyomi.source.kotatsu.SourceHeadersInterceptor(app),

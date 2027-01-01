@@ -6,4 +6,5 @@ class DownloadPreferences(
     private val preferenceStore: PreferenceStore,
 ) {
     fun downloadWithId() = preferenceStore.getBoolean("download_with_id", false)
+    fun downloadQueueMode() = preferenceStore.getInt("download_queue_mode", 0)
 }
