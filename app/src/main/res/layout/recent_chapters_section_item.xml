@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     xmlns:tools="http://schemas.android.com/tools"
-    android:background="?attr/colorSurface"
+    android:background="@drawable/bg_glass_card"
     android:gravity="center_vertical"
     app:cardCornerRadius="0dp">
 
@@ -18,14 +18,29 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/chapter_count"
         tools:text="Fetched yesterday"
         android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
         android:paddingStart="?android:attr/listPreferredItemPaddingStart"
-        android:textColor="?attr/actionBarTintColor"
+        android:textColor="#4FA3FF"
         android:layout_height="wrap_content"
         android:layout_gravity="center_vertical"
         android:maxLines="1"/>
+
+    <TextView
+        android:id="@+id/chapter_count"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/pill_soft_blue"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp"
+        android:text="12 ch"
+        android:textColor="#4FA3FF"
+        android:textSize="11sp"
+        app:layout_constraintStart_toEndOf="@id/section_text"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/section_text"
+        app:layout_constraintBottom_toBottomOf="@id/section_text" />
 
     <TextView
         android:id="@+id/last_updated_text"

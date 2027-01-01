@@ -6,7 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_gravity="center_vertical"
-    android:background="@drawable/list_item_selector">
+    android:background="@drawable/bg_glass_card">
 
     <View
         android:id="@+id/divider"
@@ -57,6 +57,17 @@
             android:maxLines="1"
             android:textColor="?android:attr/textColorSecondary"
             app:layout_constraintVertical_chainStyle="packed"/>
+        <TextView
+            android:id="@+id/chapter_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/pill_soft_blue"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:text="1 ch"
+            android:textColor="#4FA3FF"
+            android:textSize="11sp" />
     </androidx.appcompat.widget.LinearLayoutCompat>
 
     <include
