@@ -43,6 +43,13 @@ class DownloadAdapter(controller: DownloadItemListener) : FlexibleAdapter<Abstra
         downloadItemListener.onItemRemoved(position)
     }
 
+    fun moveDownload(position: Int, delta: Int) {
+        val target = (position + delta).coerceIn(0, itemCount - 1)
+        if (target == position || target < 0) return
+        moveItem(position, target)
+        downloadItemListener.onItemReleased(target)
+    }
+
     override fun onCreateBubbleText(position: Int): String {
         return when (val item = getItem(position)) {
             is DownloadHeaderItem -> item.name

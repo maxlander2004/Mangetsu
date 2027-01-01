@@ -23,6 +23,14 @@ class DownloadHolder(private val view: View, val adapter: DownloadAdapter) :
     private val binding = DownloadItemBinding.bind(view)
     init {
         setDragHandleView(binding.reorder)
+        binding.moveUp.setOnClickListener {
+            val pos = flexibleAdapterPosition
+            if (pos != androidx.recyclerview.widget.RecyclerView.NO_POSITION) adapter.moveDownload(pos, -1)
+        }
+        binding.moveDown.setOnClickListener {
+            val pos = flexibleAdapterPosition
+            if (pos != androidx.recyclerview.widget.RecyclerView.NO_POSITION) adapter.moveDownload(pos, 1)
+        }
         binding.downloadMenu.setOnClickListener { it.post { showPopupMenu(it) } }
     }
 

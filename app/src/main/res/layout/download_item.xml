@@ -60,6 +60,30 @@
             app:layout_constraintTop_toTopOf="parent"
             app:srcCompat="@drawable/ic_drag_handle_24dp" />
 
+        <ImageView
+            android:id="@+id/move_up"
+            android:layout_width="32dp"
+            android:layout_height="0dp"
+            android:contentDescription="Move up"
+            android:scaleType="center"
+            app:tint="?attr/colorOnBackground"
+            app:layout_constraintBottom_toTopOf="@+id/move_down"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:srcCompat="@drawable/ic_arrow_upward_24dp" />
+
+        <ImageView
+            android:id="@+id/move_down"
+            android:layout_width="32dp"
+            android:layout_height="0dp"
+            android:contentDescription="Move down"
+            android:scaleType="center"
+            app:tint="?attr/colorOnBackground"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/move_up"
+            app:srcCompat="@drawable/ic_arrow_downward_24dp" />
+
         <TextView
             android:id="@+id/title"
             android:layout_width="0dp"
@@ -70,7 +94,7 @@
             android:maxLines="1"
             android:textAppearance="?textAppearanceBodyMedium"
             app:layout_constraintEnd_toStartOf="@+id/download_progress_text"
-            app:layout_constraintStart_toEndOf="@+id/reorder"
+            app:layout_constraintStart_toEndOf="@+id/move_down"
             app:layout_constraintTop_toTopOf="parent"
             tools:text="Manga title" />
 

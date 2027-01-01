@@ -218,6 +218,15 @@ class SourceManager(
 //        }
 
     fun get(sourceKey: Long): Source? {
+        runBlocking { awaitReady(5_000L) }
+        sourcesMapFlow.value[sourceKey]?.let { return it }
+        if (sourceKey == LocalSource.ID) return null
+        // Reload a missing source instead of returning null after the app returns from background.
+        runCatching {
+            allKotatsuSources().firstOrNull { it.id == sourceKey }?.let { source ->
+                ensureKotatsuSourceLoaded(source)
+            }
+        }
         return sourcesMapFlow.value[sourceKey]
     }
 

@@ -69,8 +69,8 @@
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/header_card"
         android:layout_marginTop="6dp"
-        app:cardCornerRadius="16dp"
-        app:cardBackgroundColor="@android:color/transparent"
+        app:cardCornerRadius="24dp"
+        app:cardBackgroundColor="#B313203A"
         app:cardElevation="2dp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
