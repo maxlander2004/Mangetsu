@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.data.backup.create.creators.MangaBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.SourcesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.kotatsu.KotatsuBackupCreator
+import eu.kanade.tachiyomi.data.backup.BackupWriter
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import java.io.FileOutputStream
@@ -95,15 +96,17 @@ class BackupCreator(
                     ?: throw IllegalStateException("Unable to create backup file")
                 createdFiles += file
 
-                val byteArray = parser.encodeToByteArray(Backup.serializer(), backup)
-                if (byteArray.isEmpty()) {
-                    throw IllegalStateException(context.getString(MR.strings.empty_backup_error))
-                }
-
                 file.openOutputStream().also {
                     // Force overwrite old file
                     (it as? FileOutputStream)?.channel?.truncate(0)
-                }.sink().gzip().buffer().use { it.write(byteArray) }
+                }.sink().gzip().buffer().use { sink ->
+                    val writer = BackupWriter(sink, parser)
+                    backup.backupManga.forEach(writer::writeEntry)
+                    writer.writeMetadata(backup.copy(backupManga = emptyList()))
+                    if (writer.isEmpty) {
+                        throw IllegalStateException(context.getString(MR.strings.empty_backup_error))
+                    }
+                }
 
                 // Make sure it's a valid backup file
                 BackupFileValidator().validate(context, file.uri)

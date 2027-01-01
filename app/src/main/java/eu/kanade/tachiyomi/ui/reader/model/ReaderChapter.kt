@@ -33,6 +33,10 @@ data class ReaderChapter(val chapter: Chapter) {
             if (pageLoader != null) {
                 Logger.d { "Recycling chapter ${chapter.name}" }
             }
+            pages?.forEach { page ->
+                page.bg = null
+                page.stream = null
+            }
             pageLoader?.recycle()
             pageLoader = null
             state = State.Wait

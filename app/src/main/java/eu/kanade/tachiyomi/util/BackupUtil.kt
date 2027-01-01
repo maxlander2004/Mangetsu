@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.util
 
 import android.content.Context
 import android.net.Uri
+import eu.kanade.tachiyomi.data.backup.BackupReader
 import eu.kanade.tachiyomi.data.backup.create.BackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.restore.kotatsu.KotatsuBackupConverter
@@ -45,7 +46,11 @@ object BackupUtil {
         }
 
         return backupString.use {
-            BackupCreator(context).parser.decodeFromByteArray(Backup.serializer(), it.readByteArray())
+            val reader = BackupReader(it, BackupCreator(context).parser)
+            val entries = mutableListOf<eu.kanade.tachiyomi.data.backup.models.BackupManga>()
+            while (reader.nextEntry()) entries += reader.readEntry()
+            val metadata = reader.readMetadata()
+            metadata.copy(backupManga = entries)
         }
     }
 }

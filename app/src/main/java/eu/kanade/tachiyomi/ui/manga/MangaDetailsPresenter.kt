@@ -276,11 +276,13 @@ class MangaDetailsPresenter(
 
             isLoading = true
             withUIContext {
-                // The palette needs the loaded manga, so it is applied here as well.
+                // Show the data already stored locally first, so a downloaded manga opens at once.
                 controller.setPaletteColor()
                 controller.updateHeader()
+                controller.updateChapters()
             }
             if (fetchMangaNeeded || fetchChaptersNeeded) {
+                // Refresh quietly in the background without blocking the first paint.
                 fetchMangaUpdateFromSource(
                     fetchDetails = fetchMangaNeeded,
                     fetchChapters = fetchChaptersNeeded,

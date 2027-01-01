@@ -8,8 +8,12 @@ import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import eu.kanade.tachiyomi.data.backup.BackupWriter
 import kotlinx.serialization.protobuf.ProtoBuf
 import mihonbackup.Backup as MihonBackup
+import mihonbackup.BackupManga as MihonBackupManga
+import mihonbackup.BackupReader as MihonBackupReader
+import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -55,8 +59,21 @@ class TachiyomiBackupMihonCompatTest {
             backupSources = listOf(BackupSource(name = "Source", sourceId = 42L)),
         )
 
-        val encoded = ProtoBuf.encodeToByteArray(Backup.serializer(), backup)
-        val decoded = ProtoBuf.decodeFromByteArray(MihonBackup.serializer(), encoded)
+        val buffer = Buffer()
+        val writer = BackupWriter(buffer, ProtoBuf)
+        backup.backupManga.forEach(writer::writeEntry)
+        writer.writeMetadata(backup.copy(backupManga = emptyList()))
+        val encoded = buffer.readByteArray()
+
+        val reader = MihonBackupReader(Buffer().write(encoded), ProtoBuf)
+        val entries = mutableListOf<MihonBackupManga>()
+        while (reader.nextEntry()) entries += reader.readEntry()
+        val metadata = reader.readMetadata()
+        val decoded = MihonBackup(
+            backupManga = entries,
+            backupCategories = metadata.backupCategories,
+            backupSources = metadata.backupSources,
+        )
 
         assertEquals(1, decoded.backupManga.size)
         val m = decoded.backupManga.single()
