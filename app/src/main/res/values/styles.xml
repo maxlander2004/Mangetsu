@@ -71,6 +71,11 @@
         <item name="switchPreferenceCompatStyle">@style/Widget.Tachiyomi.SwitchPreferenceCompat</item>
     </style>
 
+    <style name="Widget.Tachiyomi.Preference.Glass" parent="Preference.Material">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="android:layout_margin">0dp</item>
+    </style>
+
     <style name="Widget.Tachiyomi.SwitchPreferenceCompat" parent="Preference.SwitchPreferenceCompat.Material">
         <item name="widgetLayout">@layout/preference_widget_material_switch</item>
     </style>

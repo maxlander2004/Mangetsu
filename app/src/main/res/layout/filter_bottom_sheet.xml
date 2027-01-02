@@ -5,7 +5,7 @@
     style="@style/BottomSheetDialogTheme"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bottom_sheet_rounded_background"
+    android:background="@color/glass_card"
     android:elevation="7dp"
     android:orientation="vertical"
     android:layout_marginBottom="96dp"

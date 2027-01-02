@@ -88,6 +88,7 @@ import eu.kanade.tachiyomi.databinding.ReaderActivityBinding
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.base.MaterialMenuSheet
+import eu.kanade.tachiyomi.ui.base.applyGlassBlur
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.main.SearchActivity
@@ -321,11 +322,11 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
         wic.isAppearanceLightStatusBars = lightStatusBar
         wic.isAppearanceLightNavigationBars = lightStatusBar
 
-        binding.appBar.setBackgroundColor(contextCompatColor(R.color.surface_alpha))
-        ViewCompat.setBackgroundTintList(
-            binding.readerNav.root,
-            ColorStateList.valueOf(contextCompatColor(R.color.surface_alpha)),
-        )
+        binding.appBar.setBackgroundResource(R.drawable.bg_glass_reader_bar)
+        binding.readerNav.root.setBackgroundResource(R.drawable.bg_glass_reader_bar)
+        binding.appBar.applyGlassBlur()
+        binding.navLayout.applyGlassBlur()
+        binding.readerQuickButtons.applyGlassBlur()
 
         backPressedCallback = object : OnBackPressedCallback(enabled = true) {
             override fun handleOnBackPressed() {
@@ -774,11 +775,6 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
     private fun initializeMenu() {
         // Set binding.toolbar
         setSupportActionBar(binding.toolbar)
-        val primaryColor = ColorUtils.setAlphaComponent(
-            getResourceColor(R.attr.colorSurface),
-            200,
-        )
-        binding.appBar.setBackgroundColor(primaryColor)
         window.statusBarColor = Color.TRANSPARENT
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.toolbar.navigationIcon?.setTint(getResourceColor(R.attr.actionBarTintColor))
@@ -878,6 +874,18 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
 
         binding.readerNav.leftChapter.setOnClickListener { loadAdjacentChapter(false) }
         binding.readerNav.rightChapter.setOnClickListener { loadAdjacentChapter(true) }
+        binding.readerQuickChapters.setOnClickListener {
+            binding.chaptersSheet.chaptersButton.performClick()
+        }
+        binding.readerQuickRotate.setOnClickListener {
+            binding.chaptersSheet.rotationSheetButton.performClick()
+        }
+        binding.readerQuickFullscreen.setOnClickListener {
+            preferences.fullscreen().toggle()
+        }
+        binding.readerQuickSettings.setOnClickListener {
+            binding.chaptersSheet.displayOptions.performClick()
+        }
 
         binding.touchView.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_DOWN) {
@@ -1167,6 +1175,7 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
         menuVisible = visible
         if (visible) coroutine?.cancel()
         binding.viewerContainer.requestLayout()
+        binding.readerQuickButtons.isVisible = visible
         if (visible) {
             snackbar?.dismiss()
             wic.show(systemBars())
@@ -1511,6 +1520,8 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
             }
         }
         binding.pageNumber.text = if (resources.isLTR) "$currentPage/$totalPages" else "$totalPages/$currentPage"
+        binding.readerTopPagePill.text = if (resources.isLTR) "$currentPage / $totalPages" else "$totalPages / $currentPage"
+        binding.readerQuickPage.text = if (resources.isLTR) "Page $currentPage of $totalPages" else "Page $totalPages of $currentPage"
         if (viewer is R2LPagerViewer) {
             binding.readerNav.rightPageText.text = currentPage
             binding.readerNav.leftPageText.text = totalPages

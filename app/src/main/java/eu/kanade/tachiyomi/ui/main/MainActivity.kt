@@ -559,8 +559,12 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
             } else if (currentRoot.tag()?.toIntOrNull() == id) {
                 if (router.backstackSize == 1) {
                     val controller =
-                        router.getControllerWithTag(id.toString()) as? BottomSheetController
-                    controller?.toggleSheet()
+                        router.getControllerWithTag(id.toString())
+                    if (controller is LibraryController) {
+                        controller.showCategoryElevator()
+                    } else {
+                        (controller as? BottomSheetController)?.toggleSheet()
+                    }
                 }
             }
             true

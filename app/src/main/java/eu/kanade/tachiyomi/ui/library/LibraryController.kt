@@ -74,6 +74,8 @@ import eu.kanade.tachiyomi.data.preference.PreferencesHelper
 import eu.kanade.tachiyomi.databinding.LibraryControllerBinding
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.LocalSource
+import eu.kanade.tachiyomi.ui.base.GlassSurface
+import eu.kanade.tachiyomi.ui.base.applyGlassBlur
 import eu.kanade.tachiyomi.ui.base.MaterialMenuSheet
 import eu.kanade.tachiyomi.ui.base.MiniSearchView
 import eu.kanade.tachiyomi.ui.base.controller.BaseCoroutineController
@@ -622,6 +624,10 @@ open class LibraryController(
         }
         setupFilterSheet()
         setUpHopper()
+        binding.headerCard.applyGlassBlur()
+        binding.root.setOnLongClickListener { showRearrangeUi(); true }
+        preferences.preferenceStore.getString("library_ui_order", "").get()
+        preferences.preferenceStore.getStringSet("library_ui_hidden", emptySet()).get()
         setPreferenceFlows()
         LibraryUpdateJob.updateFlow.onEach(::onUpdateManga).launchIn(viewScope)
         viewScope.launchUI {
@@ -1389,6 +1395,109 @@ open class LibraryController(
     private fun slideAnimation(from: Float, to: Float, duration: Long = 400): ObjectAnimator {
         return ObjectAnimator.ofFloat(binding.categoryHopperFrame, View.TRANSLATION_X, from, to)
             .setDuration(duration)
+    }
+
+    fun showCategoryElevator() {
+        val cats = presenter.categories
+        if (cats.isEmpty()) return
+        val labels = cats.map { category ->
+            category.name + if (adapter.itemsPerCategory[category.id] != null) {
+                " (${adapter.itemsPerCategory[category.id]})"
+            } else {
+                ""
+            }
+        }.toTypedArray()
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity!!)
+        val container = android.widget.LinearLayout(activity!!).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(24.dpToPx, 24.dpToPx, 24.dpToPx, 24.dpToPx)
+        }
+        labels.forEachIndexed { index, label ->
+            val item = android.widget.TextView(activity).apply {
+                text = label
+                setPadding(12.dpToPx, 12.dpToPx, 12.dpToPx, 12.dpToPx)
+                setOnClickListener {
+                    val category = cats.getOrNull(index) ?: return@setOnClickListener
+                    if (category.order != activeCategory) {
+                        scrollToHeader(category.order)
+                    }
+                    dialog.dismiss()
+                }
+            }
+            container.addView(item)
+        }
+        dialog.setContentView(container)
+        dialog.show()
+    }
+
+    fun showRearrangeUi() {
+        val activity = activity ?: return
+        val orderPref = preferences.preferenceStore.getString("library_ui_order", "")
+        val hiddenPref = preferences.preferenceStore.getStringSet("library_ui_hidden", emptySet())
+        val savedOrder = orderPref.get().split(",").filter { it.isNotBlank() }
+        val categoryIds = presenter.categories.map { it.id.toString() }
+        val order = (savedOrder + categoryIds.filter { it !in savedOrder }).distinct()
+        val hidden = hiddenPref.get().toMutableSet()
+        val container = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(24.dpToPx, 24.dpToPx, 24.dpToPx, 24.dpToPx)
+        }
+        order.mapNotNull { id -> presenter.categories.find { it.id.toString() == id } }.forEach { category ->
+            val row = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            val checkBox = android.widget.CheckBox(activity).apply {
+                isChecked = category.id.toString() !in hidden
+            }
+            val title = android.widget.TextView(activity).apply {
+                text = category.name
+                setPadding(16.dpToPx, 0, 16.dpToPx, 0)
+            }
+            val up = android.widget.Button(activity).apply { text = "↑" }
+            val down = android.widget.Button(activity).apply { text = "↓" }
+            row.addView(checkBox)
+            row.addView(title, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(up)
+            row.addView(down)
+            row.tag = category
+            up.setOnClickListener {
+                val index = container.indexOfChild(row)
+                if (index > 0) {
+                    container.removeView(row)
+                    container.addView(row, index - 1)
+                }
+            }
+            down.setOnClickListener {
+                val index = container.indexOfChild(row)
+                if (index >= 0 && index < container.childCount - 1) {
+                    container.removeView(row)
+                    container.addView(row, index + 1)
+                }
+            }
+            container.addView(row)
+        }
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
+        val saveButton = android.widget.Button(activity).apply {
+            text = activity.getString(android.R.string.ok)
+            setOnClickListener {
+                val newOrder = (0 until container.childCount).mapNotNull { index ->
+                    (container.getChildAt(index).tag as? Category)?.id?.toString()
+                }.joinToString(",")
+                val newHidden = (0 until container.childCount).mapNotNull { index ->
+                    val row = container.getChildAt(index)
+                    val category = row.tag as? Category ?: return@mapNotNull null
+                    val checked = ((row as? android.view.ViewGroup)?.getChildAt(0) as? android.widget.CheckBox)?.isChecked ?: true
+                    if (!checked) category.id.toString() else null
+                }.toSet()
+                orderPref.set(newOrder)
+                hiddenPref.set(newHidden)
+                dialog.dismiss()
+            }
+        }
+        container.addView(saveButton)
+        dialog.setContentView(container)
+        dialog.show()
     }
 
     open fun showCategories(show: Boolean, closeSearch: Boolean = false, category: Int = -1) {

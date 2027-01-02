@@ -4,7 +4,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_glass_card"
+    android:layout_marginTop="12dp"
+    android:background="@drawable/bg_glass_day_top"
     android:orientation="vertical"
     android:paddingStart="?android:attr/listPreferredItemPaddingStart"
     android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
@@ -41,7 +42,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#4FA3FF"
+            android:textColor="@color/primaryTachiyomi"
             android:textSize="20sp"
             tools:text="Fetched yesterday" />
 
@@ -49,11 +50,11 @@
             android:id="@+id/chapter_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/pill_soft_blue"
+            android:background="@drawable/pill_coral"
             android:paddingHorizontal="6dp"
             android:paddingVertical="2dp"
             android:text="12 ch"
-            android:textColor="#4FA3FF"
+            android:textColor="@color/primaryTachiyomi"
             android:textSize="11sp" />
     </LinearLayout>
 

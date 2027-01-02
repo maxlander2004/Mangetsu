@@ -193,7 +193,7 @@ fun JayExpandedTopAppBar(
                 modifier =
                     modifier
                         .padding(horizontal = 12.dp)
-                        .border(1.dp, Color(0x664FA3FF), RoundedCornerShape(22.dp))
+                        .border(1.dp, Color(0x66FF6B6B), RoundedCornerShape(22.dp))
                         .then(scrollBehavior?.let { with(it) { Modifier.searchAppBarScrollBehavior() } } ?: Modifier)
                         .onSizeChanged {
                             scrollBehavior?.insetPaddingForSearchPx = insetPaddingForSearchPx
@@ -280,7 +280,7 @@ fun JayTopAppBar(
                     shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .padding(horizontal = 12.dp)
-                        .border(1.dp, Color(0x664FA3FF), RoundedCornerShape(22.dp)),
+                        .border(1.dp, Color(0x66FF6B6B), RoundedCornerShape(22.dp)),
                     inputField = {
                         CompositionLocalProvider(LocalTextStyle provides TextStyle(fontSize = 14.sp)) {
                             SearchBarDefaults.InputField(

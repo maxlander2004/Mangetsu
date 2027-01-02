@@ -45,11 +45,14 @@ abstract class SettingsLegacyController : PreferenceController(), SettingsContro
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         listView.layoutManager = LinearLayoutManagerAccurateOffset(view.context)
+        if (listView.itemDecorationCount == 0) {
+            listView.addItemDecoration(SettingsGlassCardDecoration(view.context))
+        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup, savedInstanceState: Bundle?): View {
         val view = super.onCreateView(inflater, container, savedInstanceState)
-        view.backgroundColor = view.context.getResourceColor(R.attr.background)
+        view.backgroundColor = android.graphics.Color.TRANSPARENT
         scrollViewWith(listView, padBottom = true)
         return view
     }

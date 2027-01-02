@@ -101,6 +101,11 @@ class RecentMangaHolder(
     @SuppressLint("ClickableViewAccessibility")
     fun bind(item: RecentMangaItem) {
         val showDLs = adapter.showDownloads
+        val nextItem = adapter.getItem(bindingAdapterPosition + 1)
+        val sameDay = nextItem is RecentMangaItem && nextItem.header == item.header
+        itemView.setBackgroundResource(
+            if (sameDay) R.drawable.bg_glass_day_mid else R.drawable.bg_glass_day_bottom,
+        )
         binding.mainView.transitionName = "recents chapter $bindingAdapterPosition transition"
         val showRemoveHistory = adapter.showRemoveHistory
         val showTitleFirst = adapter.showTitleFirst
