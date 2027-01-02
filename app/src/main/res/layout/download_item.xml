@@ -48,7 +48,19 @@
         android:id="@+id/front_view"
         android:layout_height="wrap_content"
         android:background="?attr/background"
-        android:paddingTop="@dimen/material_component_lists_padding_above_list">
+        android:padding="12dp">
+
+        <ImageView
+            android:id="@+id/download_cover"
+            android:layout_width="56dp"
+            android:layout_height="80dp"
+            android:scaleType="centerCrop"
+            android:background="@drawable/bg_cover_rounded"
+            android:clipToOutline="true"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            tools:ignore="ContentDescription"
+            tools:src="@mipmap/ic_launcher" />
 
         <TextView
             android:id="@+id/title"
@@ -63,7 +75,8 @@
             android:textColor="@android:color/white"
             android:textStyle="bold"
             android:textSize="14sp"
-            android:layout_marginStart="16dp"
+            android:layout_marginStart="12dp"
+            app:layout_constraintStart_toEndOf="@+id/download_cover"
             app:layout_constraintEnd_toStartOf="@+id/download_progress_text"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"

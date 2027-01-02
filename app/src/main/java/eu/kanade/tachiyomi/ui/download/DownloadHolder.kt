@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.databinding.DownloadItemBinding
 import eu.kanade.tachiyomi.ui.base.holder.BaseFlexibleViewHolder
 import eu.kanade.tachiyomi.util.chapter.ChapterUtil.Companion.preferredChapterName
 import eu.kanade.tachiyomi.util.view.setVectorCompat
+import yokai.util.coil.loadManga
 
 /**
  * Class used to hold the data of a download.
@@ -40,6 +41,38 @@ class DownloadHolder(private val view: View, val adapter: DownloadAdapter) :
 
         // Update the manga title
         binding.title.text = download.manga.title
+
+        // Cover thumbnail
+        binding.downloadCover.loadManga(download.manga)
+
+        // Status chip
+        when (download.status) {
+            Download.State.DOWNLOADING -> {
+                binding.statusChip.text = "Downloading"
+                binding.statusChip.setBackgroundResource(R.drawable.pill_coral)
+                binding.statusChip.setTextColor(android.graphics.Color.WHITE)
+            }
+            Download.State.QUEUE -> {
+                binding.statusChip.text = "Waiting"
+                binding.statusChip.setBackgroundResource(R.drawable.bg_glass_pill)
+                binding.statusChip.setTextColor(android.graphics.Color.WHITE)
+            }
+            Download.State.DOWNLOADED -> {
+                binding.statusChip.text = "Done"
+                binding.statusChip.setBackgroundResource(R.drawable.bg_glass_pill)
+                binding.statusChip.setTextColor(0x99FFFFFF.toInt())
+            }
+            Download.State.ERROR -> {
+                binding.statusChip.text = "Paused"
+                binding.statusChip.setBackgroundResource(R.drawable.bg_glass_pill)
+                binding.statusChip.setTextColor(0x99FFFFFF.toInt())
+            }
+            else -> {
+                binding.statusChip.text = "Waiting"
+                binding.statusChip.setBackgroundResource(R.drawable.bg_glass_pill)
+                binding.statusChip.setTextColor(android.graphics.Color.WHITE)
+            }
+        }
 
         // Update the progress bar and the number of downloaded pages
         val pages = download.pages

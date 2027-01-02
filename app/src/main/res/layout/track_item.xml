@@ -21,8 +21,9 @@
 
         <FrameLayout
             android:id="@+id/logo_container"
-            android:layout_width="48dp"
+            android:layout_width="56dp"
             android:layout_height="0dp"
+            android:background="@drawable/bg_cover_rounded"
             android:clickable="true"
             android:focusable="true"
             android:foreground="?selectableItemBackgroundBorderless"
@@ -85,6 +86,24 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent"
                 tools:text="Tracking name that is really long so i can see the padding in work like so here" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/track_unread_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="44dp"
+                android:background="@drawable/pill_coral"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                tools:text="3"
+                tools:visibility="visible" />
 
             <ImageView
                 android:id="@+id/track_remove"
