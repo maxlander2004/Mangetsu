@@ -95,6 +95,8 @@ class BrowseController :
     FloatingSearchInterface,
     BottomSheetController {
 
+    override val shouldHideLegacyAppBar = true
+
     private val basePreferences: BasePreferences by injectLazy()
 
     /**

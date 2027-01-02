@@ -169,6 +169,8 @@ open class LibraryController(
     RootSearchInterface,
     FloatingSearchInterface {
 
+    override val shouldHideLegacyAppBar = true
+
     init {
         setHasOptionsMenu(true)
         retainViewMode = RetainViewMode.RETAIN_DETACH

@@ -212,7 +212,8 @@
         android:orientation="vertical"
         android:gravity="center"
         android:padding="4dp"
-        android:layout_gravity="end|center_vertical"
+        android:layout_gravity="end|top"
+        android:layout_marginTop="120dp"
         android:layout_marginEnd="8dp"
         android:background="@drawable/bg_glass_pill"
         android:elevation="4dp">
@@ -238,5 +239,6 @@
 
     <!-- Adding bottom sheet after main content -->
     <include layout="@layout/filter_bottom_sheet"
-        android:id="@+id/filter_bottom_sheet"/>
+        android:id="@+id/filter_bottom_sheet"
+        android:elevation="16dp"/>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

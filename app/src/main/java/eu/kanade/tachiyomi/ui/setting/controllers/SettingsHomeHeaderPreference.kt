@@ -26,17 +26,6 @@ class SettingsHomeHeaderPreference(context: Context) : Preference(context) {
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
         val root = holder.itemView
-        val search = root.findViewById<EditText>(R.id.settings_home_search)
-        (search.tag as? TextWatcher)?.let { search.removeTextChangedListener(it) }
-        val watcher = object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                onSearch?.invoke(s?.toString().orEmpty())
-            }
-        }
-        search.tag = watcher
-        search.addTextChangedListener(watcher)
 
         bindTile(root, R.id.settings_tile_downloads, onDownloads)
         bindTile(root, R.id.settings_tile_appearance, onTracking)

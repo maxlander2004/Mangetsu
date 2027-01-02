@@ -174,7 +174,7 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="0.0"
                 app:layout_constraintStart_toStartOf="@+id/title"
-                app:layout_constraintTop_toBottomOf="@+id/title"
+                app:layout_constraintTop_toBottomOf="@+id/recent_chapter_pill"
                 app:layout_constraintBottom_toTopOf="@id/body"
                 tools:text="Manga title" />
 
@@ -228,7 +228,7 @@
                 android:textSize="12sp"
                 android:visibility="gone"
                 app:layout_constraintBottom_toTopOf="@id/page_progress_bar"
-                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/button_layout"
                 app:layout_constraintTop_toBottomOf="@id/subtitle"
                 tools:text="p. 12 / 35"
                 tools:visibility="visible" />

@@ -29,7 +29,7 @@ class CoverPlaceholderDrawable(
         val radius = minOf(bounds.width(), bounds.height()) * 0.08f
         canvas.drawRoundRect(RectF(bounds), radius, radius, backgroundPaint)
 
-        val lines = CoverTileText.lines(title, maxChars = maxOf(8, bounds.width() / 24), maxLines = 4)
+        val lines = if (title.isNullOrBlank()) emptyList() else CoverTileText.lines(title, maxChars = maxOf(8, bounds.width() / 24), maxLines = 4)
         val maxTextWidth = bounds.width() * 0.86f
         var textSize = bounds.height() * (if (lines.size <= 2) 0.12f else 0.09f)
         textPaint.textSize = textSize
@@ -38,12 +38,14 @@ class CoverPlaceholderDrawable(
             textPaint.textSize = textSize
         }
         val lineHeight = textPaint.fontSpacing * 1.08f
-        val totalHeight = lineHeight * lines.size
-        var y = bounds.exactCenterY() - totalHeight / 2f + lineHeight * 0.8f
-        val x = bounds.exactCenterX()
-        for (line in lines) {
-            canvas.drawText(line, x, y, textPaint)
-            y += lineHeight
+        if (lines.isNotEmpty()) {
+            val totalHeight = lineHeight * lines.size
+            var y = bounds.exactCenterY() - totalHeight / 2f + lineHeight * 0.8f
+            val x = bounds.exactCenterX()
+            for (line in lines) {
+                canvas.drawText(line, x, y, textPaint)
+                y += lineHeight
+            }
         }
     }
 

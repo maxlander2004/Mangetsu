@@ -80,5 +80,6 @@
 
     <!-- Adding bottom sheet after main content -->
     <include layout="@layout/download_bottom_sheet"
-        android:id="@+id/download_bottom_sheet"/>
+        android:id="@+id/download_bottom_sheet"
+        android:elevation="16dp"/>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

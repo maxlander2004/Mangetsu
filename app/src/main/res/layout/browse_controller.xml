@@ -311,5 +311,6 @@
 
     <!-- Adding bottom sheet after main content -->
     <include layout="@layout/extensions_bottom_sheet"
-        android:id="@+id/bottom_sheet"/>
+        android:id="@+id/bottom_sheet"
+        android:elevation="16dp"/>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

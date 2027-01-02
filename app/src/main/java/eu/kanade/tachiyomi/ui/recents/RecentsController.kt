@@ -118,6 +118,8 @@ class RecentsController(bundle: Bundle? = null) :
     FloatingSearchInterface,
     BottomSheetController {
 
+    override val shouldHideLegacyAppBar = true
+
     init {
         setHasOptionsMenu(true)
         retainViewMode = RetainViewMode.RETAIN_DETACH
