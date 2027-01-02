@@ -169,8 +169,6 @@ open class LibraryController(
     RootSearchInterface,
     FloatingSearchInterface {
 
-    override val shouldHideLegacyAppBar = true
-
     init {
         setHasOptionsMenu(true)
         retainViewMode = RetainViewMode.RETAIN_DETACH
@@ -379,7 +377,8 @@ open class LibraryController(
     }
 
     fun updateHopperAlpha() {
-        return
+        binding.roundedCategoryHopper.upCategory.alpha = if (isAtTop()) 0.25f else 1f
+        binding.roundedCategoryHopper.downCategory.alpha = if (isAtBottom()) 0.25f else 1f
     }
 
     private fun removeStaggeredObserver() {
@@ -418,7 +417,6 @@ open class LibraryController(
     }
 
     fun updateHopperPosition() {
-        return
         val shortAnimationDuration = resources?.getInteger(
             AR.integer.config_shortAnimTime,
         ) ?: 0
@@ -490,7 +488,6 @@ open class LibraryController(
     }
 
     fun showCategoryText(name: String) {
-        return
         textAnim?.cancel()
         binding.jumperCategoryText.alpha = 1f
         binding.jumperCategoryText.text = name
@@ -599,7 +596,6 @@ open class LibraryController(
     @SuppressLint("ClickableViewAccessibility")
     override fun onViewCreated(view: View) {
         super.onViewCreated(view)
-        (activity as? androidx.appcompat.app.AppCompatActivity)?.findViewById<View>(R.id.app_bar)?.isVisible = false
         mAdapter = LibraryCategoryAdapter(this)
         adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
         setRecyclerLayout()
@@ -627,19 +623,7 @@ open class LibraryController(
             false
         }
         setupFilterSheet()
-        // Side dock: sort and refresh (replaces the floating hopper pill)
-        binding.librarySortButton.setOnClickListener { showDisplayOptions() }
-        listOf(
-            binding.libraryChipDefault,
-            binding.libraryChipNotStarted,
-            binding.libraryChipInProgress,
-            binding.libraryChipCompleted,
-        ).forEach { chip ->
-            chip.setOnClickListener {
-                binding.filterBottomSheet.root.sheetBehavior?.expand()
-            }
-        }
-        binding.libraryRefreshButton.setOnClickListener { updateLibrary() }
+        setUpHopper()
         binding.root.setOnLongClickListener { showRearrangeUi(); true }
         binding.headerCard.isVisible = preferences.preferenceStore
             .getBoolean("library_show_category_header", true).get()
@@ -767,7 +751,99 @@ open class LibraryController(
 
     @SuppressLint("RtlHardcoded", "ClickableViewAccessibility")
     private fun setUpHopper() {
-        // Disabled: floating hopper pill removed.
+        binding.categoryHopperFrame.isVisible = false
+        binding.roundedCategoryHopper.downCategory.setOnClickListener {
+            jumpToNextCategory(true)
+        }
+        binding.roundedCategoryHopper.upCategory.setOnClickListener {
+            jumpToNextCategory(false)
+        }
+        binding.roundedCategoryHopper.downCategory.setOnLongClickListener {
+            binding.libraryGridRecycler.recycler.scrollToPosition(adapter.itemCount - 1)
+            true
+        }
+        binding.roundedCategoryHopper.upCategory.setOnLongClickListener {
+            binding.libraryGridRecycler.recycler.smoothScrollToTop()
+            true
+        }
+        binding.roundedCategoryHopper.categoryButton.setOnClickListener {
+            val items = presenter.categories.map { category ->
+                MaterialMenuSheet.MenuSheetItem(
+                    category.order,
+                    text = category.name +
+                        if (adapter.showNumber && adapter.itemsPerCategory[category.id] != null) {
+                            " (${adapter.itemsPerCategory[category.id]})"
+                        } else {
+                            ""
+                        },
+                )
+            }
+            if (items.isEmpty()) return@setOnClickListener
+            MaterialMenuSheet(
+                activity!!,
+                items,
+                it.context.getString(MR.strings.jump_to_category),
+                activeCategory,
+                300.dpToPx,
+            ) { _, item ->
+                scrollToHeader(item)
+                true
+            }.show()
+        }
+        catGestureDetector = GestureDetector(binding.root.context, LibraryCategoryGestureDetector(this))
+
+        binding.roundedCategoryHopper.categoryButton.setOnLongClickListener {
+            when (preferences.hopperLongPressAction().get()) {
+                5 -> openRandomManga(true)
+                4 -> openRandomManga(false)
+                3 -> showGroupOptions()
+                2 -> showDisplayOptions()
+                1 -> if (canCollapseOrExpandCategory() != null) presenter.toggleAllCategoryVisibility()
+                else -> if (!isSubClass) {
+                    activityBinding?.searchToolbar?.menu?.performIdentifierAction(
+                        R.id.action_search,
+                        0,
+                    )
+                }
+            }
+            true
+        }
+
+        val gravityPref = if (!hasMovedHopper) {
+            Random.nextInt(0..2)
+        } else {
+            preferences.hopperGravity().get()
+        }
+        hideHopper(preferences.hideHopper().get())
+        binding.categoryHopperFrame.updateLayoutParams<CoordinatorLayout.LayoutParams> {
+            gravity = Gravity.TOP or when (gravityPref) {
+                0 -> Gravity.LEFT
+                2 -> Gravity.RIGHT
+                else -> Gravity.CENTER
+            }
+        }
+        hopperGravity = gravityPref
+
+        val gestureDetector = GestureDetector(binding.root.context, LibraryGestureDetector(this))
+        with(binding.roundedCategoryHopper) {
+            listOf(categoryHopperLayout, upCategory, downCategory, categoryButton).forEach {
+                it.setOnTouchListener { _, event ->
+                    if (event?.action == MotionEvent.ACTION_DOWN) {
+                        animatorSet?.end()
+                    }
+                    if (event?.action == MotionEvent.ACTION_UP) {
+                        val result = gestureDetector.onTouchEvent(event)
+                        if (!result) {
+                            binding.categoryHopperFrame.animate().setDuration(150L).translationX(0f)
+                                .start()
+                        }
+                        result
+                    } else {
+                        gestureDetector.onTouchEvent(event)
+                    }
+                }
+            }
+        }
     }
 
     fun handleGeneralEvent(event: MotionEvent) {
@@ -785,7 +861,6 @@ open class LibraryController(
     }
 
     open fun updateHopperY(windowInsets: WindowInsetsCompat? = null) {
-        return
         val view = view ?: return
         val insets = windowInsets ?: view.rootWindowInsetsCompat
         val bottomNav = if (isSubClass) null else activityBinding?.bottomNav
@@ -819,7 +894,6 @@ open class LibraryController(
     }
 
     fun hideHopper(hide: Boolean) {
-        return
         binding.categoryHopperFrame.isVisible = !singleCategory && !hide
         binding.jumperCategoryText.isVisible = !hide
     }
@@ -1270,7 +1344,31 @@ open class LibraryController(
             showMiniBar()
         }
         updateHopperAlpha()
-        // Hopper icon refresh disabled (hopper removed).
+        val isSingleCategory = !presenter.showAllCategories && !presenter.forceShowAllCategories
+        val context = binding.roundedCategoryHopper.root.context
+        binding.roundedCategoryHopper.upCategory.setImageDrawable(
+            context.contextCompatDrawable(
+                if (isSingleCategory) {
+                    R.drawable.ic_arrow_start_24dp
+                } else {
+                    R.drawable.ic_expand_less_24dp
+                },
+            ),
+        )
+        binding.roundedCategoryHopper.downCategory.setImageDrawable(
+            context.contextCompatDrawable(
+                if (isSingleCategory) {
+                    R.drawable.ic_arrow_end_24dp
+                } else {
+                    R.drawable.ic_expand_more_24dp
+                },
+            ),
+        )
+        binding.roundedCategoryHopper.categoryButton.setImageDrawable(
+            context.contextCompatDrawable(
+                LibraryGroup.groupTypeDrawableRes(presenter.groupType),
+            ),
+        )
     }
 
     private fun showSlideAnimation() {

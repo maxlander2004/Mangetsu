@@ -30,6 +30,7 @@ class FadeChangeHandler : AnimatorChangeHandler {
         if (to != null) {
             val start = if (toAddedToContainer) 0F else to.alpha
             animator.play(ObjectAnimator.ofFloat(to, View.ALPHA, start, 1f))
+            if (toAddedToContainer) animator.playRise(to)
         }
         if (from != null && (!isPush || removesFromViewOnPush)) {
             animator.play(ObjectAnimator.ofFloat(from, View.ALPHA, 0f))

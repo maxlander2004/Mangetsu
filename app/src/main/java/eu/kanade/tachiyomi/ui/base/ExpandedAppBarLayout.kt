@@ -201,7 +201,7 @@ class ExpandedAppBarLayout@JvmOverloads constructor(context: Context, attrs: Att
             bigTitleView?.post {
                 val view = bigTitleView ?: return@post
                 val width = view.width.toFloat().coerceAtLeast(1f)
-                val startColor = 0xFFE8F0FF.toInt()
+                val startColor = view.currentTextColor
                 val endColor = try { view.context.getColor(R.color.primaryTachiyomi) } catch (e: Exception) { 0xFFFF6B6B.toInt() }
                 view.paint.shader = android.graphics.LinearGradient(
                     0f, 0f, width, 0f,

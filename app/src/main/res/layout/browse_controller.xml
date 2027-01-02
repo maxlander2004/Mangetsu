@@ -12,113 +12,6 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/browse_capsule_header"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_margin="8dp"
-            app:cardBackgroundColor="@color/glass_chrome"
-            app:cardCornerRadius="24dp"
-            app:strokeColor="@color/glass_rim"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/browse_title"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Browse"
-                        android:textColor="@color/primaryTachiyomi"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
-
-                    <ImageButton
-                        android:id="@+id/browse_filter_button"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_glass_circle"
-                        android:src="@drawable/ic_filter_list_24dp"
-                        app:tint="@color/primaryTachiyomi" />
-
-                    <ImageButton
-                        android:id="@+id/browse_overflow_button"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_glass_circle"
-                        android:src="@drawable/ic_more_vert_24dp"
-                        app:tint="@color/primaryTachiyomi" />
-                </LinearLayout>
-
-                <EditText
-                    android:id="@+id/browse_search_field"
-                    android:layout_width="match_parent"
-                    android:layout_height="40dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_glass_search"
-                    android:hint="Search sources"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:textColor="?attr/colorOnBackground"
-                    android:textColorHint="?android:attr/textColorSecondary" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <LinearLayout
-            android:id="@+id/browse_tab_bar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="8dp"
-            android:background="@drawable/bg_glass_pill"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:layout_marginBottom="8dp">
-
-            <TextView
-                android:id="@+id/browse_tab_sources"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:padding="8dp"
-                android:text="Sources"
-                android:textColor="@android:color/white"
-                android:background="@drawable/pill_coral" />
-
-            <TextView
-                android:id="@+id/browse_tab_extensions"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:padding="8dp"
-                android:text="Extensions"
-                android:textColor="@color/primaryTachiyomi" />
-
-            <TextView
-                android:id="@+id/browse_tab_migration"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:padding="8dp"
-                android:text="Migration"
-                android:textColor="@color/primaryTachiyomi" />
-        </LinearLayout>
-
         <LinearLayout
             android:id="@+id/browse_tiles"
             android:layout_width="match_parent"
@@ -311,6 +204,5 @@
 
     <!-- Adding bottom sheet after main content -->
     <include layout="@layout/extensions_bottom_sheet"
-        android:id="@+id/bottom_sheet"
-        android:elevation="16dp"/>
+        android:id="@+id/bottom_sheet"/>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

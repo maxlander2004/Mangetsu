@@ -121,7 +121,7 @@
             android:gravity="center"
             android:paddingHorizontal="8dp"
             android:text="Genre"
-            android:textColor="#4FA3FF"
+            android:textColor="?attr/colorSecondary"
             android:textSize="11sp" />
 
         <TextView
@@ -132,7 +132,7 @@
             android:gravity="center"
             android:paddingHorizontal="8dp"
             android:text="Action"
-            android:textColor="#4FA3FF"
+            android:textColor="?attr/colorSecondary"
             android:textSize="11sp" />
 
         <TextView
@@ -142,7 +142,7 @@
             android:gravity="center"
             android:paddingHorizontal="8dp"
             android:text="Drama"
-            android:textColor="#4FA3FF"
+            android:textColor="?attr/colorSecondary"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -222,7 +222,7 @@
         android:paddingHorizontal="6dp"
         android:paddingVertical="2dp"
         android:text="12 ch"
-        android:textColor="#4FA3FF"
+        android:textColor="?attr/colorSecondary"
         android:textSize="11sp"
         app:layout_constraintStart_toStartOf="@id/title"
         app:layout_constraintTop_toBottomOf="@id/cover_source" />
@@ -305,11 +305,11 @@
         android:layout_marginStart="16dp"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="16dp"
-        android:backgroundTint="#334FA3FF"
-        android:strokeColor="#4FA3FF"
+        android:backgroundTint="@color/glass_accent"
+        app:strokeColor="?attr/colorSecondary"
         app:strokeWidth="1dp"
         android:text="Download all"
-        android:textColor="#FFFFFF"
+        android:textColor="?attr/colorOnBackground"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/sub_button_scroll" />

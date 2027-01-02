@@ -95,8 +95,6 @@ class BrowseController :
     FloatingSearchInterface,
     BottomSheetController {
 
-    override val shouldHideLegacyAppBar = true
-
     private val basePreferences: BasePreferences by injectLazy()
 
     /**
@@ -150,7 +148,6 @@ class BrowseController :
 
     override fun onViewCreated(view: View) {
         super.onViewCreated(view)
-        (activity as? androidx.appcompat.app.AppCompatActivity)?.findViewById<View>(R.id.app_bar)?.isVisible = false
         val isReturning = adapter != null
         adapter = SourceAdapter(this)
         // Create binding.sourceRecycler and set adapter.
@@ -204,17 +201,6 @@ class BrowseController :
             binding.bottomSheet.root.sheetBehavior?.expand()
         }
         binding.browseTileMigration.setOnClickListener {
-            binding.bottomSheet.tabs.getTabAt(1)?.select()
-            binding.bottomSheet.root.sheetBehavior?.expand()
-        }
-        binding.browseTabSources.setOnClickListener {
-            binding.sourceRecycler.smoothScrollToPosition(0)
-        }
-        binding.browseTabExtensions.setOnClickListener {
-            binding.bottomSheet.tabs.getTabAt(0)?.select()
-            binding.bottomSheet.root.sheetBehavior?.expand()
-        }
-        binding.browseTabMigration.setOnClickListener {
             binding.bottomSheet.tabs.getTabAt(1)?.select()
             binding.bottomSheet.root.sheetBehavior?.expand()
         }

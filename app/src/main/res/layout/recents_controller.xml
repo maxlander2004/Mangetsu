@@ -13,37 +13,10 @@
         android:layout_height="75dp"
         android:layout_gravity="center" />
 
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/recents_segment_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:layout_marginEnd="10dp"
-        android:layout_marginTop="6dp"
-        app:cardBackgroundColor="@color/glass_chrome"
-        app:strokeColor="@color/glass_rim"
-        app:strokeWidth="1dp"
-        app:cardCornerRadius="24dp"
-        app:cardElevation="0dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:orientation="horizontal"
-            android:gravity="center">
-
-            <TextView android:id="@+id/recents_seg_grouped" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:padding="8dp" android:text="Grouped" android:textColor="@android:color/white" android:background="@drawable/pill_coral" />
-            <TextView android:id="@+id/recents_seg_all" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:padding="8dp" android:text="All" android:textColor="@color/primaryTachiyomi" />
-            <TextView android:id="@+id/recents_seg_history" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:padding="8dp" android:text="History" android:textColor="@color/primaryTachiyomi" />
-            <TextView android:id="@+id/recents_seg_updates" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:padding="8dp" android:text="Updates" android:textColor="@color/primaryTachiyomi" />
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipe_refresh"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_marginTop="56dp">
+        android:layout_height="match_parent">
 
         <FrameLayout
             android:id="@+id/recents_frame_layout"
@@ -51,19 +24,11 @@
             android:layout_height="match_parent"
             android:background="@android:color/transparent">
 
-            <View
-                android:id="@+id/recents_timeline_line"
-                android:layout_width="1dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="16dp"
-                android:background="@color/glass_rim" />
-
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/recycler"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
-                android:paddingTop="8dp"
                 android:paddingBottom="128dp"
                 android:background="@android:color/transparent"
                 tools:listitem="@layout/recent_manga_item" />
@@ -80,6 +45,5 @@
 
     <!-- Adding bottom sheet after main content -->
     <include layout="@layout/download_bottom_sheet"
-        android:id="@+id/download_bottom_sheet"
-        android:elevation="16dp"/>
+        android:id="@+id/download_bottom_sheet"/>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

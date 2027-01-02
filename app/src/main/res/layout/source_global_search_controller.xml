@@ -21,7 +21,7 @@
         android:layout_gravity="bottom|center_horizontal"
         android:padding="10dp"
         android:text="Show empty results (0)"
-        android:textColor="#4FA3FF"
+        android:textColor="?attr/colorSecondary"
         android:textSize="12sp"
         android:visibility="gone" />
 

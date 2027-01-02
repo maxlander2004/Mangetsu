@@ -24,32 +24,32 @@
     <color name="tachiyomi_primaryInverse">#0057CE</color>
 
     <!-- Application Colors -->
-    <color name="primaryVariantTachiyomi">#0F1D33</color>
+    <color name="primaryVariantTachiyomi">#191436</color>
     <color name="colorPrimaryInactive">@color/md_white_1000_76</color>
-    <color name="onPrimaryTachiyomi">#16132B</color>
-    <color name="primaryTachiyomi">#4FA3FF</color>
-    <color name="primaryInverseTachiyomi">#3A2E80</color>
+    <color name="onPrimaryTachiyomi">#2A0616</color>
+    <color name="primaryTachiyomi">#FF7AA8</color>
+    <color name="primaryInverseTachiyomi">#B0245E</color>
     <color name="legacyRippleColor">@color/md_white_1000_20</color>
     <color name="colorOnSurface">@color/md_white_1000</color>
     <color name="colorOnBackground">@color/md_white_1000</color>
 
-    <color name="rippleColorTachiyomi">#249C8CFF</color>
-    <color name="secondaryTachiyomi">#4FA3FF</color>
-    <color name="secondaryVariantTachiyomi">#DAD4FF</color>
-    <color name="bottom_nav_indicator">#339C8CFF</color>
+    <color name="rippleColorTachiyomi">#33FF7AA8</color>
+    <color name="secondaryTachiyomi">#FF7AA8</color>
+    <color name="secondaryVariantTachiyomi">#C9B8FF</color>
+    <color name="bottom_nav_indicator">#66FF5C9A</color>
     <color name="actionModeShadow">@color/md_white_1000_38</color>
 
     <color name="textColorPrimaryInverse">@color/md_black_1000_87</color>
     <color name="strong_divider">@color/md_white_1000_38</color>
     <color name="divider">@color/md_white_1000_12</color>
     <color name="download">@color/md_green_700</color>
-    <color name="holo_red">#4FA3FF</color>
+    <color name="holo_red">#FF6B6B</color>
     <color name="splashIcon">@color/md_white_1000</color>
     <color name="downloadBadgeDayNight">@color/download_badge_light</color>
     <color name="downloadBadgeDayNightInverse">@color/pale_green</color>
     <color name="colorOnDownloadBadgeDayNight">@color/md_white_1000</color>
 
-    <color name="background">#071322</color>
+    <color name="background">#0C0A1C</color>
     <color name="dialog">#212121</color>
     <color name="gray_button">#BFBFBF</color>
 
@@ -122,4 +122,14 @@
     <color name="secondaryVariantYinYang">#FFFFFF</color>
     <color name="onSecondaryYinYang">@color/md_black_1000</color>
     <color name="primaryVariantYinYang">#2C2C2C</color>
+    <color name="glass_chrome">#CC171232</color>
+    <color name="glass_card">#A61B1540</color>
+    <color name="glass_rim">#4DC9B8FF</color>
+    <color name="glass_accent">#59FF5C9A</color>
+    <color name="glass_accent_rim">#99FFA8C8</color>
+    <color name="glass_day_rim">#40FF9AC0</color>
+    <color name="aurora_violet">#807C4DFF</color>
+    <color name="aurora_pink">#66FF3D8B</color>
+    <color name="aurora_cyan">#5500C2FF</color>
+    <color name="aurora_amber">#40FF9F2E</color>
 </resources>

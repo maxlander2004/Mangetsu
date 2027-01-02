@@ -12,6 +12,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
 import android.net.Uri
+import android.graphics.drawable.ColorDrawable
+import eu.kanade.tachiyomi.ui.base.AuroraDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -377,6 +379,12 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
         binding = MainActivityBinding.inflate(layoutInflater)
 
         setContentView(binding.root)
+        binding.mainContent.background =
+            if (isInNightMode() && preferences.themeDarkAmoled().get()) {
+                ColorDrawable(Color.BLACK)
+            } else {
+                AuroraDrawable(this)
+            }
 
         binding.toolbar.overflowIcon?.setTint(getResourceColor(R.attr.actionBarTintColor))
 
