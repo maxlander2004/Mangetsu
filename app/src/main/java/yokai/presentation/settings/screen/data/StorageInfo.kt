@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,6 +70,8 @@ private fun StorageInfo(
             modifier = Modifier
                 .clip(MaterialTheme.shapes.small)
                 .fillMaxWidth(),
+            color = Color(0xFFFF6B8A),
+            trackColor = Color(0x33FFFFFF),
             progress = { (1 - (available / total.toFloat())) },
         )
     }

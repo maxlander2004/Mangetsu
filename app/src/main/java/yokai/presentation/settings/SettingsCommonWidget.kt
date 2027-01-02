@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -137,8 +138,10 @@ fun PreferenceScreen(
                     item {
                         Column(
                             modifier = Modifier
+                                .padding(horizontal = 12.dp)
                                 .fillMaxWidth()
-                                .background(Color(0xB3071322), RoundedCornerShape(18.dp))
+                                .background(Color(0xB3101522), RoundedCornerShape(20.dp))
+                                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp))
                                 .padding(vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
@@ -146,7 +149,7 @@ fun PreferenceScreen(
                                 PreferenceItem(item = item, highlightKey = highlightKey)
                                 if (index < preference.preferenceItems.lastIndex) {
                                     HorizontalDivider(
-                                        color = Color(0x334FA3FF),
+                                        color = Color(0x24FFFFFF),
                                         thickness = 1.dp,
                                     )
                                 }
@@ -160,7 +163,15 @@ fun PreferenceScreen(
                     }
                 }
                 is Preference.PreferenceItem<*> -> item {
-                    PreferenceItem(item = preference, highlightKey = highlightKey)
+                    Column(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .fillMaxWidth()
+                            .background(Color(0xB3101522), RoundedCornerShape(20.dp))
+                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp)),
+                    ) {
+                        PreferenceItem(item = preference, highlightKey = highlightKey)
+                    }
                 }
             }
         }

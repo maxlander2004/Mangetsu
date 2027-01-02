@@ -15,7 +15,12 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
@@ -88,7 +93,6 @@ import eu.kanade.tachiyomi.databinding.ReaderActivityBinding
 import eu.kanade.tachiyomi.domain.manga.models.Manga
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.base.MaterialMenuSheet
-import eu.kanade.tachiyomi.ui.base.applyGlassBlur
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.main.SearchActivity
@@ -231,6 +235,8 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
 
     var isLoading = false
 
+    private var hudSampleGeneration = 0
+
     private var lastShiftDoubleState: Boolean? = null
     private var indexPageToShift: Int? = null
     private var indexChapterToShift: Long? = null
@@ -322,11 +328,7 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
         wic.isAppearanceLightStatusBars = lightStatusBar
         wic.isAppearanceLightNavigationBars = lightStatusBar
 
-        binding.appBar.setBackgroundResource(R.drawable.bg_glass_reader_bar)
-        binding.readerNav.root.setBackgroundResource(R.drawable.bg_glass_reader_bar)
-        binding.appBar.applyGlassBlur()
-        binding.navLayout.applyGlassBlur()
-        binding.readerQuickButtons.applyGlassBlur()
+        applyReaderHudTint(ReaderHudTintResolver.resolve(0f))
 
         backPressedCallback = object : OnBackPressedCallback(enabled = true) {
             override fun handleOnBackPressed() {
@@ -1180,6 +1182,7 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
             snackbar?.dismiss()
             wic.show(systemBars())
             binding.appBar.isVisible = true
+            scheduleHudLuminanceSample()
 
             if (binding.chaptersSheet.chaptersBottomSheet.sheetBehavior.isExpanded()) {
                 binding.chaptersSheet.chaptersBottomSheet.sheetBehavior?.isHideable = false
@@ -1500,6 +1503,7 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
     @SuppressLint("SetTextI18n")
     fun onPageSelected(page: ReaderPage, hasExtraPage: Boolean) {
         viewModel.onPageSelected(page, hasExtraPage)
+        scheduleHudLuminanceSample()
         val pages = page.chapter.pages ?: return
 
         val currentPage = if (hasExtraPage) {
@@ -1537,6 +1541,65 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
         val progress = page.index + if (hasExtraPage) 1 else 0
         // For a double page, show the last 2 pages as if it was the final part of the seekbar
         binding.readerNav.pageSeekbar.value = (if (progress == pages.lastIndex) progress else page.index).toFloat()
+    }
+
+    /**
+     * Samples a small patch of the page away from the HUD on a background thread and
+     * adapts the glass tint so the HUD stays readable on bright, sepia and dark pages.
+     */
+    private fun scheduleHudLuminanceSample() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val generation = ++hudSampleGeneration
+        binding.root.post {
+            val width = binding.root.width
+            val height = binding.root.height
+            if (width <= 0 || height <= 0 || isFinishing || isDestroyed) return@post
+            val sampleSize = (72f * resources.displayMetrics.density).toInt().coerceAtLeast(16)
+            val sampleWidth = sampleSize.coerceAtMost(width)
+            val sampleHeight = sampleSize.coerceAtMost(height)
+            val left = ((width - sampleWidth) / 2).coerceAtLeast(0)
+            val top = ((height - sampleHeight) / 2).coerceAtLeast(0)
+            val bitmap = Bitmap.createBitmap(sampleWidth, sampleHeight, Bitmap.Config.ARGB_8888)
+            val rect = Rect(left, top, left + sampleWidth, top + sampleHeight)
+            try {
+                PixelCopy.request(
+                    window,
+                    rect,
+                    bitmap,
+                    { result ->
+                        if (result == PixelCopy.SUCCESS) {
+                            lifecycleScope.launch(Dispatchers.Default) {
+                                val luminance = ReaderHudTintResolver.averageLuminance(bitmap)
+                                bitmap.recycle()
+                                val tint = ReaderHudTintResolver.resolve(luminance)
+                                withContext(Dispatchers.Main) {
+                                    if (generation == hudSampleGeneration && !isFinishing && !isDestroyed) {
+                                        applyReaderHudTint(tint)
+                                    }
+                                }
+                            }
+                        } else {
+                            bitmap.recycle()
+                        }
+                    },
+                    Handler(Looper.getMainLooper()),
+                )
+            } catch (_: Throwable) {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun applyReaderHudTint(tint: ReaderHudTint) {
+        val radius = 24f * resources.displayMetrics.density
+        val stroke = resources.displayMetrics.density
+        fun drawable() = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(tint.fillColor)
+            setStroke(stroke.toInt().coerceAtLeast(1), tint.strokeColor)
+        }
+        binding.appBar.background = drawable()
+        binding.readerNav.root.background = drawable()
     }
 
     /**

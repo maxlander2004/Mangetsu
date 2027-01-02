@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/library_layout"
-    android:background="?background"
+    android:background="@android:color/transparent"
     android:layout_width="match_parent"
     android:clipChildren="false"
     android:layout_height="match_parent">
@@ -70,8 +70,10 @@
         android:id="@+id/header_card"
         android:layout_marginTop="6dp"
         app:cardCornerRadius="24dp"
-        app:cardBackgroundColor="@color/glass_card"
-        app:cardElevation="2dp"
+        app:cardBackgroundColor="@color/glass_chrome"
+        app:strokeColor="@color/glass_rim"
+        app:strokeWidth="1dp"
+        app:cardElevation="0dp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center|top">

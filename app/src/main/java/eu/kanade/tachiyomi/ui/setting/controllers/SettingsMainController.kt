@@ -56,7 +56,7 @@ class SettingsMainController : SettingsLegacyController(), FloatingSearchInterfa
             onDownloads = { navigateTo(SettingsDownloadController()) }
             onAppearance = { navigateTo(SettingsAppearanceController()) }
             onLibrary = { navigateTo(SettingsLibraryController()) }
-            onBackup = { navigateTo(SettingsDataController()) }
+            onReader = { navigateTo(SettingsReaderController()) }
         }
         addPreference(header)
 

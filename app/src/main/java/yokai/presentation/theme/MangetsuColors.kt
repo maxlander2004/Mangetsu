@@ -12,12 +12,12 @@ import androidx.compose.ui.graphics.Color
 // PaperText on PaperBackground ~13:1; PaperText on PaperSurface ~13:1.
 object MangetsuColors {
     // Dark (default, nocturnal)
-    val NightBackground = Color(0xFF08111F)
-    val NightSurface = Color(0xFF13203A)
-    val NightSurfaceHigh = Color(0xFF1C2B4A)
-    val NightOutline = Color(0xFF334A7A)
-    val NightTextHigh = Color(0xFFECEEFF)
-    val NightTextMedium = Color(0xFFA9AECF)
+    val NightBackground = Color(0xFF0B0E17)
+    val NightSurface = Color(0xFF101522)
+    val NightSurfaceHigh = Color(0xFF1A2233)
+    val NightOutline = Color(0xFF3A4358)
+    val NightTextHigh = Color(0xFFF4F6FF)
+    val NightTextMedium = Color(0xFFB6BED4)
 
     // Light (paper)
     val PaperBackground = Color(0xFFFAF8F2)
@@ -29,7 +29,7 @@ object MangetsuColors {
     val MoonGoldOn = Color(0xFF2A2000)
     val MoonGoldDark = Color(0xFF9A6F00)
     val MistBlue = Color(0xFF9BB4FF)
-    val ToriiVermilion = Color(0xFF4FA3FF)
+    val ToriiVermilion = Color(0xFFFF6B8A)
 
     // Semantic
     val Success = Color(0xFF5CCB8A)
@@ -38,8 +38,8 @@ object MangetsuColors {
 }
 
 fun mangetsuDarkColorScheme(): ColorScheme = darkColorScheme(
-    primary = MangetsuColors.MoonGold,
-    onPrimary = MangetsuColors.MoonGoldOn,
+    primary = MangetsuColors.ToriiVermilion,
+    onPrimary = Color(0xFF2A0810),
     primaryContainer = Color(0xFF3B2F0A),
     onPrimaryContainer = Color(0xFFFFE9A8),
     secondary = MangetsuColors.MistBlue,

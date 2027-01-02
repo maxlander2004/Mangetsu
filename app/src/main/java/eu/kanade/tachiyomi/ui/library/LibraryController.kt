@@ -624,8 +624,9 @@ open class LibraryController(
         }
         setupFilterSheet()
         setUpHopper()
-        binding.headerCard.applyGlassBlur()
         binding.root.setOnLongClickListener { showRearrangeUi(); true }
+        binding.headerCard.isVisible = preferences.preferenceStore
+            .getBoolean("library_show_category_header", true).get()
         preferences.preferenceStore.getString("library_ui_order", "").get()
         preferences.preferenceStore.getStringSet("library_ui_hidden", emptySet()).get()
         setPreferenceFlows()
@@ -1410,6 +1411,7 @@ open class LibraryController(
         val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity!!)
         val container = android.widget.LinearLayout(activity!!).apply {
             orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_glass_card)
             setPadding(24.dpToPx, 24.dpToPx, 24.dpToPx, 24.dpToPx)
         }
         labels.forEachIndexed { index, label ->
@@ -1426,6 +1428,14 @@ open class LibraryController(
             }
             container.addView(item)
         }
+        val rearrange = android.widget.Button(activity).apply {
+            text = "Rearrange UI"
+            setOnClickListener {
+                dialog.dismiss()
+                showRearrangeUi()
+            }
+        }
+        container.addView(rearrange)
         dialog.setContentView(container)
         dialog.show()
     }
@@ -1440,9 +1450,12 @@ open class LibraryController(
         val hidden = hiddenPref.get().toMutableSet()
         val container = android.widget.LinearLayout(activity).apply {
             orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_glass_card)
             setPadding(24.dpToPx, 24.dpToPx, 24.dpToPx, 24.dpToPx)
         }
-        order.mapNotNull { id -> presenter.categories.find { it.id.toString() == id } }.forEach { category ->
+        val categoryRows = order.mapNotNull { id -> presenter.categories.find { it.id.toString() == id } }
+        val categoryRowCount = categoryRows.size
+        categoryRows.forEach { category ->
             val row = android.widget.LinearLayout(activity).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1470,14 +1483,45 @@ open class LibraryController(
             }
             down.setOnClickListener {
                 val index = container.indexOfChild(row)
-                if (index >= 0 && index < container.childCount - 1) {
+                if (index >= 0 && index < categoryRowCount - 1) {
                     container.removeView(row)
                     container.addView(row, index + 1)
                 }
             }
             container.addView(row)
         }
+        val unreadBadges = android.widget.CheckBox(activity).apply {
+            text = "Unread count badges"
+            isChecked = preferences.unreadBadgeType().get() != 0
+        }
+        val languageBadge = android.widget.CheckBox(activity).apply {
+            text = "Language and source badges"
+            isChecked = preferences.languageBadge().get()
+        }
+        val staggeredGrid = android.widget.CheckBox(activity).apply {
+            text = "Staggered magazine grid"
+            isChecked = preferences.useStaggeredGrid().get() && !uiPreferences.uniformGrid().get()
+        }
+        val categoryHeader = android.widget.CheckBox(activity).apply {
+            text = "Show category title chip"
+            isChecked = binding.headerCard.isVisible
+        }
+        val sortDock = android.widget.CheckBox(activity).apply {
+            text = "Show category dock"
+            isChecked = !preferences.hideHopper().get()
+        }
+        listOf(unreadBadges, languageBadge, staggeredGrid, categoryHeader, sortDock).forEach(container::addView)
         val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
+        val updateButton = android.widget.Button(activity).apply {
+            text = "Update library now"
+            setOnClickListener {
+                dialog.dismiss()
+                if (!LibraryUpdateJob.isRunning(activity)) {
+                    LibraryUpdateJob.startNow(activity)
+                }
+            }
+        }
+        container.addView(updateButton)
         val saveButton = android.widget.Button(activity).apply {
             text = activity.getString(android.R.string.ok)
             setOnClickListener {
@@ -1492,6 +1536,15 @@ open class LibraryController(
                 }.toSet()
                 orderPref.set(newOrder)
                 hiddenPref.set(newHidden)
+                preferences.unreadBadgeType().set(if (unreadBadges.isChecked) 2 else 0)
+                preferences.languageBadge().set(languageBadge.isChecked)
+                val useStaggered = staggeredGrid.isChecked
+                uiPreferences.uniformGrid().set(!useStaggered)
+                preferences.useStaggeredGrid().set(useStaggered)
+                binding.headerCard.isVisible = categoryHeader.isChecked
+                preferences.preferenceStore.getBoolean("library_show_category_header", true)
+                    .set(categoryHeader.isChecked)
+                preferences.hideHopper().set(!sortDock.isChecked)
                 dialog.dismiss()
             }
         }

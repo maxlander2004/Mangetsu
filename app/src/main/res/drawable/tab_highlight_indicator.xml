@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:end="4dp"
-        android:start="4dp" >
+    <item android:end="4dp" android:start="4dp">
         <shape>
-            <corners android:radius="14sp" />
-            <solid android:color="?tabHighlightBackground" />
-            <size android:height="28sp"/>
+            <corners android:radius="999dp" />
+            <solid android:color="#59FF6B8A" />
+            <stroke android:width="1dp" android:color="#80FFB3C1" />
+            <size android:height="34dp" />
         </shape>
     </item>
 </layer-list>

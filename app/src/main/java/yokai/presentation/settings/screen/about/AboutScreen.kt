@@ -6,8 +6,11 @@ import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
@@ -35,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
@@ -155,10 +159,18 @@ class AboutScreen : Screen() {
                     state = listState,
                 ) {
                     item {
-                        AboutHeader(
-                            version = getVersionName(),
-                            onVersionClick = copyDebugInfo,
-                        )
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .fillMaxWidth()
+                                .background(Color(0xB3101522), RoundedCornerShape(24.dp))
+                                .border(1.dp, Color(0x3DFFFFFF), RoundedCornerShape(24.dp)),
+                        ) {
+                            AboutHeader(
+                                version = getVersionName(),
+                                onVersionClick = copyDebugInfo,
+                            )
+                        }
                     }
 
                     item {
@@ -234,9 +246,17 @@ class AboutScreen : Screen() {
                     }
 
                     item {
-                        TextPreferenceWidget(
-                            title = stringResource(MR.strings.about_credit),
-                        )
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .fillMaxWidth()
+                                .background(Color(0xB3101522), RoundedCornerShape(20.dp))
+                                .border(1.dp, Color(0x3DFFFFFF), RoundedCornerShape(20.dp)),
+                        ) {
+                            TextPreferenceWidget(
+                                title = stringResource(MR.strings.about_credit),
+                            )
+                        }
                     }
                 }
             },

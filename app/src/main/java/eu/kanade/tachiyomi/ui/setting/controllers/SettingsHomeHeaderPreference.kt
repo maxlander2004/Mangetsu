@@ -15,7 +15,7 @@ class SettingsHomeHeaderPreference(context: Context) : Preference(context) {
     var onDownloads: (() -> Unit)? = null
     var onAppearance: (() -> Unit)? = null
     var onLibrary: (() -> Unit)? = null
-    var onBackup: (() -> Unit)? = null
+    var onReader: (() -> Unit)? = null
 
     init {
         layoutResource = R.layout.settings_home_header
@@ -41,7 +41,7 @@ class SettingsHomeHeaderPreference(context: Context) : Preference(context) {
         bindTile(root, R.id.settings_tile_downloads, onDownloads)
         bindTile(root, R.id.settings_tile_appearance, onAppearance)
         bindTile(root, R.id.settings_tile_library, onLibrary)
-        bindTile(root, R.id.settings_tile_backup, onBackup)
+        bindTile(root, R.id.settings_tile_reader, onReader)
     }
 
     private fun bindTile(root: View, id: Int, action: (() -> Unit)?) {

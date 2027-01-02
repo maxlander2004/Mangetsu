@@ -23,7 +23,7 @@
     android:paddingStart="?android:attr/listPreferredItemPaddingStart"
     android:paddingRight="?android:attr/listPreferredItemPaddingRight"
     android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
-    android:background="@drawable/bg_glass_card"
+    android:background="@android:color/transparent"
     android:baselineAligned="false"
     android:layout_marginTop="16dp"
     android:gravity="center_vertical">
@@ -43,7 +43,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="start"
             android:textAlignment="viewStart"
-            style="@style/PreferenceCategoryTitleTextStyle" android:textColor="?attr/colorSecondary"/>
+            style="@style/PreferenceCategoryTitleTextStyle" android:textColor="@color/primaryTachiyomi"/>
 
         <TextView
             android:id="@android:id/summary"

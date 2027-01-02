@@ -217,8 +217,20 @@
         <item name="tabTextAppearance">@style/TextAppearance.Widget.Tab</item>
     </style>
 
+    <style name="Theme.Widget.Tabs.PillGlass" parent="Theme.Widget.Tabs">
+        <item name="android:background">@drawable/bg_glass_pill</item>
+        <item name="tabIndicator">@drawable/tab_highlight_indicator</item>
+        <item name="tabIndicatorGravity">center</item>
+        <item name="tabIndicatorFullWidth">true</item>
+        <item name="tabTextColor">@color/tabs_selector_alt</item>
+        <item name="tabRippleColor">@android:color/transparent</item>
+        <item name="tabGravity">fill</item>
+        <item name="tabMode">fixed</item>
+        <item name="tabMaxWidth">0dp</item>
+    </style>
+
     <style name="Theme.Widget.Tabs.Highlight" parent="Theme.Widget.Tabs">
-        <item name="android:background">@android:color/transparent</item>
+        <item name="android:background">@drawable/bg_glass_pill</item>
         <item name="tabIndicatorGravity">center</item>
         <item name="tabTextColor">@color/tabs_selector_alt</item>
         <item name="tabRippleColor">@android:color/transparent</item>
@@ -296,7 +308,7 @@
         <item name="itemTextColor">@color/bottom_nav_text_selector</item>
         <item name="itemActiveIndicatorStyle">@style/Widget.Tachiyomi.BottomNavIndicator</item>
         <item name="labelVisibilityMode">labeled</item>
-        <item name="android:background">#B3071322</item>
+        <item name="android:background">@drawable/bg_glass_bottom_nav</item>
         <item name="tabBarIconColor">?tabBarIconColor</item>
         <item name="tabRippleColor">?colorControlHighlight</item>
     </style>
@@ -315,7 +327,7 @@
         <item name="itemTextColor">@color/bottom_nav_text_selector</item>
         <item name="itemActiveIndicatorStyle">@style/Widget.Tachiyomi.BottomNavIndicator</item>
         <item name="labelVisibilityMode">labeled</item>
-        <item name="android:background">#B3071322</item>
+        <item name="android:background">@drawable/bg_glass_bottom_nav</item>
         <item name="tabBarIconColor">?tabBarIconColor</item>
         <item name="tabRippleColor">?colorControlHighlight</item>
     </style>

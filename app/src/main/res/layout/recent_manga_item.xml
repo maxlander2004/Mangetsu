@@ -5,7 +5,11 @@
     android:id="@+id/recent_manga_layout"
     android:layout_width="fill_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_glass_day_mid">
+    android:background="@drawable/bg_glass_day_mid"
+    android:layout_marginStart="12dp"
+    android:layout_marginEnd="12dp"
+    android:layout_marginTop="2dp"
+    android:layout_marginBottom="2dp">
 
     <FrameLayout
         android:id="@+id/end_view"

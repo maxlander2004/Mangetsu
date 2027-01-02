@@ -385,20 +385,12 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
         }
         var continueSwitchingTabs = false
         nav.getItemView(R.id.nav_library)?.setOnLongClickListener {
-            if (!LibraryUpdateJob.isRunning(this)) {
-                LibraryUpdateJob.startNow(this)
-                binding.mainContent.snack(MR.strings.updating_library) {
-                    anchorView = binding.bottomNav
-                    setAction(MR.strings.cancel) {
-                        LibraryUpdateJob.stop(context)
-                        lifecycleScope.launchUI {
-                            NotificationReceiver.dismissNotification(
-                                context,
-                                Notifications.ID_LIBRARY_PROGRESS,
-                            )
-                        }
-                    }
-                }
+            if (nav.selectedItemId != R.id.nav_library) {
+                nav.selectedItemId = R.id.nav_library
+            }
+            nav.post {
+                val controller = router.backstack.firstOrNull()?.controller as? LibraryController
+                controller?.showRearrangeUi()
             }
             true
         }

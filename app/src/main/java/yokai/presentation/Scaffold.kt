@@ -62,6 +62,8 @@ fun YokaiScaffold(
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehaviorOrDefault.nestedScrollConnection),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         floatingActionButton = fab,
         topBar = {
             when (appBarType) {
@@ -119,7 +121,7 @@ fun YokaiScaffold(
 fun getTopAppBarColor(title: String): Pair<Color, Color> {
     return when (title.isEmpty()) {
         true -> Color.Transparent to Color.Transparent
-        false -> MaterialTheme.colorScheme.surface to MaterialTheme.colorScheme.primaryContainer
+        false -> Color(0xCC101522) to Color(0xE6101522)
     }
 }
 
