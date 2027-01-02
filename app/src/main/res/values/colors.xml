@@ -57,6 +57,13 @@
     <color name="download">@color/md_green_800</color>
 
     <color name="background">#071322</color>
+    <!-- Liquid Glass surface tiers -->
+    <color name="glass_chrome">#B3101C33</color>
+    <color name="glass_card">#9913203A</color>
+    <color name="glass_accent">#CC2B1B2F</color>
+    <color name="glass_rim">#33FFFFFF</color>
+    <color name="glass_glow_blue">#264FA3FF</color>
+    <color name="glass_glow_coral">#1FD97B8F</color>
     <color name="dialog">@color/md_white_1000</color>
     <color name="splashIcon">@color/md_black_1000</color>
     <color name="colorOnSurface">@color/md_black_1000</color>

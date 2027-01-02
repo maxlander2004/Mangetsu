@@ -58,10 +58,12 @@ class SettingsDownloadController : SettingsLegacyController() {
             bindTo(downloadPreferences.downloadQueueMode())
             title = "Download queue mode"
             entries = listOf(
-                "Queue order, up to 4 at a time (Tachiyomi style, default)",
+                "One at a time",
+                "2 at a time",
+                "4 at a time (Tachiyomi style, default)",
                 "All sources at once (old way)",
             )
-            entryValues = listOf(0, 1)
+            entryValues = listOf(2, 3, 0, 1)
             defaultValue = 0
         }
 

@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -194,7 +195,11 @@ class Downloader(
         if (isRunning) return
 
         downloaderJob = scope.launch {
-            val activeDownloadsFlow = queueState.transformLatest { queue ->
+            val modeChanges = downloadPreferences.downloadQueueMode().changes()
+                .onStart { emit(downloadPreferences.downloadQueueMode().get()) }
+            val activeDownloadsFlow = combine(queueState, modeChanges) { queue, mode ->
+                queue to mode
+            }.transformLatest { (queue, mode) ->
                 while (true) {
                     val pending = queue.asSequence()
                         // Ignore completed downloads, leave them in the queue
@@ -202,15 +207,15 @@ class Downloader(
                             val statusValue = it.status.value
                             Download.State.NOT_DOWNLOADED.value <= statusValue && statusValue <= Download.State.DOWNLOADING.value
                         }
-                    val activeDownloads = if (downloadPreferences.downloadQueueMode().get() == 0) {
-                        // Tachiyomi style: one global queue, up to 4 chapters at a time.
-                        pending.take(4).toList()
-                    } else {
-                        // Old way: one chapter per source, up to 5 sources at a time.
-                        pending.groupBy { it.source }
+                    val activeDownloads = when (mode) {
+                        2 -> pending.take(1).toList()
+                        3 -> pending.take(2).toList()
+                        0 -> pending.take(4).toList()
+                        1 -> pending.groupBy { it.source }
                             .toList()
                             .take(5)
                             .map { (_, downloads) -> downloads.first() }
+                        else -> pending.take(4).toList()
                     }
                     emit(activeDownloads)
 
