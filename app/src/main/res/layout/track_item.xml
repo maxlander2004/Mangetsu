@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/track"
     app:cardElevation="0dp"
+    app:cardBackgroundColor="@color/glass_card"
     style="@style/Widget.Tachiyomi.CardView.Tracker"
     android:padding="0dp">
 
