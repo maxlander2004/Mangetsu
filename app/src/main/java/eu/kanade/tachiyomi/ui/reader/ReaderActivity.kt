@@ -1524,7 +1524,7 @@ class ReaderActivity : BaseActivity<ReaderActivityBinding>() {
             }
         }
         binding.pageNumber.text = if (resources.isLTR) "$currentPage/$totalPages" else "$totalPages/$currentPage"
-        binding.readerTopPagePill.text = if (resources.isLTR) "$currentPage / $totalPages" else "$totalPages / $currentPage"
+        binding.readerPagePill.text = if (resources.isLTR) "$currentPage / $totalPages" else "$totalPages / $currentPage"
         binding.readerQuickPage.text = if (resources.isLTR) "Page $currentPage of $totalPages" else "Page $totalPages of $currentPage"
         if (viewer is R2LPagerViewer) {
             binding.readerNav.rightPageText.text = currentPage

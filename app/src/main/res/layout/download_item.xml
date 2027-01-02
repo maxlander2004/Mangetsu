@@ -2,6 +2,10 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/Widget.Tachiyomi.CardView.Draggable"
+    android:layout_marginStart="12dp"
+    android:layout_marginEnd="12dp"
+    android:layout_marginTop="8dp"
+    app:cardCornerRadius="16dp"
     xmlns:tools="http://schemas.android.com/tools" android:background="@drawable/bg_glass_card">
 
     <FrameLayout
@@ -56,6 +60,9 @@
             android:minLines="2"
             android:maxLines="2"
             android:textAppearance="?textAppearanceBodyMedium"
+            android:textColor="@android:color/white"
+            android:textStyle="bold"
+            android:textSize="14sp"
             android:layout_marginStart="16dp"
             app:layout_constraintEnd_toStartOf="@+id/download_progress_text"
             app:layout_constraintStart_toStartOf="parent"
@@ -81,8 +88,9 @@
             android:id="@+id/download_progress"
             android:paddingVertical="4dp"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="3dp"
             android:layout_marginBottom="8dp"
+            android:progressTint="@color/primaryTachiyomi"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@+id/download_progress_text"
             app:layout_constraintStart_toStartOf="@+id/title"
@@ -95,14 +103,30 @@
             android:layout_height="wrap_content"
             android:layout_toEndOf="@id/title"
             android:maxLines="1"
-            android:textSize="11sp"
-            android:textColor="#4FA3FF"
+            android:textSize="12sp"
+            android:textColor="@android:color/white"
             app:layout_constraintStart_toEndOf="@+id/download_progress"
             app:layout_constraintEnd_toStartOf="@+id/right_container"
             app:layout_constraintTop_toTopOf="@+id/download_progress"
             app:layout_constraintBottom_toBottomOf="@+id/download_progress"
             android:layout_marginEnd="8dp"
             tools:text="12.4 / 48.2 MB" />
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/status_chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_glass_pill"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:text="Waiting"
+            android:textColor="@android:color/white"
+            android:textSize="12sp"
+            app:layout_constraintEnd_toStartOf="@+id/right_container"
+            app:layout_constraintTop_toTopOf="parent" />
 
         <LinearLayout
             android:id="@+id/right_container"

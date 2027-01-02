@@ -44,19 +44,27 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <FrameLayout
+    <com.google.android.material.card.MaterialCardView
         android:id="@+id/app_bar"
-        tools:background="?attr/colorSurface"
         android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginTop="8dp"
+        app:cardBackgroundColor="@color/glass_chrome"
+        app:strokeColor="@color/glass_rim"
+        app:strokeWidth="1dp"
+        app:cardCornerRadius="24dp"
+        app:cardElevation="0dp"
         android:visibility="gone"
-        tools:visibility="visible"
-        android:layout_height="wrap_content">
+        tools:visibility="visible">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
-            app:navigationContentDescription="@string/close"
             android:layout_height="?attr/actionBarSize"
+            android:padding="4dp"
+            app:navigationContentDescription="@string/close"
             tools:title="Chapter 3"
             tools:subtitle="Chapter name"
             app:titleTextColor="?actionBarTintColor"
@@ -64,20 +72,21 @@
             android:background="@android:color/transparent" />
 
         <TextView
-            android:id="@+id/reader_top_page_pill"
+            android:id="@+id/reader_page_pill"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="end|center_vertical"
             android:layout_marginEnd="52dp"
             android:background="@drawable/bg_glass_pill"
+            android:minHeight="24dp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
             android:text="1 / 35"
-            android:textColor="@color/primaryTachiyomi"
+            android:textColor="@android:color/white"
             android:textSize="12sp" />
-    </FrameLayout>
+    </com.google.android.material.card.MaterialCardView>
 
     <View
         android:id="@+id/touch_view"
