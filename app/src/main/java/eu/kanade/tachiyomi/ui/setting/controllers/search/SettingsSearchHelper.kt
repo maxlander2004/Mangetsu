@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.setting.controllers.search
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Resources
+import android.util.Log
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroup
@@ -55,21 +56,25 @@ object SettingsSearchHelper {
 
         launchNow {
             settingControllersList.forEach { kClass ->
-                when (val ctrl = kClass.createInstance()) {
-                    is SettingsLegacyController -> {
-                        val settingsPrefScreen =
-                            ctrl.setupPreferenceScreen(preferenceManager.createPreferenceScreen(context))
-                        val prefCount = settingsPrefScreen.preferenceCount
-                        for (i in 0 until prefCount) {
-                            val rootPref = settingsPrefScreen.getPreference(i)
-                            if (rootPref.title == null) continue // no title, not a preference. (note: only info notes appear to not have titles)
-                            getLegacySettingSearchResult(ctrl, rootPref, "${settingsPrefScreen.title}")
+                try {
+                    when (val ctrl = kClass.createInstance()) {
+                        is SettingsLegacyController -> {
+                            val settingsPrefScreen =
+                                ctrl.setupPreferenceScreen(preferenceManager.createPreferenceScreen(context))
+                            val prefCount = settingsPrefScreen.preferenceCount
+                            for (i in 0 until prefCount) {
+                                val rootPref = settingsPrefScreen.getPreference(i)
+                                if (rootPref.title == null) continue // no title, not a preference. (note: only info notes appear to not have titles)
+                                getLegacySettingSearchResult(ctrl, rootPref, "${settingsPrefScreen.title}")
+                            }
+                        }
+                        is SettingsComposeController -> {
+                            // TODO: Impossible to achieve, require search to be composable
+                            // ctrl.getComposableSettings().getPreferences()
                         }
                     }
-                    is SettingsComposeController -> {
-                        // TODO: Impossible to achieve, require search to be composable
-                        // ctrl.getComposableSettings().getPreferences()
-                    }
+                } catch (t: Throwable) {
+                    Log.e("SettingsSearchHelper", "Skipping ${kClass.simpleName}: ${t.message}", t)
                 }
             }
         }

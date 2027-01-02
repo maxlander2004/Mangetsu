@@ -310,12 +310,30 @@ class SettingsGeneralController : SettingsLegacyController() {
         }
     }
 
-    private fun dataUsedSummary(): String {
-        val uid = android.os.Process.myUid()
-        val rx = android.net.TrafficStats.getUidRxBytes(uid)
-        val tx = android.net.TrafficStats.getUidTxBytes(uid)
-        val total = if (rx < 0 || tx < 0) 0L else rx + tx
-        return android.text.format.Formatter.formatFileSize(activity!!, total)
+    internal fun dataUsedSummary(): String {
+        val total = runCatching {
+            val uid = android.os.Process.myUid()
+            val rx = android.net.TrafficStats.getUidRxBytes(uid)
+            val tx = android.net.TrafficStats.getUidTxBytes(uid)
+            if (rx < 0 || tx < 0) 0L else rx + tx
+        }.getOrDefault(0L)
+        val context = activity ?: view?.context ?: runCatching { preferences.context }.getOrNull()
+        return if (context != null) {
+            android.text.format.Formatter.formatFileSize(context, total)
+        } else {
+            formatDataUsedFallback(total)
+        }
+    }
+
+    internal fun formatDataUsedFallback(total: Long): String {
+        val units = arrayOf("B", "KB", "MB", "GB", "TB")
+        var value = total.toDouble()
+        var index = 0
+        while (value >= 1024 && index < units.lastIndex) {
+            value /= 1024
+            index++
+        }
+        return if (index == 0) "${value.toLong()} ${units[index]}" else String.format(Locale.US, "%.1f %s", value, units[index])
     }
 
     override fun onDestroyView(view: View) {

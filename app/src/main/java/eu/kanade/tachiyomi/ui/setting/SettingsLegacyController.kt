@@ -86,8 +86,9 @@ abstract class SettingsLegacyController : PreferenceController(), SettingsContro
 
     private fun getThemedContext(): Context {
         val tv = TypedValue()
-        activity!!.theme.resolveAttribute(R.attr.preferenceTheme, tv, true)
-        return ContextThemeWrapper(activity, tv.resourceId)
+        val base = activity ?: view?.context ?: preferences.context
+        base.theme.resolveAttribute(R.attr.preferenceTheme, tv, true)
+        return ContextThemeWrapper(base, tv.resourceId)
     }
 
     private fun animatePreferenceHighlight(view: View) {
