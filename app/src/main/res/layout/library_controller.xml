@@ -38,7 +38,7 @@
                 android:layout_marginTop="?actionBarSize"
                 android:clipToPadding="false"
                 android:visibility="invisible"
-                android:paddingBottom="128dp"
+                android:paddingBottom="4dp"
                 android:scrollbars="vertical" />
 
             <View
@@ -71,9 +71,7 @@
         android:layout_marginTop="6dp"
         app:cardCornerRadius="24dp"
         app:cardBackgroundColor="@color/glass_chrome"
-        app:strokeColor="@color/glass_rim"
-        app:strokeWidth="1dp"
-        app:cardElevation="0dp"
+        app:cardElevation="2dp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center|top">

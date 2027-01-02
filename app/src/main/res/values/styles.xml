@@ -230,7 +230,7 @@
     </style>
 
     <style name="Theme.Widget.Tabs.Highlight" parent="Theme.Widget.Tabs">
-        <item name="android:background">@drawable/bg_glass_pill</item>
+        <item name="android:background">@android:color/transparent</item>
         <item name="tabIndicatorGravity">center</item>
         <item name="tabTextColor">@color/tabs_selector_alt</item>
         <item name="tabRippleColor">@android:color/transparent</item>

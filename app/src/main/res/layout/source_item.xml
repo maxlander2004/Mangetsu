@@ -3,11 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content" android:background="@drawable/bg_glass_card"
-    android:layout_marginStart="12dp"
-    android:layout_marginEnd="12dp"
-    android:layout_marginTop="4dp"
-    android:layout_marginBottom="4dp">
+    android:layout_height="wrap_content">
 
     <FrameLayout
         android:id="@+id/end_view"
@@ -83,7 +79,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/source_latest"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Theme.Widget.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:layout_marginEnd="4dp"
@@ -91,10 +87,6 @@
             android:minWidth="50dp"
             android:text="@string/latest"
             android:textAllCaps="false"
-            android:textColor="@color/primaryTachiyomi"
-            app:strokeColor="@color/primaryTachiyomi"
-            app:strokeWidth="1dp"
-            app:backgroundTint="@android:color/transparent"
             app:layout_constraintEnd_toStartOf="@id/source_pin" />
 
         <ImageButton
@@ -105,7 +97,7 @@
             android:layout_margin="10dp"
             android:layout_marginEnd="8dp"
             android:src="@drawable/ic_pin_24dp"
-            app:tint="@color/primaryTachiyomi"
+            app:tint="?attr/colorSecondary"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintDimensionRatio="1:1"
             app:layout_constraintEnd_toEndOf="parent"

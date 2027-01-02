@@ -393,12 +393,20 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
         }
         var continueSwitchingTabs = false
         nav.getItemView(R.id.nav_library)?.setOnLongClickListener {
-            if (nav.selectedItemId != R.id.nav_library) {
-                nav.selectedItemId = R.id.nav_library
-            }
-            nav.post {
-                val controller = router.backstack.firstOrNull()?.controller as? LibraryController
-                controller?.showRearrangeUi()
+            if (!LibraryUpdateJob.isRunning(this)) {
+                LibraryUpdateJob.startNow(this)
+                binding.mainContent.snack(MR.strings.updating_library) {
+                    anchorView = binding.bottomNav
+                    setAction(MR.strings.cancel) {
+                        LibraryUpdateJob.stop(context)
+                        lifecycleScope.launchUI {
+                            NotificationReceiver.dismissNotification(
+                                context,
+                                Notifications.ID_LIBRARY_PROGRESS,
+                            )
+                        }
+                    }
+                }
             }
             true
         }
@@ -559,12 +567,8 @@ open class MainActivity : BaseActivity<MainActivityBinding>() {
             } else if (currentRoot.tag()?.toIntOrNull() == id) {
                 if (router.backstackSize == 1) {
                     val controller =
-                        router.getControllerWithTag(id.toString())
-                    if (controller is LibraryController) {
-                        controller.showCategoryElevator()
-                    } else {
-                        (controller as? BottomSheetController)?.toggleSheet()
-                    }
+                        router.getControllerWithTag(id.toString()) as? BottomSheetController
+                    controller?.toggleSheet()
                 }
             }
             true

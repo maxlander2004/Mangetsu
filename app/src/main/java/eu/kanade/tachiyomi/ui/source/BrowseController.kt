@@ -193,18 +193,6 @@ class BrowseController :
             updateTitleAndMenu()
         }
 
-        binding.browseTileSources.setOnClickListener {
-            binding.sourceRecycler.smoothScrollToPosition(0)
-        }
-        binding.browseTileExtensions.setOnClickListener {
-            binding.bottomSheet.tabs.getTabAt(0)?.select()
-            binding.bottomSheet.root.sheetBehavior?.expand()
-        }
-        binding.browseTileMigration.setOnClickListener {
-            binding.bottomSheet.tabs.getTabAt(1)?.select()
-            binding.bottomSheet.root.sheetBehavior?.expand()
-        }
-
         binding.bottomSheet.root.onCreate(this)
 
         basePreferences.extensionInstaller().changes()

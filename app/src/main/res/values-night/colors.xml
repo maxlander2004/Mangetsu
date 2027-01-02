@@ -132,4 +132,6 @@
     <color name="aurora_pink">#66FF3D8B</color>
     <color name="aurora_cyan">#5500C2FF</color>
     <color name="aurora_amber">#40FF9F2E</color>
+    <color name="glass_sheet">#F2151030</color>
+    <color name="row_glass">#E60E0B1F</color>
 </resources>

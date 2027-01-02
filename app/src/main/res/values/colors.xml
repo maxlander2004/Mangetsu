@@ -218,4 +218,6 @@
     <color name="aurora_pink">#55FF4F9A</color>
     <color name="aurora_cyan">#5522C7F0</color>
     <color name="aurora_amber">#55FFB545</color>
+    <color name="glass_sheet">#F2F4F0FF</color>
+    <color name="row_glass">#E6F8F5FF</color>
 </resources>

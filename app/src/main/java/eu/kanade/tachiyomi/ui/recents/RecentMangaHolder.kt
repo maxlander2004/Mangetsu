@@ -101,11 +101,6 @@ class RecentMangaHolder(
     @SuppressLint("ClickableViewAccessibility")
     fun bind(item: RecentMangaItem) {
         val showDLs = adapter.showDownloads
-        val nextItem = adapter.getItem(bindingAdapterPosition + 1)
-        val sameDay = nextItem is RecentMangaItem && nextItem.header == item.header
-        itemView.setBackgroundResource(
-            if (sameDay) R.drawable.bg_glass_day_mid else R.drawable.bg_glass_day_bottom,
-        )
         binding.mainView.transitionName = "recents chapter $bindingAdapterPosition transition"
         val showRemoveHistory = adapter.showRemoveHistory
         val showTitleFirst = adapter.showTitleFirst
@@ -165,21 +160,6 @@ class RecentMangaHolder(
         val context = itemView.context
         val chapterName =
             item.chapter.preferredChapterName(context, item.mch.manga, adapter.preferences)
-
-        binding.recentChapterPill.text = chapterName
-        val lastRead = item.mch.history.last_read
-        binding.recentTimePill.text = if (lastRead > 0L) context.timeSpanFromNow(MR.strings.read_, lastRead) else ""
-        binding.recentTimePill.isVisible = lastRead > 0L
-        val totalPages = item.chapter.last_page_read + item.chapter.pages_left
-        if (totalPages > 0L) {
-            binding.pageProgressText.text = "p. ${item.chapter.last_page_read + 1} / $totalPages"
-            binding.pageProgressText.isVisible = true
-            binding.pageProgressBar.progress = ((item.chapter.last_page_read + 1) * 100 / totalPages).toInt()
-            binding.pageProgressBar.isVisible = true
-        } else {
-            binding.pageProgressText.isVisible = false
-            binding.pageProgressBar.isVisible = false
-        }
 
         listOf(binding.title, binding.subtitle).forEach {
             it.apply {

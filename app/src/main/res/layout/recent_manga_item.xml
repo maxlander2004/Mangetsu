@@ -5,20 +5,7 @@
     android:id="@+id/recent_manga_layout"
     android:layout_width="fill_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_glass_card"
-    android:layout_marginStart="12dp"
-    android:layout_marginEnd="12dp"
-    android:layout_marginTop="8dp"
-    android:layout_marginBottom="8dp">
-
-    <View
-        android:id="@+id/recent_node"
-        android:layout_width="6dp"
-        android:layout_height="6dp"
-        android:layout_gravity="start|center_vertical"
-        android:layout_marginStart="13dp"
-        android:background="@drawable/bg_glass_circle"
-        android:backgroundTint="@color/primaryTachiyomi" />
+    android:background="@android:color/transparent">
 
     <FrameLayout
         android:id="@+id/end_view"
@@ -66,8 +53,8 @@
 
             <FrameLayout
                 android:id="@+id/card_layout"
-                android:layout_width="72dp"
-                android:layout_height="96dp"
+                android:layout_width="60dp"
+                android:layout_height="80dp"
                 android:layout_marginStart="12dp"
                 android:layout_marginTop="6dp"
                 android:layout_marginBottom="6dp"
@@ -80,17 +67,14 @@
                     android:id="@+id/card"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
-                    android:layout_gravity="center"
-                    app:cardCornerRadius="12dp"
-                    app:strokeColor="@color/primaryTachiyomi"
-                    app:strokeWidth="1dp">
+                    android:layout_gravity="center">
 
                     <ImageView
                         android:id="@+id/cover_thumbnail"
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:adjustViewBounds="true"
-                        android:background="?attr/background"
+                        android:background="@color/row_glass"
                         android:foreground="?android:attr/selectableItemBackground"
                         android:maxHeight="60dp"
                         app:layout_constraintBottom_toBottomOf="parent"
@@ -101,23 +85,6 @@
                         tools:src="@mipmap/ic_launcher" />
 
                 </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.textview.MaterialTextView
-                    android:id="@+id/recent_time_pill"
-                    android:layout_width="wrap_content"
-                    android:layout_height="20dp"
-                    android:layout_gravity="bottom|start"
-                    android:layout_marginStart="4dp"
-                    android:layout_marginBottom="4dp"
-                    android:background="@drawable/bg_glass_pill"
-                    android:gravity="center"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
-                    android:textColor="@android:color/white"
-                    android:textSize="12sp"
-                    android:visibility="gone"
-                    tools:text="2h"
-                    tools:visibility="visible" />
             </FrameLayout>
 
             <com.google.android.material.textview.MaterialTextView
@@ -130,9 +97,7 @@
                 android:layout_marginEnd="16dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@android:color/white"
-                android:textSize="16sp"
-                android:textStyle="bold"
+                android:textColor="?attr/colorOnBackground"
                 app:layout_constrainedWidth="true"
                 app:layout_constraintBottom_toTopOf="@id/subtitle"
                 app:layout_constraintVertical_chainStyle="packed"
@@ -143,22 +108,6 @@
                 app:layout_constraintStart_toEndOf="@id/card_layout"
                 app:layout_constraintTop_toTopOf="parent"
                 tools:text="New Chapters" />
-
-            <com.google.android.material.textview.MaterialTextView
-                android:id="@+id/recent_chapter_pill"
-                android:layout_width="wrap_content"
-                android:layout_height="24dp"
-                android:layout_marginStart="12dp"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/bg_pill_outline_coral"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:textColor="@color/primaryTachiyomi"
-                android:textSize="12sp"
-                app:layout_constraintStart_toEndOf="@id/card_layout"
-                app:layout_constraintTop_toBottomOf="@id/title"
-                tools:text="Ch. 112" />
 
             <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/subtitle"
@@ -174,7 +123,7 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="0.0"
                 app:layout_constraintStart_toStartOf="@+id/title"
-                app:layout_constraintTop_toBottomOf="@+id/recent_chapter_pill"
+                app:layout_constraintTop_toBottomOf="@+id/title"
                 app:layout_constraintBottom_toTopOf="@id/body"
                 tools:text="Manga title" />
 
@@ -213,40 +162,11 @@
                 android:background="#66000000"
                 android:indeterminate="false"
                 android:progress="10"
-                android:progressTint="@color/primaryTachiyomi"
+                android:progressTint="?attr/colorSecondary"
                 android:visibility="gone"
                 app:layout_constraintEnd_toStartOf="@id/button_layout"
                 app:layout_constraintStart_toStartOf="@id/title"
                 app:layout_constraintTop_toBottomOf="@id/subtitle" />
-
-            <com.google.android.material.textview.MaterialTextView
-                android:id="@+id/page_progress_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="12sp"
-                android:visibility="gone"
-                app:layout_constraintBottom_toTopOf="@id/page_progress_bar"
-                app:layout_constraintEnd_toStartOf="@id/button_layout"
-                app:layout_constraintTop_toBottomOf="@id/subtitle"
-                tools:text="p. 12 / 35"
-                tools:visibility="visible" />
-
-            <ProgressBar
-                android:id="@+id/page_progress_bar"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="0dp"
-                android:layout_height="3dp"
-                android:layout_marginEnd="6dp"
-                android:progress="30"
-                android:progressTint="@color/primaryTachiyomi"
-                android:progressBackgroundTint="@color/glass_rim"
-                android:visibility="gone"
-                app:layout_constraintEnd_toStartOf="@id/button_layout"
-                app:layout_constraintStart_toStartOf="@id/title"
-                app:layout_constraintTop_toBottomOf="@id/page_progress_text"
-                tools:visibility="visible" />
 
             <LinearLayout
                 android:id="@+id/button_layout"
@@ -259,27 +179,30 @@
 
                 <ImageButton
                     android:id="@+id/show_more_chapters"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="4dp"
-                    android:background="@drawable/bg_glass_circle"
+                    android:layout_width="45dp"
+                    android:layout_height="match_parent"
+                    android:background="?selectableItemBackgroundBorderless"
                     android:contentDescription="@string/show_more_chapters"
-                    android:padding="8dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
                     android:tooltipText="@string/show_more_chapters"
-                    app:tint="@android:color/white"
+                    app:layout_constraintHorizontal_chainStyle="spread"
+                    app:tint="?attr/colorSecondary"
                     app:srcCompat="@drawable/ic_expand_more_24dp" />
 
                 <ImageButton
                     android:id="@+id/remove_history"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="4dp"
-                    android:background="@drawable/bg_glass_circle"
+                    android:layout_width="45dp"
+                    android:layout_height="match_parent"
+                    android:background="?selectableItemBackgroundBorderless"
                     android:contentDescription="@string/reset_chapter_history"
                     android:padding="8dp"
                     android:tooltipText="@string/reset_chapter_history"
+                    app:layout_constraintHorizontal_chainStyle="spread"
                     app:srcCompat="@drawable/ic_eye_remove_outline_24dp"
-                    app:tint="@android:color/white" />
+                    app:tint="@color/holo_red" />
                 <include
                     android:id="@+id/download_button"
                     layout="@layout/download_button"

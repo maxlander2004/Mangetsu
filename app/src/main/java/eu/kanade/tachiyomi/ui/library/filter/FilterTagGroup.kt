@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.library.filter
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
@@ -129,11 +128,14 @@ class FilterTagGroup@JvmOverloads constructor(context: Context, attrs: Attribute
         }
         if (itemCount == 1) {
             binding.firstButton.isActivated = !binding.firstButton.isActivated
-            binding.firstButton.backgroundTintList = ColorStateList.valueOf(
-                if (binding.firstButton.isActivated) context.getResourceColor(R.attr.colorPrimary) else android.graphics.Color.TRANSPARENT,
-            )
             binding.firstButton.setTextColor(
-                if (binding.firstButton.isActivated) android.graphics.Color.BLACK else context.getResourceColor(R.attr.colorOnBackground),
+                context.getResourceColor(
+                    if (binding.firstButton.isActivated) {
+                        R.attr.colorOnSecondary
+                    } else {
+                        R.attr.colorOnBackground
+                    },
+                ),
             )
             listener?.onFilterClicked(
                 this,
@@ -161,11 +163,14 @@ class FilterTagGroup@JvmOverloads constructor(context: Context, attrs: Attribute
             buttons.forEach { if (it != mainButton) it.isVisible = false }
             separators.forEach { it.isVisible = false }
         }
-        mainButton.backgroundTintList = ColorStateList.valueOf(
-            if (mainButton.isActivated) context.getResourceColor(R.attr.colorPrimary) else android.graphics.Color.TRANSPARENT,
-        )
         mainButton.setTextColor(
-            if (mainButton.isActivated) android.graphics.Color.BLACK else context.getResourceColor(R.attr.colorOnBackground),
+            context.getResourceColor(
+                if (mainButton.isActivated) {
+                    R.attr.colorOnSecondary
+                } else {
+                    R.attr.colorOnBackground
+                },
+            ),
         )
     }
 }
