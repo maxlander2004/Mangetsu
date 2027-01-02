@@ -204,6 +204,17 @@ class BrowseController :
             binding.bottomSheet.tabs.getTabAt(1)?.select()
             binding.bottomSheet.root.sheetBehavior?.expand()
         }
+        binding.browseTabSources.setOnClickListener {
+            binding.sourceRecycler.smoothScrollToPosition(0)
+        }
+        binding.browseTabExtensions.setOnClickListener {
+            binding.bottomSheet.tabs.getTabAt(0)?.select()
+            binding.bottomSheet.root.sheetBehavior?.expand()
+        }
+        binding.browseTabMigration.setOnClickListener {
+            binding.bottomSheet.tabs.getTabAt(1)?.select()
+            binding.bottomSheet.root.sheetBehavior?.expand()
+        }
 
         binding.bottomSheet.root.onCreate(this)
 

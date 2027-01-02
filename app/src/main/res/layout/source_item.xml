@@ -83,7 +83,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/source_latest"
-            style="@style/Theme.Widget.Button.TextButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:layout_marginEnd="4dp"
@@ -91,6 +91,10 @@
             android:minWidth="50dp"
             android:text="@string/latest"
             android:textAllCaps="false"
+            android:textColor="@color/primaryTachiyomi"
+            app:strokeColor="@color/primaryTachiyomi"
+            app:strokeWidth="1dp"
+            app:backgroundTint="@android:color/transparent"
             app:layout_constraintEnd_toStartOf="@id/source_pin" />
 
         <ImageButton
@@ -101,7 +105,7 @@
             android:layout_margin="10dp"
             android:layout_marginEnd="8dp"
             android:src="@drawable/ic_pin_24dp"
-            app:tint="?attr/colorSecondary"
+            app:tint="@color/primaryTachiyomi"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintDimensionRatio="1:1"
             app:layout_constraintEnd_toEndOf="parent"

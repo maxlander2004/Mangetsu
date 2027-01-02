@@ -107,38 +107,69 @@
         android:layout_gravity="center"
         android:visibility="gone" />
 
-    <com.google.android.material.textview.MaterialTextView
-        android:id="@+id/jumper_category_text"
-        style="@style/FloatingTextView"
-        android:layout_gravity="start|center"
-        android:layout_marginBottom="8dp"
-        android:alpha="0.0"
-        android:gravity="center"
-        app:layout_anchor="@id/category_hopper_frame"
-        app:layout_anchorGravity="start|center"
-        tools:alpha="1"
-        tools:text="Category and a long one" />
-
-    <FrameLayout
-        android:id="@+id/category_hopper_frame"
-        android:layout_width="wrap_content"
-        tools:layout_marginBottom="62dp"
-        tools:layout_gravity="bottom|end"
-        android:layout_height="wrap_content"
-        android:clipToPadding="false"
-        android:clipChildren="false"
-        android:layout_gravity="top|center">
-
-        <include layout="@layout/rounded_category_hopper"
-            android:id="@+id/rounded_category_hopper" />
-
-    </FrameLayout>
 
     <eu.kanade.tachiyomi.ui.library.LibraryFastScroll
         android:id="@+id/fast_scroller"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:fastScrollerBubbleEnabled="true" />
+
+    <!-- Removed hopper; ids kept as hidden placeholders so generated binding stays valid -->
+    <FrameLayout
+        android:id="@+id/category_hopper_frame"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/jumper_category_text"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/rounded_category_hopper"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+        <FrameLayout android:id="@+id/category_hopper_layout" android:layout_width="0dp" android:layout_height="0dp" />
+        <ImageButton android:id="@+id/up_category" android:layout_width="0dp" android:layout_height="0dp" />
+        <ImageButton android:id="@+id/down_category" android:layout_width="0dp" android:layout_height="0dp" />
+        <ImageButton android:id="@+id/category_button" android:layout_width="0dp" android:layout_height="0dp" />
+    </LinearLayout>
+
+    <!-- Slim vertical glass dock for sort and refresh, docked at the right edge -->
+    <LinearLayout
+        android:id="@+id/library_side_dock"
+        android:layout_width="44dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="4dp"
+        android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="8dp"
+        android:background="@drawable/bg_glass_pill"
+        android:elevation="4dp">
+
+        <ImageButton
+            android:id="@+id/library_sort_button"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/sort"
+            android:src="@drawable/ic_sort_24dp"
+            app:tint="@color/primaryTachiyomi" />
+
+        <ImageButton
+            android:id="@+id/library_refresh_button"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/update"
+            android:src="@drawable/ic_refresh_24dp"
+            app:tint="@color/primaryTachiyomi" />
+    </LinearLayout>
 
     <!-- Adding bottom sheet after main content -->
     <include layout="@layout/filter_bottom_sheet"
