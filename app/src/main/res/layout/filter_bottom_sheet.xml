@@ -8,6 +8,9 @@
     android:background="@drawable/bottom_sheet_rounded_background"
     android:elevation="7dp"
     android:orientation="vertical"
+    android:layout_marginBottom="96dp"
+    android:paddingBottom="104dp"
+    android:clipToPadding="false"
     app:behavior_peekHeight="60dp"
     app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior">
 
@@ -86,6 +89,7 @@
 
             <LinearLayout
                 android:id="@+id/first_layout"
+                android:layout_marginTop="8dp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
