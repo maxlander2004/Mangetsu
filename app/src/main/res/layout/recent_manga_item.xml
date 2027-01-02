@@ -71,7 +71,10 @@
                     android:id="@+id/card"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
-                    android:layout_gravity="center">
+                    android:layout_gravity="center"
+                    app:cardCornerRadius="12dp"
+                    app:strokeColor="@color/primaryTachiyomi"
+                    app:strokeWidth="1dp">
 
                     <ImageView
                         android:id="@+id/cover_thumbnail"
@@ -89,6 +92,23 @@
                         tools:src="@mipmap/ic_launcher" />
 
                 </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/recent_time_pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="20dp"
+                    android:layout_gravity="bottom|start"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_glass_pill"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:textColor="@android:color/white"
+                    android:textSize="12sp"
+                    android:visibility="gone"
+                    tools:text="2h"
+                    tools:visibility="visible" />
             </FrameLayout>
 
             <com.google.android.material.textview.MaterialTextView
@@ -173,6 +193,35 @@
                 app:layout_constraintEnd_toStartOf="@id/button_layout"
                 app:layout_constraintStart_toStartOf="@id/title"
                 app:layout_constraintTop_toBottomOf="@id/subtitle" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/page_progress_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp"
+                android:visibility="gone"
+                app:layout_constraintBottom_toTopOf="@id/page_progress_bar"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/subtitle"
+                tools:text="p. 12 / 35"
+                tools:visibility="visible" />
+
+            <ProgressBar
+                android:id="@+id/page_progress_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="3dp"
+                android:layout_marginEnd="6dp"
+                android:progress="30"
+                android:progressTint="@color/primaryTachiyomi"
+                android:progressBackgroundTint="@color/glass_rim"
+                android:visibility="gone"
+                app:layout_constraintEnd_toStartOf="@id/button_layout"
+                app:layout_constraintStart_toStartOf="@id/title"
+                app:layout_constraintTop_toBottomOf="@id/page_progress_text"
+                tools:visibility="visible" />
 
             <LinearLayout
                 android:id="@+id/button_layout"

@@ -36,6 +36,14 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <View
+            android:id="@+id/section_dot"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_glass_circle"
+            android:backgroundTint="@color/primaryTachiyomi" />
+
         <TextView
             android:id="@+id/section_text"
             style="?textAppearanceTitleLarge"
@@ -47,6 +55,14 @@
             android:textColor="@color/primaryTachiyomi"
             android:textSize="20sp"
             tools:text="Fetched yesterday" />
+
+        <View
+            android:id="@+id/section_rule"
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@color/glass_rim" />
 
         <TextView
             android:id="@+id/chapter_count"

@@ -54,9 +54,9 @@ class SettingsMainController : SettingsLegacyController(), FloatingSearchInterfa
         val header = SettingsHomeHeaderPreference(context).apply {
             onSearch = { query -> filterMainPreferences(screen, query) }
             onDownloads = { navigateTo(SettingsDownloadController()) }
-            onAppearance = { navigateTo(SettingsAppearanceController()) }
+            onTracking = { navigateTo(SettingsTrackingController()) }
             onLibrary = { navigateTo(SettingsLibraryController()) }
-            onReader = { navigateTo(SettingsReaderController()) }
+            onBrowse = { navigateTo(SettingsBrowseController()) }
         }
         addPreference(header)
 
