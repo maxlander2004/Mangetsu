@@ -6,7 +6,7 @@ package eu.kanade.tachiyomi.data.cache
 object ChapterCacheSizeRules {
 
     const val MIN_BYTES: Long = 10L * 1024 * 1024
-    const val MAX_BYTES: Long = 128L * 1024 * 1024
+    const val MAX_BYTES: Long = 250L * 1024 * 1024
     const val DISK_PERCENTAGE: Double = 0.02
 
     /**
