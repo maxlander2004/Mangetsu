@@ -150,6 +150,7 @@ class BrowseController :
 
     override fun onViewCreated(view: View) {
         super.onViewCreated(view)
+        (activity as? androidx.appcompat.app.AppCompatActivity)?.findViewById<View>(R.id.app_bar)?.isVisible = false
         val isReturning = adapter != null
         adapter = SourceAdapter(this)
         // Create binding.sourceRecycler and set adapter.

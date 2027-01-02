@@ -176,6 +176,7 @@ class RecentsController(bundle: Bundle? = null) :
      */
     override fun onViewCreated(view: View) {
         super.onViewCreated(view)
+        (activity as? androidx.appcompat.app.AppCompatActivity)?.findViewById<View>(R.id.app_bar)?.isVisible = false
         // Initialize adapter
         val isReturning = this::adapter.isInitialized
         adapter = RecentMangaAdapter(this)

@@ -38,12 +38,11 @@
                 android:orientation="vertical"
                 android:padding="12dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="↓"
-                    android:textColor="@color/primaryTachiyomi"
-                    android:textSize="22sp" />
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:src="@drawable/ic_download_off_24dp"
+                    app:tint="@color/primaryTachiyomi" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -56,7 +55,6 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:maxLines="1"
                     android:text="Queue and storage"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="11sp" />
@@ -64,7 +62,7 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/settings_tile_appearance"
+            android:id="@+id/settings_tile_tracking"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_columnWeight="1"
@@ -83,12 +81,11 @@
                 android:orientation="vertical"
                 android:padding="12dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="◐"
-                    android:textColor="@color/primaryTachiyomi"
-                    android:textSize="22sp" />
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:src="@drawable/ic_sync_24dp"
+                    app:tint="@color/primaryTachiyomi" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -101,7 +98,6 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:maxLines="1"
                     android:text="Reading tracking and history"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="11sp" />
@@ -128,12 +124,11 @@
                 android:orientation="vertical"
                 android:padding="12dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="▤"
-                    android:textColor="@color/primaryTachiyomi"
-                    android:textSize="22sp" />
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:src="@drawable/ic_library_outline_24dp"
+                    app:tint="@color/primaryTachiyomi" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -146,7 +141,6 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:maxLines="1"
                     android:text="Layout and filters"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="11sp" />
@@ -154,7 +148,7 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/settings_tile_reader"
+            android:id="@+id/settings_tile_browse"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_columnWeight="1"
@@ -173,12 +167,11 @@
                 android:orientation="vertical"
                 android:padding="12dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="◫"
-                    android:textColor="@color/primaryTachiyomi"
-                    android:textSize="22sp" />
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:src="@drawable/ic_browse_outline_24dp"
+                    app:tint="@color/primaryTachiyomi" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -191,7 +184,6 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:maxLines="1"
                     android:text="Sources and extensions"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="11sp" />

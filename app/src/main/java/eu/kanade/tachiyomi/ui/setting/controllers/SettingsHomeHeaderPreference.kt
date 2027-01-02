@@ -28,9 +28,9 @@ class SettingsHomeHeaderPreference(context: Context) : Preference(context) {
         val root = holder.itemView
 
         bindTile(root, R.id.settings_tile_downloads, onDownloads)
-        bindTile(root, R.id.settings_tile_appearance, onTracking)
+        bindTile(root, R.id.settings_tile_tracking, onTracking)
         bindTile(root, R.id.settings_tile_library, onLibrary)
-        bindTile(root, R.id.settings_tile_reader, onBrowse)
+        bindTile(root, R.id.settings_tile_browse, onBrowse)
     }
 
     private fun bindTile(root: View, id: Int, action: (() -> Unit)?) {
