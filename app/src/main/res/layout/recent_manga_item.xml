@@ -5,11 +5,11 @@
     android:id="@+id/recent_manga_layout"
     android:layout_width="fill_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_glass_day_mid"
+    android:background="@drawable/bg_glass_card"
     android:layout_marginStart="12dp"
     android:layout_marginEnd="12dp"
-    android:layout_marginTop="2dp"
-    android:layout_marginBottom="2dp">
+    android:layout_marginTop="8dp"
+    android:layout_marginBottom="8dp">
 
     <FrameLayout
         android:id="@+id/end_view"
@@ -57,8 +57,8 @@
 
             <FrameLayout
                 android:id="@+id/card_layout"
-                android:layout_width="60dp"
-                android:layout_height="80dp"
+                android:layout_width="72dp"
+                android:layout_height="96dp"
                 android:layout_marginStart="12dp"
                 android:layout_marginTop="6dp"
                 android:layout_marginBottom="6dp"
@@ -101,7 +101,9 @@
                 android:layout_marginEnd="16dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="?attr/colorOnBackground"
+                android:textColor="@android:color/white"
+                android:textSize="16sp"
+                android:textStyle="bold"
                 app:layout_constrainedWidth="true"
                 app:layout_constraintBottom_toTopOf="@id/subtitle"
                 app:layout_constraintVertical_chainStyle="packed"
@@ -166,7 +168,7 @@
                 android:background="#66000000"
                 android:indeterminate="false"
                 android:progress="10"
-                android:progressTint="?attr/colorSecondary"
+                android:progressTint="@color/primaryTachiyomi"
                 android:visibility="gone"
                 app:layout_constraintEnd_toStartOf="@id/button_layout"
                 app:layout_constraintStart_toStartOf="@id/title"

@@ -626,6 +626,16 @@ open class LibraryController(
         setupFilterSheet()
         // Side dock: sort and refresh (replaces the floating hopper pill)
         binding.librarySortButton.setOnClickListener { showDisplayOptions() }
+        listOf(
+            binding.libraryChipDefault,
+            binding.libraryChipNotStarted,
+            binding.libraryChipInProgress,
+            binding.libraryChipCompleted,
+        ).forEach { chip ->
+            chip.setOnClickListener {
+                binding.filterBottomSheet.root.sheetBehavior?.expand()
+            }
+        }
         binding.libraryRefreshButton.setOnClickListener { updateLibrary() }
         binding.root.setOnLongClickListener { showRearrangeUi(); true }
         binding.headerCard.isVisible = preferences.preferenceStore

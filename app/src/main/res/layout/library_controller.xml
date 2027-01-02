@@ -31,11 +31,75 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
+            <HorizontalScrollView
+                android:id="@+id/library_filter_chips"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="?actionBarSize"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="12dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/library_chip_default"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:textSize="14sp"
+                        android:text="Default"
+                        android:textColor="@android:color/white"
+                        android:background="@drawable/pill_coral" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/library_chip_not_started"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:textSize="14sp"
+                        android:text="Not started"
+                        android:textColor="@color/primaryTachiyomi"
+                        android:background="@drawable/bg_glass_pill" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/library_chip_in_progress"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:textSize="14sp"
+                        android:text="In progress"
+                        android:textColor="@color/primaryTachiyomi"
+                        android:background="@drawable/bg_glass_pill" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/library_chip_completed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:textSize="14sp"
+                        android:text="Completed"
+                        android:textColor="@color/primaryTachiyomi"
+                        android:background="@drawable/bg_glass_pill" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
             <eu.kanade.tachiyomi.ui.library.category.CategoryRecyclerView
                 android:id="@+id/category_recycler"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="?actionBarSize"
+                android:layout_marginTop="100dp"
                 android:clipToPadding="false"
                 android:visibility="invisible"
                 android:paddingBottom="128dp"
@@ -53,7 +117,8 @@
                 app:layout_constraintStart_toStartOf="parent" />
 
             <include layout="@layout/library_grid_recycler"
-                android:id="@+id/library_grid_recycler"/>
+                android:id="@+id/library_grid_recycler"
+                android:layout_marginTop="100dp"/>
 
             <View
                 android:id="@+id/recycler_cover"

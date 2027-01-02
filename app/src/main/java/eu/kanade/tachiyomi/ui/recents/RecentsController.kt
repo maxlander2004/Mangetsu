@@ -190,6 +190,10 @@ class RecentsController(bundle: Bundle? = null) :
         )
         binding.recycler.recycledViewPool.setMaxRecycledViews(0, 0)
         binding.recycler.addItemDecoration(RecentMangaDivider(view.context))
+        binding.recentsSegGrouped.setOnClickListener { setViewType(RecentsViewType.GroupedAll) }
+        binding.recentsSegAll.setOnClickListener { setViewType(RecentsViewType.UngroupedAll) }
+        binding.recentsSegHistory.setOnClickListener { setViewType(RecentsViewType.History) }
+        binding.recentsSegUpdates.setOnClickListener { setViewType(RecentsViewType.Updates) }
         binding.recycler.onAnimationsFinished {
             (activity as? MainActivity)?.splashState?.ready = true
         }
