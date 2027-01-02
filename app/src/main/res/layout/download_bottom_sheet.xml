@@ -9,7 +9,7 @@
     android:background="@drawable/bottom_sheet_rounded_background"
     android:backgroundTint="?colorPrimaryVariant"
     android:orientation="vertical"
-    android:layout_marginBottom="96dp"
+    android:layout_marginBottom="112dp"
     app:behavior_peekHeight="48sp"
     app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior">
 

@@ -38,7 +38,7 @@
                 android:layout_marginTop="?actionBarSize"
                 android:clipToPadding="false"
                 android:visibility="invisible"
-                android:paddingBottom="104dp"
+                android:paddingBottom="128dp"
                 android:scrollbars="vertical" />
 
             <View

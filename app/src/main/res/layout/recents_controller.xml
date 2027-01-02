@@ -29,7 +29,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
-                android:paddingBottom="104dp"
+                android:paddingBottom="128dp"
                 android:background="@android:color/transparent"
                 tools:listitem="@layout/recent_manga_item" />
 
