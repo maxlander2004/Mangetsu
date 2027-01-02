@@ -51,6 +51,13 @@
             android:layout_height="match_parent"
             android:background="@android:color/transparent">
 
+            <View
+                android:id="@+id/recents_timeline_line"
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="16dp"
+                android:background="@color/glass_rim" />
+
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/recycler"
                 android:layout_width="match_parent"
