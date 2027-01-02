@@ -15,12 +15,13 @@ object UpdatesPaging {
     const val PAGE_LIMIT = RecentsPresenter.ENDLESS_LIMIT
 
     /** Upper limit for the reads of the first load, so a busy library cannot read forever. */
-    const val MAX_INITIAL_PAGES = 5
+    const val MAX_INITIAL_PAGES = 20
 
-    /** True when [fetchTimes] has a chapter from yesterday or older. */
+    /** True when [fetchTimes] has at least one chapter from yesterday. */
     fun coversTodayAndYesterday(fetchTimes: Collection<Long>, now: Long): Boolean {
         val startOfToday = startOfDay(now)
-        return fetchTimes.any { it in 1 until startOfToday }
+        val startOfYesterday = startOfDay(startOfToday - 1)
+        return fetchTimes.any { it in startOfYesterday until startOfToday }
     }
 
     /**
@@ -36,7 +37,12 @@ object UpdatesPaging {
     ): Boolean {
         if (pagesFetched >= MAX_INITIAL_PAGES) return false
         if (pageSize < pageLimit) return false
-        return !coversTodayAndYesterday(fetchTimes, now)
+        if (fetchTimes.isEmpty()) return false
+        val oldest = fetchTimes.minOrNull() ?: return false
+        val startOfToday = startOfDay(now)
+        val startOfYesterday = startOfDay(startOfToday - 1)
+        // Keep paging only while the whole page is still today or yesterday.
+        return oldest >= startOfYesterday
     }
 
     /**

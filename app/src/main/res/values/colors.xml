@@ -26,11 +26,11 @@
     <!-- Application Colors -->
     <color name="primaryVariantTachiyomi">#0F1D33</color>
     <color name="colorPrimaryInactive">#C2424242</color>
-    <color name="primaryTachiyomi">#4FA3FF</color>
+    <color name="primaryTachiyomi">#FF6B6B</color>
     <color name="onPrimaryTachiyomi">@color/md_white_1000</color>
     <color name="primaryInverseTachiyomi">#B9B6FF</color>
     <color name="splashBackground">@color/mangetsu_background</color>
-    <color name="secondaryTachiyomi">#4FA3FF</color>
+    <color name="secondaryTachiyomi">#FF6B6B</color>
     <color name="rippleColorTachiyomi">#1F7B5CFA</color>
     <color name="secondaryVariantTachiyomi">#3A2E80</color>
     <color name="bottom_nav_indicator">#247B5CFA</color>

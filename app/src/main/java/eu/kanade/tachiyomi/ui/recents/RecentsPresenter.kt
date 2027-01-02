@@ -558,9 +558,13 @@ class RecentsPresenter(
         var offset = 0L
         var pages = 0
         var shortPage = false
+        val now = System.currentTimeMillis()
+        val startOfYesterday = UpdatesPaging.startOfDay(UpdatesPaging.startOfDay(now) - 1)
         while (true) {
             val page = getRecents.awaitUpdates(true, false, search, offset)
-            rows.addAll(page)
+            // Keep today and yesterday. The first older row stays in the database and is
+            // read again on the next page, so no chapter is lost.
+            rows.addAll(page.filter { it.chapter.date_fetch >= startOfYesterday })
             pages++
             offset += page.size
             shortPage = page.size < ENDLESS_LIMIT
@@ -568,8 +572,8 @@ class RecentsPresenter(
                 pagesFetched = pages,
                 pageSize = page.size,
                 pageLimit = ENDLESS_LIMIT,
-                fetchTimes = rows.map { it.chapter.date_fetch },
-                now = System.currentTimeMillis(),
+                fetchTimes = page.map { it.chapter.date_fetch },
+                now = now,
             )
             if (!readMore) break
         }

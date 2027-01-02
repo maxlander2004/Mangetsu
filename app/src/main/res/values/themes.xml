@@ -25,7 +25,7 @@
         <item name="colorSecondaryContainer">@color/secondary_container</item>
         <item name="colorSurfaceContainer">?colorPrimaryVariant</item>
         <item name="background">@color/background</item>
-        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowBackground">@drawable/bg_liquid_glass</item>
         <item name="colorOnBackground">@color/colorOnBackground</item>
         <item name="colorBackgroundFloating">?colorSurface</item>
 
